@@ -20,8 +20,9 @@ FROM docker.io/library/rust:1.95-slim AS builder
 WORKDIR /usr/src/app
 ENV SQLX_OFFLINE=true
 
-# Default to amd64 musl; adjust if you build multi-arch.
-ARG CARGO_BUILD_TARGET=x86_64-unknown-linux-musl
+# The build machine's own architecture by default (x86_64 or aarch64): each half
+# of a multi-arch image builds natively. Set CARGO_BUILD_TARGET to override.
+ARG CARGO_BUILD_TARGET=
 
 # Install build dependencies
 RUN apt-get update && \
@@ -32,19 +33,22 @@ RUN apt-get update && \
 COPY --from=planner /usr/local/cargo/bin/cargo-chef /usr/local/cargo/bin/cargo-chef
 
 # Install musl target
-RUN rustup target add ${CARGO_BUILD_TARGET}
+RUN rustup target add "${CARGO_BUILD_TARGET:-$(uname -m)-unknown-linux-musl}"
 
 # Copy the recipe from the planner
 COPY --from=planner /usr/src/app/recipe.json recipe.json
 
 # Build dependencies - this is the caching layer
-RUN cargo chef cook --release --target ${CARGO_BUILD_TARGET} --recipe-path recipe.json
+RUN cargo chef cook --release --target "${CARGO_BUILD_TARGET:-$(uname -m)-unknown-linux-musl}" --recipe-path recipe.json
 
 # Copy source code
 COPY . .
 
-# Build the binary
-RUN cargo build --release --target ${CARGO_BUILD_TARGET}
+# Build the binary, and put it where the runtime stage finds it whatever the
+# target.
+RUN target="${CARGO_BUILD_TARGET:-$(uname -m)-unknown-linux-musl}" && \
+    cargo build --release --target "$target" && \
+    cp "target/$target/release/swolemate-server" /usr/src/app/swolemate-server.bin
 
 # Prepare runtime data dirs for distroless image (needs to exist and be writable).
 RUN mkdir -p /usr/src/app/runtime-data/database /usr/src/app/runtime-data/backups
@@ -52,11 +56,10 @@ RUN mkdir -p /usr/src/app/runtime-data/database /usr/src/app/runtime-data/backup
 # Stage 3: Run
 FROM gcr.io/distroless/static:nonroot
 WORKDIR /data
-ARG CARGO_BUILD_TARGET=x86_64-unknown-linux-musl
 
 # Copy runtime data dirs and the binary (distroless has no shell to create/chown at runtime).
 COPY --from=builder --chown=nonroot:nonroot /usr/src/app/runtime-data/ /data/
-COPY --from=builder --chown=nonroot:nonroot /usr/src/app/target/${CARGO_BUILD_TARGET}/release/swolemate-server /app/swolemate-server
+COPY --from=builder --chown=nonroot:nonroot /usr/src/app/swolemate-server.bin /app/swolemate-server
 
 EXPOSE 2469
 ENTRYPOINT ["/app/swolemate-server"]
