@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ToolError, run } from './common.mjs';
-import { copyFolder, databaseFile } from './data-copy.mjs';
+import { copyFolder, madeCopy } from './data-copy.mjs';
 
 /** The account that logs the most now, so the one to judge a screen by. */
 export const DEFAULT_ACCOUNT = 'user4';
@@ -23,11 +23,7 @@ const sqlTime = (shift) => `strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '${shift}
 const hashOf = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 function openCopy() {
-	const file = databaseFile();
-	if (!fs.existsSync(file)) {
-		throw new ToolError(`there is no data copy at ${file}; \`just copy-start\` makes it`);
-	}
-	const db = new DatabaseSync(file);
+	const db = new DatabaseSync(madeCopy());
 	db.exec('PRAGMA busy_timeout = 5000');
 	return db;
 }

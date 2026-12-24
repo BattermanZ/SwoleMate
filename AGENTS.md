@@ -60,7 +60,7 @@ Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards
 - The development pair and the pair on the data copy use the same two ports, 2469 and 2470. Starting one stops the other.
 - The scripts behind the recipes are in `client/tools/`, and `just test-client` runs their tests. The ones that open a browser need Google Chrome and say "skipped" without it.
 
-While working, run only the test the change touches: `just test-server <part of its name>` or `just test-client <file>`. Run the full checks and tests at the gates the `implement` skill names.
+While working, run only the test the change touches: `just test-server <part of its name>` or `just test-client <file under client/>`. Run the full checks and tests at the gates the `implement` skill names.
 
 **Time limit of the suite.** 5 minutes for the server and 3 minutes for the client, compiling left out. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
 

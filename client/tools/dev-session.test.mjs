@@ -92,4 +92,7 @@ test('it refuses an unknown account, a label that is a path, and a copy in the r
 	assert.match(await refusal(['start', '../check']), /a label is letters/);
 	assert.match(await refusal(['start', 'check'], path.join(ROOT, '.dev')), /inside the checkout/);
 	assert.match(await refusal(['end', 'check']), /nothing is signed in under the label check/);
+	// A SwoleMate that `just copy-start` did not make may hold real accounts.
+	fs.rmSync(path.join(folder, '.data-copy'));
+	assert.match(await refusal(['start', 'check']), /there is no data copy/);
 });

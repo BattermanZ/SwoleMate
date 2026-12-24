@@ -20,7 +20,17 @@ export function copyFolder() {
 	return folder;
 }
 
-export const databaseFile = () => path.join(copyFolder(), 'database', 'swolemate.db');
+const databaseFile = () => path.join(copyFolder(), 'database', 'swolemate.db');
+
+/** The copy's database, once `just copy-start` has made it. */
+export function madeCopy() {
+	const folder = copyFolder();
+	const file = databaseFile();
+	if (!fs.existsSync(path.join(folder, MARK)) || !fs.existsSync(file)) {
+		throw new ToolError(`there is no data copy in ${folder}; \`just copy-start\` makes it`);
+	}
+	return file;
+}
 
 /** The settings the server reads from the copy's folder, written each time. */
 function settings() {

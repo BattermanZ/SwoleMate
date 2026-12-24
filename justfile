@@ -52,10 +52,17 @@ test: test-server test-client
 test-server name="":
     cd server && cargo test --locked {{ if name == "" { "" } else { quote(name) } }}
 
-# The client's tests, then those of the tools. A file name after it runs only that.
+# The client's tests, then those of the tools. A file under client/ after it runs only that.
 test-client name="": _client-deps
-    cd client && npx --no-install vitest run {{ if name == "" { "" } else { quote(name) } }}
-    {{ if name == "" { "cd client && " + node + " --test 'tools/*.test.mjs'" } else { "" } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd client
+    name={{ quote(name) }}
+    case "$name" in
+        "") npx --no-install vitest run && {{ node }} --test 'tools/*.test.mjs' ;;
+        tools/*) {{ node }} --test "$name" ;;
+        *) npx --no-install vitest run "$name" ;;
+    esac
 
 # Build the client's static files, then the server.
 build: _client-deps
@@ -274,13 +281,17 @@ _client-deps:
     if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
         echo "installing the client's dependencies"
         link=""
-        [ ! -L node_modules ] || link=$(readlink -f node_modules)
-        npm ci --no-audit --no-fund
+        [ ! -L node_modules ] || link=$(readlink -m node_modules)
+        status=0
+        npm ci --no-audit --no-fund || status=$?
+        # After a failed install too, so the next one still finds the link.
         if [ -n "$link" ] && [ ! -L node_modules ]; then
+            mkdir -p node_modules "$(dirname "$link")"
             rm -rf "${link:?}"
             mv node_modules "$link"
             ln -s "$link" node_modules
         fi
+        exit "$status"
     fi
 
 # The Rust build folder, as cargo itself settles it.

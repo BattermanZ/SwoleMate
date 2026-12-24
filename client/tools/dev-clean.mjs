@@ -21,10 +21,12 @@ import path from 'node:path';
 import { ROOT, ToolError, isInside, run } from './common.mjs';
 
 await run(([checkout = ROOT]) => {
-	const manifest = path.join(checkout, 'server', 'Cargo.toml');
+	// From the server's folder, as the build runs: cargo looks for its settings
+	// from the folder it is started in.
+	const cwd = path.join(checkout, 'server');
 	const cargo = (args, options) => {
 		try {
-			return execFileSync('cargo', [...args, '--offline', '--manifest-path', manifest], options);
+			return execFileSync('cargo', [...args, '--offline'], { cwd, ...options });
 		} catch {
 			throw new ToolError(`\`cargo ${args.join(' ')}\` failed; nothing after it was removed`);
 		}

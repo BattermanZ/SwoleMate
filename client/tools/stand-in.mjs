@@ -21,6 +21,7 @@ export function temporaryFolder(t) {
 export function standInCopy(t) {
 	const folder = temporaryFolder(t);
 	fs.mkdirSync(path.join(folder, 'database'));
+	fs.writeFileSync(path.join(folder, '.data-copy'), '');
 	const db = new DatabaseSync(path.join(folder, 'database', 'swolemate.db'));
 	db.exec(`
 		CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL);
