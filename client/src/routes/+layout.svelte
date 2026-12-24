@@ -30,8 +30,7 @@
 	// verify with the server, so we trust the cached session — this preserves the
 	// offline-first experience.
 	let contentReady = $derived(
-		$authState.status === 'authenticated' ||
-			($authState.status === 'unknown' && $authState.offline)
+		$authState.status === 'authenticated' || ($authState.status === 'unknown' && $authState.offline)
 	);
 
 	$effect(() => {

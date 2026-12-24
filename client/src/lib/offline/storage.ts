@@ -68,9 +68,7 @@ export function isStorageWriteError(e: unknown): e is StorageWriteError {
 function isQuotaError(e: unknown): boolean {
 	if (typeof DOMException !== 'undefined' && e instanceof DOMException) {
 		return (
-			e.name === 'QuotaExceededError' ||
-			e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-			e.code === 22
+			e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22
 		);
 	}
 	return e instanceof Error && /quota|storage.*full/i.test(e.message);

@@ -117,7 +117,9 @@ describe('today controller sync actions', () => {
 		// First record throws a non-network error (corrupt/version-skewed shape);
 		// the second must still be synced.
 		offlineMocks.syncOne
-			.mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'length')"))
+			.mockRejectedValueOnce(
+				new TypeError("Cannot read properties of undefined (reading 'length')")
+			)
 			.mockResolvedValueOnce(undefined);
 		offlineMocks.refreshPendingSyncCount.mockResolvedValueOnce(0);
 		vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-	readTimerSoundPreference,
-	writeTimerSoundPreference
-} from '$lib/preferences/timerSound';
+import { readTimerSoundPreference, writeTimerSoundPreference } from '$lib/preferences/timerSound';
 
 describe('timer sound preference', () => {
 	afterEach(() => {

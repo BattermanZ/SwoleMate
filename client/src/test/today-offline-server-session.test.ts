@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OfflineSessionRecord } from '$lib/offline/todaySessions';
 import type { UiSession } from '$lib/today/types';
 
-const store = vi.hoisted(() => ({ records: [] as OfflineSessionRecord[], saved: [] as OfflineSessionRecord[], deleted: [] as string[] }));
+const store = vi.hoisted(() => ({
+	records: [] as OfflineSessionRecord[],
+	saved: [] as OfflineSessionRecord[],
+	deleted: [] as string[]
+}));
 
 const sessionMocks = vi.hoisted(() => ({
 	saveOfflineSession: vi.fn(async (record: OfflineSessionRecord) => {

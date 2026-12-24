@@ -44,9 +44,12 @@ describe('persistInProgressSession serialization (F-MED-3)', () => {
 		// A plain persist and a deletion persist fire concurrently.
 		await Promise.all([
 			persistInProgressSession(access),
-			persistInProgressSession(access, (existing: { deleted_server_exercise_ids?: number[] } | null) => ({
-				deleted_server_exercise_ids: [...(existing?.deleted_server_exercise_ids ?? []), 99]
-			}))
+			persistInProgressSession(
+				access,
+				(existing: { deleted_server_exercise_ids?: number[] } | null) => ({
+					deleted_server_exercise_ids: [...(existing?.deleted_server_exercise_ids ?? []), 99]
+				})
+			)
 		]);
 
 		const saved = store.get('k5') as { deleted_server_exercise_ids: number[] };
