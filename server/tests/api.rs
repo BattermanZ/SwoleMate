@@ -41,7 +41,6 @@ impl Drop for EnvVarGuard {
 }
 
 struct TestEnv {
-    _lock: std::sync::MutexGuard<'static, ()>,
     prev_dir: std::path::PathBuf,
     _temp_dir: TempDir,
     prev_database_url: Option<String>,
@@ -57,6 +56,9 @@ struct TestEnv {
     // trusted when the app is told it sits behind a proxy (B-LOW-4). Mirror the
     // Docker deployment (which sets this) so the header is honoured under test.
     _trust_proxy_headers: EnvVarGuard,
+    // Last, because fields are dropped in this order: the next test may start only
+    // once every setting above is back.
+    _lock: std::sync::MutexGuard<'static, ()>,
 }
 
 impl TestEnv {
@@ -95,7 +97,6 @@ impl TestEnv {
         swolemate_server::mcp::rate_limit::reset_rate_limit_state();
 
         Self {
-            _lock: lock,
             prev_dir,
             _temp_dir: temp_dir,
             prev_database_url,
@@ -104,6 +105,7 @@ impl TestEnv {
             prev_bootstrap_admin_password,
             _mcp_auth_limit: mcp_auth_limit,
             _trust_proxy_headers: trust_proxy_headers,
+            _lock: lock,
         }
     }
 }
