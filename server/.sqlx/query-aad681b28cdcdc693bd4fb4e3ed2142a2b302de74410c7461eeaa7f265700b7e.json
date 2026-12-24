@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE workouts\n            SET end_time = CASE\n                    WHEN last_activity_time > start_time THEN last_activity_time\n                    ELSE start_time\n                END,\n                auto_closed_at = ?\n            WHERE id IN (SELECT workout_id FROM workout_facts WHERE running = 1)\n              AND (julianday(?) - julianday(COALESCE(last_activity_time, start_time))) * 24 * 60 >= ?\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "aad681b28cdcdc693bd4fb4e3ed2142a2b302de74410c7461eeaa7f265700b7e"
+}

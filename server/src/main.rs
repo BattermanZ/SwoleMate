@@ -11,7 +11,7 @@ use std::path::Path;
 use tokio::sync::watch;
 use tokio::time::{sleep, Duration};
 
-use swolemate_server::{auth, backup, db, mcp, middleware, oauth, routes, schema};
+use swolemate_server::{auth, backup, db, mcp, middleware, oauth, routes, schema, session_rules};
 
 fn find_env_file() -> Option<String> {
     let current_dir = std::env::current_dir().ok()?;
@@ -461,10 +461,7 @@ async fn main() -> std::io::Result<()> {
 
     let concurrency = middleware::ApiConcurrency::from_env();
 
-    let auto_close_inactivity_minutes = env::var("AUTO_CLOSE_INACTIVITY_MINUTES")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-        .unwrap_or(30);
+    let auto_close_inactivity_minutes = session_rules::inactivity_limit_minutes();
     let auto_close_poll_seconds = env::var("AUTO_CLOSE_POLL_SECONDS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())

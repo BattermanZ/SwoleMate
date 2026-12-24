@@ -1,5 +1,6 @@
 import type { Exercise, Set, Workout } from '$lib/types';
 import type { UiExercise, UiExerciseSetting, UiSession, UiSet } from '$lib/today/types';
+import { sessionIsRunning, sessionMinutes } from '$lib/sessions/facts';
 import {
 	decodeTrackingFields,
 	isTrackingFieldsSetting,
@@ -11,7 +12,7 @@ function ms(iso: string): number {
 }
 
 export function workoutIsActive(workout: Workout): boolean {
-	return ms(workout.end_time) <= ms(workout.start_time);
+	return sessionIsRunning(workout);
 }
 
 export function exerciseIsDone(exercise: Exercise): boolean {
@@ -74,6 +75,7 @@ export function toUiSession(
 		id,
 		startedAt: workout.start_time,
 		endedAt,
+		minutes: sessionMinutes(workout),
 		notes: workout.notes ?? '',
 		mood: (workout.feedback as UiSession['mood']) ?? undefined,
 		exercises: exercises.map((e) => toUiExercise(e.exercise, e.sets))

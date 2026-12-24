@@ -183,6 +183,16 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
             ON oauth_refresh_tokens(family_id);
         "#,
     ),
+    (
+        16,
+        r#"
+        -- One text format for every time of the sessions table, the sessions the
+        -- app closed by itself end at their last activity, and the view
+        -- workout_facts says which sessions run and which count.
+        -- Applied by `session_rules::migrate_session_times` (kept as a placeholder for versioning).
+        SELECT 1;
+        "#,
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"
@@ -340,6 +350,12 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
                     .bind(*version)
                     .execute(pool)
                     .await?;
+                continue;
+            }
+
+            if *version == 16 {
+                // Records its own version, inside its transaction.
+                crate::session_rules::migrate_session_times(pool).await?;
                 continue;
             }
 

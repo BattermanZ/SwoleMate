@@ -7,6 +7,7 @@
 	import SessionDetailDesktop from '$lib/components/history/SessionDetailDesktop.svelte';
 	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
 	import { isTrackingFieldsSetting } from '$lib/today/tracking';
+	import { sessionMinutes } from '$lib/sessions/facts';
 	import { openConfirm, openPrompt } from '$lib/stores/confirm';
 	import type { WorkoutWithExercises } from '$lib/types';
 
@@ -31,11 +32,7 @@
 	let error = $state<string | null>(null);
 
 	function durationMinutes(w: WorkoutWithExercises | null): number | null {
-		if (!w) return null;
-		const s = new Date(w.start_time).getTime();
-		const e = new Date(w.end_time).getTime();
-		if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
-		return Math.round((e - s) / 60_000);
+		return w ? sessionMinutes(w) : null;
 	}
 
 	async function handleDelete() {

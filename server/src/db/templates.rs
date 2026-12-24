@@ -394,7 +394,7 @@ impl Database {
         let pool = self.pool().await;
 
         let active_count = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) as "count!: i64" FROM workouts WHERE user_id = ? AND end_time <= start_time"#,
+            r#"SELECT COUNT(*) as "count!: i64" FROM workout_facts WHERE user_id = ? AND running = 1"#,
             user_id
         )
         .fetch_one(&pool)
@@ -441,8 +441,8 @@ impl Database {
             )
             SELECT ?, ?, ?, ?, ?, ?, ?
             WHERE NOT EXISTS (
-                SELECT 1 FROM workouts
-                WHERE user_id = ? AND end_time <= start_time
+                SELECT 1 FROM workout_facts
+                WHERE user_id = ? AND running = 1
             )
             RETURNING id
             "#,

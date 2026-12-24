@@ -36,6 +36,8 @@ export type UiSession = {
 	startedAt: string;
 	timezoneOffsetMinutes?: number;
 	endedAt?: string;
+	/** The session's length as the server gives it. Absent for a session this device built. */
+	minutes?: number | null;
 	notes: string;
 	mood?: UiMood;
 	exercises: UiExercise[];

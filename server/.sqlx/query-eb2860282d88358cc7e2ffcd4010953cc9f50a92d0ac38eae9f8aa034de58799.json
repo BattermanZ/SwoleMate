@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT \n                id as \"id!\",\n                date as \"date: DateTime<Utc>\",\n                start_time as \"start_time: DateTime<Utc>\",\n                end_time as \"end_time: DateTime<Utc>\",\n                notes,\n                feedback,\n                timezone_offset_minutes,\n                auto_closed_at as \"auto_closed_at: DateTime<Utc>\",\n                (\n                    SELECT COUNT(*)\n                    FROM exercises e\n                    WHERE e.workout_id = workouts.id\n                      AND e.user_id = workouts.user_id\n                ) as \"exercise_count!: i64\"\n            FROM workouts\n            WHERE user_id = ?\n            ORDER BY date DESC\n            ",
+  "query": "\n            SELECT\n                w.id as \"id!\",\n                w.date as \"date: DateTime<Utc>\",\n                w.start_time as \"start_time: DateTime<Utc>\",\n                w.end_time as \"end_time: DateTime<Utc>\",\n                w.notes,\n                w.feedback,\n                w.timezone_offset_minutes,\n                w.auto_closed_at as \"auto_closed_at: DateTime<Utc>\",\n                f.running as \"running!: bool\",\n                f.counts as \"counts!: bool\",\n                f.duration_minutes as \"duration_minutes: i64\"\n            FROM workouts w\n            JOIN workout_facts f ON f.workout_id = w.id\n            WHERE w.id = ? AND w.user_id = ?\n            ",
   "describe": {
     "columns": [
       {
@@ -44,13 +44,23 @@
         "type_info": "Datetime"
       },
       {
-        "name": "exercise_count!: i64",
+        "name": "running!: bool",
         "ordinal": 8,
         "type_info": "Integer"
+      },
+      {
+        "name": "counts!: bool",
+        "ordinal": 9,
+        "type_info": "Integer"
+      },
+      {
+        "name": "duration_minutes: i64",
+        "ordinal": 10,
+        "type_info": "Null"
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
@@ -61,8 +71,10 @@
       true,
       true,
       true,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "dba7a995a460d6ed4e57e43a28fff6a418e06f3f8441147f096331a8ef946df3"
+  "hash": "eb2860282d88358cc7e2ffcd4010953cc9f50a92d0ac38eae9f8aa034de58799"
 }

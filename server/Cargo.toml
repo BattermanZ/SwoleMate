@@ -38,6 +38,10 @@ tempfile = "3.10"
 name = "swolemate_server_api"
 path = "tests/api.rs"
 
+[[test]]
+name = "swolemate_server_session_times"
+path = "tests/session_times.rs"
+
 # Password hashing is made to be slow, and without optimisation it is slower
 # still: it took most of the test suite's time. This touches development and
 # test builds only.

@@ -34,7 +34,10 @@ const ACTIVE = {
 	id: 10,
 	date: '2026-06-19T10:00:00.000Z',
 	start_time: '2026-06-19T10:00:00.000Z',
-	end_time: '2026-06-19T10:00:00.000Z'
+	end_time: '2026-06-19T10:00:00.000Z',
+	running: true,
+	counts: false,
+	duration_minutes: null
 };
 
 const serverWorkout = {
