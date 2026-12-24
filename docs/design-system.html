@@ -1016,8 +1016,10 @@
 
         <h4 class="sub">Implementation</h4>
         <pre class="code"><span class="com">/* The app serves its own font files: client/static/fonts/, declared in
-   client/src/fonts.css. Nothing is fetched from Google. A new weight or
-   character set means a new file there, with its licence beside it. */</span>
+   client/src/fonts.css. The app fetches nothing from Google (this page still
+   does, for itself). Onest's files hold every weight from 100 to 900. A new
+   character set, or another style of Instrument Serif, means a new file
+   there, with its licence beside it. */</span>
 @font-face {
   font-family: <span class="str">'Onest'</span>;
   font-weight: 400 900;

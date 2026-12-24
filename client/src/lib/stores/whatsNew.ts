@@ -1,9 +1,12 @@
 import { writable } from 'svelte/store';
 import { CHANGELOG, type ChangelogEntry } from '$lib/changelog';
-import { entriesToShow } from '$lib/whatsNew';
+import { entriesToShow, releasedEntries } from '$lib/whatsNew';
 import { APP_VERSION } from '$lib/version';
 
 const LAST_SEEN_KEY = 'swolemate.lastSeenVersion';
+
+/** What this build may show: the changelog up to its own version. */
+const released = (): ChangelogEntry[] => releasedEntries(CHANGELOG, APP_VERSION);
 
 /** Entries currently shown in the What's New modal, or null when it's closed. */
 export const whatsNewEntries = writable<ChangelogEntry[] | null>(null);
@@ -30,7 +33,7 @@ export function maybeShowWhatsNew(): void {
 		return; // Storage unavailable — behave as "already seen".
 	}
 
-	const unseen = entriesToShow(lastSeen, CHANGELOG);
+	const unseen = entriesToShow(lastSeen, released());
 	if (unseen.length > 0) {
 		whatsNewEntries.set(unseen);
 	}
@@ -38,7 +41,7 @@ export function maybeShowWhatsNew(): void {
 }
 
 /** Open the modal on demand (e.g. from the menu). Does not change last-seen. */
-export function openWhatsNew(entries: ChangelogEntry[] = CHANGELOG): void {
+export function openWhatsNew(entries: ChangelogEntry[] = released()): void {
 	if (entries.length > 0) whatsNewEntries.set(entries);
 }
 

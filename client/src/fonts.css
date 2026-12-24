@@ -3,17 +3,19 @@
    The files in static/fonts/ are the ones Google Fonts served on 24 December
    2026 (Onest v11, Instrument Serif v5), copied unchanged, each with its
    licence beside it. The unicode ranges are Google's too, so a character is
-   drawn by the same file as before.
+   drawn by the same file as it was from Google.
 
    Onest is one variable file per character set, weights 100 to 900; the screens
-   use 400 to 900. Only the sets the screens need are here: latin, plus the
-   "symbols" set for the tick and the "math" set for the arrows and the "about
-   equal" sign. A letter from another alphabet falls back to the device's font.
-   Where two ranges overlap the browser takes the rule written last.
+   use 400 to 900. Only the sets the screens need are here: latin, "symbols"
+   for the tick and the back and forward arrows, and "math" for the "sync
+   again" arrow and the "about equal" sign. Both of those hold the back and
+   forward arrows; where two ranges overlap the browser takes the rule written
+   last, so symbols draws them, as it did from Google. A letter from another
+   alphabet falls back to the device's font.
 
    Instrument Serif is only ever used in italic, so only the italic ships. */
 
-/* Onest, math: the arrows and "about equal" */
+/* Onest, math: "sync again" and "about equal" */
 @font-face {
 	font-family: 'Onest';
 	font-style: normal;
@@ -32,7 +34,7 @@
 		U+2B0E-2B11, U+2B30-2B4C, U+2BFE, U+3030, U+FF5B, U+FF5D, U+1D400-1D7FF, U+1EE00-1EEFF;
 }
 
-/* Onest, symbols: the tick */
+/* Onest, symbols: the tick, and the back and forward arrows */
 @font-face {
 	font-family: 'Onest';
 	font-style: normal;

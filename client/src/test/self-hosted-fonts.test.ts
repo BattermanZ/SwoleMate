@@ -79,9 +79,11 @@ describe('the app serves its own fonts', () => {
 			expect(font.variationAxes.wght.min, face.urls[0]).toBeLessThanOrEqual(400);
 			expect(font.variationAxes.wght.max, face.urls[0]).toBeGreaterThanOrEqual(900);
 		}
-		// Back and forward arrows, "sync again", "about", and the tick: the
-		// characters outside plain latin that the screens show and Onest draws.
-		for (const symbol of ['←', '→', '↻', '≈', '✓', 'A', 'é', '·', '—', '×', '−']) {
+		// Outside plain latin, the screens show five characters that Onest draws:
+		// back, forward, "sync again", "about equal" and the tick.
+		const beyondLatin = ['←', '→', '↻', '≈', '✓'];
+		const latin = ['A', 'é', '·', '—', '×', '−'];
+		for (const symbol of [...beyondLatin, ...latin]) {
 			const codePoint = symbol.codePointAt(0)!;
 			const drawnBy = onest.filter(
 				({ face, font }) =>
@@ -113,36 +115,49 @@ describe('the app serves its own fonts', () => {
 		const preloads = [...read('src/app.html').matchAll(/<link\s[^>]*rel="preload"[^>]*>/g)].map(
 			([tag]) => tag
 		);
-		const everyPage = fontFaces(read('src/fonts.css')).find(
+		const onestLatin = fontFaces(read('src/fonts.css')).find(
 			(f) => f.family === 'Onest' && f.urls[0].includes('latin')
 		);
 
 		expect(preloads).toHaveLength(1);
-		expect(preloads[0]).toContain(`href="%sveltekit.assets%${everyPage?.urls[0]}"`);
+		expect(preloads[0]).toContain(`href="%sveltekit.assets%${onestLatin?.urls[0]}"`);
 		expect(preloads[0]).toContain('as="font"');
 		expect(preloads[0]).toContain('type="font/woff2"');
 		// A font fetch is always anonymous: without this the browser fetches twice.
 		expect(preloads[0]).toContain('crossorigin');
 	});
 
-	it('asks no font server but its own, on any page or stylesheet', () => {
+	it("names Google's font servers nowhere, and loads no style, font or hint from another address", () => {
 		const sources = [...filesUnder('src'), ...filesUnder('static')].filter(
 			(path) => /\.(html|css|svelte|ts|js|json)$/.test(path) && !path.startsWith('src/test/')
 		);
 		expect(sources).toContain('src/app.html');
 
-		const asking = sources.filter((path) => /fonts\.(googleapis|gstatic)\.com/.test(read(path)));
-		expect(asking).toEqual([]);
+		const namingGoogle = sources.filter((path) =>
+			/fonts\.(googleapis|gstatic)\.com/.test(read(path))
+		);
+		expect(namingGoogle).toEqual([]);
+
+		// A <link> (stylesheet, preload, preconnect), a url() or an @import that
+		// leaves the app's own address, whoever's server it names.
+		const elsewhere =
+			/<link\b[^>]*\bhref=["'](?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\/|@import\s+(?:url\(\s*)?["'](?:https?:)?\/\//;
+		const loadingElsewhere = sources.filter((path) => elsewhere.test(read(path)));
+		expect(loadingElsewhere).toEqual([]);
 	});
 
 	it('leaves the content security policy as strict as it was for fonts and styles', () => {
 		for (const config of ['vite.config.ts', 'nginx.conf']) {
-			const policy = read(config);
-			const directive = (name: string) =>
-				[...policy.matchAll(new RegExp(`${name} [^;"]*`, 'g'))].map(([found]) => found);
+			// Every directive about fonts or styles, the narrower ones included
+			// (style-src-elem would override style-src for stylesheets).
+			const directives = [...read(config).matchAll(/\b(?:font|style)-src[a-z-]*\s[^;"]*/g)].map(
+				([found]) => found
+			);
 
-			expect(directive('font-src'), config).toEqual(["font-src 'self' data:"]);
-			expect(directive('style-src'), config).toEqual(["style-src 'self' 'unsafe-inline'"]);
+			expect(directives, config).toEqual([
+				"style-src 'self' 'unsafe-inline'",
+				"font-src 'self' data:"
+			]);
 		}
 	});
 });

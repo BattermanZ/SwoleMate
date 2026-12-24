@@ -44,3 +44,13 @@ export function entriesToShow(
 ): ChangelogEntry[] {
 	return changelog.filter((e) => lastSeen === null || compareVersions(e.version, lastSeen) > 0);
 }
+
+/**
+ * The entries of the versions the running app has reached, newest first. The
+ * entry of the next version is started before its release: it waits here until
+ * the app's own version catches up, so it is neither shown early nor shown
+ * again on every load.
+ */
+export function releasedEntries(changelog: ChangelogEntry[], running: string): ChangelogEntry[] {
+	return changelog.filter((e) => compareVersions(e.version, running) <= 0);
+}

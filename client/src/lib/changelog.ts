@@ -18,7 +18,9 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
 	{
 		version: '3.4.0',
-		// Not released yet: the release sets the date and the final headline.
+		// Not released yet: the release sets the date and the final headline. The
+		// app shows no entry above its own version, and a test fails a release
+		// that leaves the date empty.
 		date: '',
 		title: 'Fonts that come with the app',
 		fixes: [
