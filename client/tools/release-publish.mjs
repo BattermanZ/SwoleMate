@@ -81,12 +81,13 @@ function requireReady(version, remotes, pull) {
 				`${tag} is on ${remote.name} already, and nothing has merged. No tag is moved.`
 			);
 		}
+		// The merge goes on top of the first remote's `main`, so another remote
+		// takes it only when its own `main` holds nothing more.
+		const isFirst = remote === remotes[0];
 		const main = branchAt(remote, MAIN);
-		if (main && !contains(tip, main)) {
-			refuse(
-				MAIN,
-				`on ${remote.name} it holds commits that ${DEVELOPMENT} does not. They have to be on ${DEVELOPMENT} before a release.`
-			);
+		if (main && !contains(isFirst ? tip : branchAt(remotes[0], MAIN), main)) {
+			const other = isFirst ? DEVELOPMENT : `${MAIN} on ${remotes[0].name}`;
+			refuse(MAIN, `on ${remote.name} it holds commits that ${other} does not.`);
 		}
 	}
 }
@@ -185,34 +186,37 @@ function pushBackup(remotes, { tag, tip }) {
 }
 
 /**
- * Where `development` belongs now: on the release. Work that landed on it
- * since the merge stays: what holds the release already is right as it is, and
- * what was added to the released commit gets the release as a second parent.
- * Its content is right then, because the released commit and the release hold
- * the same files.
+ * Where `development` belongs now, on every remote: on the release. Work that
+ * landed on one of them since the merge stays. What holds the release already
+ * is right as it is, and what was added to the released commit gets the
+ * release as a second parent. Its content is right then, because the released
+ * commit and the release hold the same files.
  */
-function developmentAfter(remote, { commit, tip, tag }) {
-	const now = branchAt(remote, DEVELOPMENT);
-	if (!now || contains(tip, now)) return commit;
-	if (contains(now, commit)) return now;
-	if (!contains(now, tip)) refuseStray(remote);
-	const message = `chore(release): join ${tag} to the work that landed after it`;
-	return git('commit-tree', `${now}^{tree}`, '-p', now, '-p', commit, '-m', message);
-}
-
-const refuseStray = (remote) =>
-	refuse(
-		DEVELOPMENT,
-		`on ${remote.name} it holds commits that belong neither to this release nor after it, and no backup has them. It was not moved. Someone has to look at them first.`
-	);
-
-/** Every remote's `development` goes where the first one's belongs. */
-function realign(remotes, release) {
-	const target = developmentAfter(remotes[0], release);
+function developmentAfter(remotes, { commit, tip, tag }) {
+	let target = commit;
 	for (const remote of remotes) {
 		const now = branchAt(remote, DEVELOPMENT);
-		if (now && contains(now, target)) continue;
-		if (now && !contains(target, now) && !contains(release.tip, now)) refuseStray(remote);
+		if (!now || contains(tip, now) || contains(target, now)) continue;
+		if (contains(now, target)) {
+			target = now;
+		} else if (target === commit && contains(now, tip)) {
+			const message = `chore(release): join ${tag} to the work that landed after it`;
+			target = git('commit-tree', `${now}^{tree}`, '-p', now, '-p', commit, '-m', message);
+		} else {
+			refuse(
+				DEVELOPMENT,
+				`on ${remote.name} it holds commits that belong neither to this release nor after it on every remote. It was moved nowhere. Someone has to look at them first.`
+			);
+		}
+	}
+	return target;
+}
+
+function realign(remotes, release) {
+	const target = developmentAfter(remotes, release);
+	for (const remote of remotes) {
+		const now = branchAt(remote, DEVELOPMENT);
+		if (now === target) continue;
 		// The lease: it moves only if it is still where it was just seen.
 		const lease = `--force-with-lease=refs/heads/${DEVELOPMENT}:${now ?? ''}`;
 		push(remote, `${target}:refs/heads/${DEVELOPMENT}`, lease);

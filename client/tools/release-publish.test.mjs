@@ -71,43 +71,34 @@ test('work that lands on development after the release stays there when it is ru
 	assert.equal(project.git('rev-parse', 'HEAD'), later);
 });
 
-/** A pull request merged on GitHub, which this checkout has not seen. */
-function landElsewhere(project, bare, file) {
-	const parent = project.at(bare, 'rev-parse', 'development');
-	project.git('fetch', '--quiet', bare, 'development');
-	project.git('switch', '--quiet', '--detach', parent);
-	project.write(file, 'late\n');
-	project.git('add', '.');
-	project.git('commit', '--quiet', '-m', `change ${file}`);
-	project.git('push', '--quiet', bare, 'HEAD:refs/heads/development');
-	const commit = project.git('rev-parse', 'HEAD');
-	project.git('switch', '--quiet', 'development');
-	return commit;
+for (const [where, name] of [
+	['the first remote', 'first'],
+	['the second remote alone', 'second']
+]) {
+	test(`work that lands on ${where} before the realignment stays on development`, (t) => {
+		const project = prepared(t);
+		project.refuse(project.first, `refs/tags/${TAG}`);
+		project.publish();
+		project.refuse(project.first, null);
+		const late = project.landElsewhere(project[name], 'development', 'late.txt');
+
+		const { code, stderr } = project.publish();
+
+		assert.equal(code, 0, stderr);
+		const release = project.at(project.first, 'rev-parse', 'main');
+		for (const bare of project.remotes) {
+			const parents = project.at(bare, 'rev-parse', 'development^@').split('\n');
+			assert.deepEqual(parents, [late, release]);
+			// The release, and the late file: nothing undone, nothing else in it.
+			assert.equal(project.at(bare, 'diff', '--name-only', 'main', 'development'), 'late.txt');
+		}
+		assert.equal(project.read('late.txt'), 'late.txt\n');
+		assert.equal(
+			project.git('rev-parse', 'HEAD'),
+			project.at(project.first, 'rev-parse', 'development')
+		);
+	});
 }
-
-test('work that lands between the merge and the realignment stays on development', (t) => {
-	const project = prepared(t);
-	project.refuse(project.first, `refs/tags/${TAG}`);
-	project.publish();
-	project.refuse(project.first, null);
-	const late = landElsewhere(project, project.first, 'late.txt');
-
-	const { code, stderr } = project.publish();
-
-	assert.equal(code, 0, stderr);
-	const release = project.at(project.first, 'rev-parse', 'main');
-	for (const bare of project.remotes) {
-		const parents = project.at(bare, 'rev-parse', 'development^@').split('\n');
-		assert.deepEqual(parents, [late, release]);
-		// The release, and the late file: nothing undone, nothing else in it.
-		assert.equal(project.at(bare, 'diff', '--name-only', 'main', 'development'), 'late.txt');
-	}
-	assert.equal(project.read('late.txt'), 'late\n');
-	assert.equal(
-		project.git('rev-parse', 'HEAD'),
-		project.at(project.first, 'rev-parse', 'development')
-	);
-});
 
 test('a checkout left on an older development follows, and one with work of its own is refused', (t) => {
 	const project = prepared(t);

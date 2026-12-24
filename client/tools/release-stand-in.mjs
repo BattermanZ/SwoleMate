@@ -162,6 +162,17 @@ function projectIn(folder) {
 			project.git('push', '--quiet', 'origin', 'development');
 			return project.git('rev-parse', 'HEAD');
 		},
+		/** A change that lands on one remote from another checkout, unseen by this one. */
+		landElsewhere: (bare, branch, file) => {
+			const other = fs.mkdtempSync(inside('other-'));
+			const git = (...args) => project.git('-C', other, ...args);
+			git('clone', '--quiet', '--branch', branch, bare, '.');
+			fs.writeFileSync(path.join(other, file), `${file}\n`);
+			git('add', '.');
+			git('commit', '--quiet', '-m', `change ${file}`);
+			git('push', '--quiet', 'origin', branch);
+			return project.at(bare, 'rev-parse', branch);
+		},
 		/** What `just` and the hook were asked to do, in order. */
 		log: () =>
 			fs.existsSync(env.STAND_IN_LOG)

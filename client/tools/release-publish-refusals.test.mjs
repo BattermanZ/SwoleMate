@@ -33,10 +33,7 @@ test('refuses when the remotes do not hold the same development, or main holds s
 
 	// On one remote is enough: a push after the merge would be refused there.
 	for (const bare of project.remotes) {
-		project.git('switch', '--quiet', '--detach', project.oldMain);
-		project.git('commit', '--quiet', '--allow-empty', '-m', 'only on main');
-		project.git('push', '--quiet', bare, 'HEAD:refs/heads/main');
-		project.git('switch', '--quiet', 'development');
+		project.landElsewhere(bare, 'main', 'only-on-main.txt');
 		const before = refs(project);
 		assertRefused(project.publish(), /\(main\)/);
 		assert.deepEqual(refs(project), before);
@@ -44,12 +41,26 @@ test('refuses when the remotes do not hold the same development, or main holds s
 	}
 });
 
+test('refuses a second main that the first lacks, even when development has it', (t) => {
+	const project = prepared(t);
+	project.landElsewhere(project.second, 'main', 'only-there.txt');
+	project.git('pull', '--quiet', '--no-rebase', '--no-edit', 'second', 'main');
+	project.git('push', '--quiet', 'origin', 'development');
+	assert.equal(project.release('prepare').code, 0);
+	const before = refs(project);
+
+	assertRefused(project.publish(), /\(main\).*on origin, second address/);
+	assert.deepEqual(refs(project), before);
+});
+
 test('never moves a tag that is there already', (t) => {
 	const project = prepared(t);
 	project.git('tag', '--annotate', TAG, project.oldMain, '-m', 'elsewhere');
 	project.git('push', '--quiet', 'second', TAG);
 	const before = refs(project);
-	assertRefused(project.publish(), /\(tag\)/);
+	assertRefused(project.publish(), /\(tag\).*in this checkout already/);
+	project.git('tag', '--delete', TAG);
+	assertRefused(project.publish(), /\(tag\).*on origin, second address already/);
 	assert.deepEqual(refs(project), before);
 });
 
