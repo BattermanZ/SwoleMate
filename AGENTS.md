@@ -62,7 +62,7 @@ Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards
 
 While working, run only the test the change touches: `just test-server <part of its name>` or `just test-client <file under client/>`. Run the full checks and tests at the gates the `implement` skill names.
 
-**Time limit of the suite.** 5 minutes for the server and 3 minutes for the client, compiling left out. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
+**Time limit of the suite.** 5 minutes for the server and 3 minutes for the client, compiling left out. On 24 December 2026 the server's half took 1 min 12 s and the client's 2 min 15 s, with no network and other work on the machine (load 4.5 at the start, 6.8 at the end, on 4 cores). At a load of 10 to 12 the server's half took 4 min 43 s. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
 
 A change to Markdown under `docs/`, to `README.md` or to `prototype/` is documentation: it runs no suite and no live acceptance.
 
