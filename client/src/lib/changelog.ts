@@ -25,7 +25,10 @@ export const CHANGELOG: ChangelogEntry[] = [
 		title: 'Fonts that come with the app',
 		fixes: [
 			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.',
-			"A page no longer stays blank when Google's font server does not answer."
+			"A page no longer stays blank when Google's font server does not answer.",
+			'When the page reloads in the middle of an exercise, the next set keeps the reps and weight you just logged. It used to go back to 12 reps and 0 kg.',
+			'Correcting a set you already logged no longer puts the next one back to 12 reps and 0 kg.',
+			'Switching to a weight per side, or to left and right apart, also converts the weight of the next set.'
 		]
 	},
 	{

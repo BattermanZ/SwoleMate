@@ -1,5 +1,6 @@
 import { cancelExercise, createExercise, getLastExerciseData } from '$lib/api';
 import { toUiExercise } from '$lib/today/backend';
+import { findLastTime } from '$lib/today/lastTime';
 import { createId } from '$lib/utils/id';
 import { get } from 'svelte/store';
 import { hydrateOfflineState, persistInProgressSession, setOffline } from '../../offline';
@@ -55,25 +56,7 @@ export function createExerciseCoreActions(args: {
 	}
 
 	function getLastTimeForExercise(name: string): LastTime | undefined {
-		const sessions = get(state.recentSessions);
-		for (const session of sessions) {
-			const match = session.exercises.find((e) => e.name === name);
-			if (!match) continue;
-			return {
-				startedAt: session.startedAt,
-				notes: match.notes,
-				sets: match.sets,
-				settings: match.settings,
-				tracksReps: match.tracksReps,
-				tracksTime: match.tracksTime,
-				tracksWeight: match.tracksWeight,
-				perSideWeight: match.perSideWeight,
-				splitWeight: match.splitWeight
-			};
-		}
-		// Fall back to the most recent session ever logged for this exercise,
-		// fetched on demand for exercises that are not in the recent-sessions cache.
-		return get(state.lastTimeByExercise)[name] ?? undefined;
+		return findLastTime(name, get(state.recentSessions), get(state.lastTimeByExercise));
 	}
 
 	async function loadLastTimeForExercise(name: string) {
