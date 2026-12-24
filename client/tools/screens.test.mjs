@@ -23,14 +23,21 @@ const PAGES = {
 		</script>`,
 	// The app once its worker is in control. It says so in the end, through the
 	// one thing the tool repeats: an error, logged when the analytics script has
-	// been refused and an answer that takes its time has come after it.
+	// been refused and an answer that takes its time has come after it. Until the
+	// worker is in control it counts, so that the tool does not see it stand still.
 	'/controlled': `
-		<p>Loading</p>
+		<p id="wait"></p>
 		<script>
+			const wait = document.getElementById('wait');
+			const counting = setInterval(() => (wait.textContent = performance.now()), 50);
 			const analytics = document.createElement('script');
 			analytics.src = 'https://analytics.battercloud.cc/script.js';
 			analytics.onerror = () => fetch('/api/slow').then(() => console.error('the slow answer came'));
-			const ask = () => navigator.serviceWorker.controller && document.head.append(analytics);
+			const ask = () => {
+				if (!navigator.serviceWorker.controller) return;
+				clearInterval(counting);
+				document.head.append(analytics);
+			};
 			navigator.serviceWorker.addEventListener('controllerchange', ask);
 			navigator.serviceWorker.register('/claims.js').then(ask);
 		</script>`,

@@ -17,7 +17,8 @@
 // otherwise: a running clock would make every picture different. No request
 // leaves this machine: the app's analytics script is answered with an empty
 // one, and any other address is refused, which shows as a console error. With
-// `--webkit --worker` the script is refused too, and that is no fault.
+// `--webkit --worker` the script is refused too, and that is no fault, and
+// another port of localhost is not refused.
 
 import fs from 'node:fs';
 import path from 'node:path';
