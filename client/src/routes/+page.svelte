@@ -3,6 +3,7 @@
 	import { getWorkoutTemplates } from '$lib/api';
 	import { readDemoModePreference } from '$lib/preferences/demoMode';
 	import { createTodayController } from '$lib/today/controller';
+	import { findLastTime } from '$lib/today/lastTime';
 	import type { WorkoutTemplate } from '$lib/types';
 	import { formatTime, formatDateRelative } from '$lib/utils/date';
 	import { Btn, Card, Notice } from '$lib/components/ui';
@@ -68,8 +69,17 @@
 		for (const ex of $currentSession?.exercises ?? []) {
 			if (ex.status === 'active') {
 				void c.loadEstimated1RmBaseline(ex.name);
-				void c.loadLastTimeForExercise(ex.name);
 			}
+		}
+	});
+
+	// On its own, because fresh recent sessions can drop an exercise the ones
+	// kept on the device held.
+	$effect(() => {
+		for (const ex of $currentSession?.exercises ?? []) {
+			if (ex.status !== 'active') continue;
+			if (findLastTime(ex.name, $recentSessions, $lastTimeByExercise)) continue;
+			void c.loadLastTimeForExercise(ex.name);
 		}
 	});
 
@@ -225,9 +235,7 @@
 						exercise={ex}
 						isOpen={$openExerciseIds.includes(ex.id)}
 						disabled={$loading}
-						lastTime={c.getLastTimeForExercise(ex.name) ??
-							$lastTimeByExercise[ex.name] ??
-							undefined}
+						lastTime={findLastTime(ex.name, $recentSessions, $lastTimeByExercise)}
 						estimated1RmBaseline={$estimated1RmBaselines[ex.name]}
 						onToggle={() => c.toggleExercise(ex.id)}
 						onDelete={() => c.removeExercise(ex.id)}

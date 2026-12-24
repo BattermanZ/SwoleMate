@@ -33,6 +33,9 @@ function installBrowserMocks() {
 			register: vi.fn(async () => ({ scope: '/' }))
 		}
 	});
+
+	// jsdom has no Web Animations, which Svelte's transitions run on.
+	Element.prototype.animate = vi.fn(() => ({ cancel: () => {} }) as unknown as Animation);
 }
 
 beforeEach(() => {

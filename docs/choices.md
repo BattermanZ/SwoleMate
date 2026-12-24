@@ -19,3 +19,10 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** #20 removed every request to Google's font servers and left the analytics script alone. Its first acceptance box asked for no request to any other address than the app's, and was narrowed to leave that script out.
 - **Other option:** remove the analytics script, or serve it from the app's own address, so that a page asks nothing of any other address.
 - **Ticket:** #20.
+
+## The next set after a correction or a removal
+
+- **What you see:** you correct a set you already logged, or remove one, and the fields for the next set stay as they were. Once you leave Today and come back, reload, or open the session on another device, they show the last set in the list: the corrected values if it was that set, or the first set of last time if none is left.
+- **Chosen:** a correction never moves the fields under your fingers, and nothing but the logged sets is kept for a reload.
+- **Other option:** move the fields to the corrected values at once, so that a reload never changes them.
+- **Ticket:** #25.

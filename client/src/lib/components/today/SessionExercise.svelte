@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Btn, Badge, Chk, SetPillList, StepperPill } from '$lib/components/ui';
 	import LastTime from './LastTime.svelte';
 	import type { UiExercise } from '$lib/today/types';
 	import type { SetLike } from '$lib/today/setPills';
 	import { estimatedOneRepMaxPrGroupIndex } from '$lib/today/setPills';
+	import { NextSetForm } from '$lib/today/nextSetForm.svelte';
 	import { playTimerChime, unlockTimerChime } from '$lib/audio/timerChime';
 
 	type LastTimeData = {
@@ -64,27 +66,14 @@
 		onUpdateTracking
 	}: Props = $props();
 
-	// Add-set form state
-	let setReps = $state(12);
-	let setWeight = $state(0);
-	let setWeightLeft = $state(0);
-	let setWeightRight = $state(0);
-	let setDurationMinutes = $state(1);
-	let setDurationSecondsRem = $state(0);
-	let setDurationSeconds = $derived(setDurationMinutes * 60 + setDurationSecondsRem);
+	const form = new NextSetForm(untrack(() => exercise));
+	$effect(() => form.follow(exercise, lastTime));
 
-	function setDurationFromSeconds(total: number) {
-		const t = Math.max(0, Math.round(total));
-		setDurationMinutes = Math.floor(t / 60);
-		setDurationSecondsRem = t % 60;
-	}
 	let notesDraft = $derived(exercise.notes);
 	let newSettingKey = $state('');
 	let newSettingValue = $state('');
 	let editing = $state(false);
-	let editingSetId = $state<number | null>(null);
 	let settingsOpen = $state(false);
-	let lastTimePrefillKey = $state('');
 
 	// Timer overlay state (countdown for timed sets)
 	let timerRunning = $state(false);
@@ -104,7 +93,7 @@
 		timerTargetSeconds > 0 && timerRemainingSeconds <= 0 && !timerRunning
 	);
 	let timerDisplaySeconds = $derived(
-		timerTargetSeconds > 0 ? timerRemainingSeconds : setDurationSeconds
+		timerTargetSeconds > 0 ? timerRemainingSeconds : form.durationSeconds
 	);
 	let timerElapsedSeconds = $derived(
 		timerTargetSeconds > 0
@@ -136,52 +125,23 @@
 		return `last ${last.weight}kg × ${last.reps}`;
 	});
 
-	function setDraftFromSet(set: SetLike) {
-		setReps = set.reps;
-		setWeight = set.weight;
-		setWeightLeft = set.weightLeft ?? 0;
-		setWeightRight = set.weightRight ?? 0;
-		setDurationFromSeconds(set.durationSeconds ?? 60);
-	}
-
-	function setFormFromSet(set: SetLike & { id?: number }) {
-		if (typeof set.id === 'number') editingSetId = set.id;
-		setDraftFromSet(set);
-	}
-
-	$effect(() => {
-		const firstLastSet = lastTime?.sets[0];
-		const prefillKey = `${exercise.id}:${lastTime?.startedAt ?? ''}`;
-		if (!firstLastSet || exercise.sets.length > 0 || lastTimePrefillKey === prefillKey) return;
-		setDraftFromSet(firstLastSet);
-		lastTimePrefillKey = prefillKey;
-	});
-
-	function resetSetForm() {
-		editingSetId = null;
-		setReps = 12;
-		setWeight = 0;
-		setWeightLeft = 0;
-		setWeightRight = 0;
-		setDurationFromSeconds(60);
-	}
-
 	function commitSet() {
 		if (locked) return;
 		const payload: AddSetPayload = {
-			reps: tracksReps ? setReps : 0,
-			weight: tracksWeight ? (exercise.splitWeight ? 0 : setWeight) : 0
+			reps: tracksReps ? form.fields.reps : 0,
+			weight: tracksWeight ? (exercise.splitWeight ? 0 : form.fields.weight) : 0
 		};
-		if (tracksTime) payload.durationSeconds = setDurationSeconds;
+		if (tracksTime) payload.durationSeconds = form.durationSeconds;
 		if (tracksWeight && exercise.perSideWeight && exercise.splitWeight) {
-			payload.weightLeft = setWeightLeft;
-			payload.weightRight = setWeightRight;
+			payload.weightLeft = form.fields.weightLeft;
+			payload.weightRight = form.fields.weightRight;
 		}
-		if (editingSetId !== null) {
-			onUpdateSet?.(editingSetId, payload);
-			resetSetForm();
+		if (form.editingSetId !== null) {
+			onUpdateSet?.(form.editingSetId, payload);
+			form.endEdit();
 			return;
 		}
+		form.logged();
 		onAddSet?.(payload);
 	}
 
@@ -234,7 +194,7 @@
 		if (timerRemainingSeconds > 0) return;
 		timerRunning = false;
 		stopTimerInterval();
-		setDurationFromSeconds(timerTargetSeconds);
+		form.durationSeconds = timerTargetSeconds;
 		playTimerChime();
 	}
 
@@ -243,11 +203,11 @@
 		// Unlock audio inside this user gesture so the completion chime is allowed
 		// to play later (and bypasses the iOS mute switch via the playback session).
 		void unlockTimerChime();
-		const target = timerTargetSeconds || Math.max(1, Math.round(setDurationSeconds));
+		const target = timerTargetSeconds || Math.max(1, Math.round(form.durationSeconds));
 		const remaining = timerRemainingSeconds > 0 ? timerRemainingSeconds : target;
 		timerTargetSeconds = target;
 		timerRemainingSeconds = remaining;
-		setDurationFromSeconds(target);
+		form.durationSeconds = target;
 		timerRunning = true;
 		timerEndsAt = Date.now() + remaining * 1000;
 		tickTimer();
@@ -270,19 +230,19 @@
 	}
 
 	function resetCountdown() {
-		const target = timerTargetSeconds || Math.max(1, Math.round(setDurationSeconds));
+		const target = timerTargetSeconds || Math.max(1, Math.round(form.durationSeconds));
 		timerRunning = false;
 		timerTargetSeconds = target;
 		timerRemainingSeconds = target;
 		timerEndsAt = 0;
 		stopTimerInterval();
-		setDurationFromSeconds(target);
+		form.durationSeconds = target;
 	}
 
 	function saveTimedSet() {
 		if (timerRunning) pauseTimer();
 		if (!timerCanSave) return;
-		setDurationFromSeconds(timerComplete ? timerTargetSeconds : timerElapsedSeconds);
+		form.durationSeconds = timerComplete ? timerTargetSeconds : timerElapsedSeconds;
 		commitSet();
 		resetTimer();
 	}
@@ -494,7 +454,7 @@
 								<div class="set-action-row">
 									<span>Set {i + 1}</span>
 									<div>
-										<button type="button" onclick={() => setFormFromSet(set)}>Edit</button>
+										<button type="button" onclick={() => form.startEdit(set)}>Edit</button>
 										<button type="button" onclick={() => onRemoveSet?.(set.id)}>Remove</button>
 									</div>
 								</div>
@@ -508,7 +468,7 @@
 						{#if tracksReps}
 							<div class="field reps-field">
 								<span class="field-lbl">Reps</span>
-								<StepperPill bind:value={setReps} label="Reps" min={0} max={200} />
+								<StepperPill bind:value={form.fields.reps} label="Reps" min={0} max={200} />
 							</div>
 						{/if}
 						{#if tracksTime}
@@ -516,7 +476,7 @@
 								<span class="field-lbl">Duration</span>
 								<div class="duration-row">
 									<StepperPill
-										bind:value={setDurationMinutes}
+										bind:value={form.fields.minutes}
 										label="Minutes"
 										step={1}
 										min={0}
@@ -524,7 +484,7 @@
 										unit="min"
 									/>
 									<StepperPill
-										bind:value={setDurationSecondsRem}
+										bind:value={form.fields.seconds}
 										label="Seconds"
 										step={5}
 										min={0}
@@ -537,32 +497,40 @@
 						{#if tracksWeight && !exercise.perSideWeight}
 							<div class="field">
 								<span class="field-lbl">Weight</span>
-								<StepperPill bind:value={setWeight} label="Weight" step={1} min={0} unit="kg" />
+								<StepperPill
+									bind:value={form.fields.weight}
+									label="Weight"
+									step={1}
+									min={0}
+									unit="kg"
+								/>
 							</div>
 						{:else if tracksWeight && !exercise.splitWeight}
 							<div class="field">
 								<span class="field-lbl">Per side · kg</span>
-								<StepperPill bind:value={setWeight} label="Per side" step={1} min={0} />
+								<StepperPill bind:value={form.fields.weight} label="Per side" step={1} min={0} />
 							</div>
 						{:else if tracksWeight}
 							<div class="field">
 								<span class="field-lbl">Left · kg</span>
-								<StepperPill bind:value={setWeightLeft} label="Left" step={1} min={0} />
+								<StepperPill bind:value={form.fields.weightLeft} label="Left" step={1} min={0} />
 							</div>
 							<div class="field">
 								<span class="field-lbl">Right · kg</span>
-								<StepperPill bind:value={setWeightRight} label="Right" step={1} min={0} />
+								<StepperPill bind:value={form.fields.weightRight} label="Right" step={1} min={0} />
 							</div>
 						{/if}
-						{#if editingSetId !== null}
-							<button class="cancel-edit" type="button" onclick={resetSetForm}>Cancel edit</button>
+						{#if form.editingSetId !== null}
+							<button class="cancel-edit" type="button" onclick={() => form.endEdit()}
+								>Cancel edit</button
+							>
 						{/if}
-						{#if tracksTime && editingSetId === null}
+						{#if tracksTime && form.editingSetId === null}
 							<button
 								type="button"
 								class="start-timer"
 								onclick={startTimer}
-								disabled={locked || timerRunning || setDurationSeconds < 1}
+								disabled={locked || timerRunning || form.durationSeconds < 1}
 								aria-label="Start countdown timer"
 							>
 								▶ Start timer
@@ -572,9 +540,9 @@
 							class="commit-set"
 							type="button"
 							onclick={commitSet}
-							disabled={(tracksTime && setDurationSeconds < 1) || false}
+							disabled={(tracksTime && form.durationSeconds < 1) || false}
 						>
-							{editingSetId === null ? `▶ Log set ${setCount + 1}` : '✓ Save set'}
+							{form.editingSetId === null ? `▶ Log set ${setCount + 1}` : '✓ Save set'}
 						</button>
 					</div>
 				{/if}

@@ -1,5 +1,7 @@
+import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
+import SessionExercise from '$lib/components/today/SessionExercise.svelte';
 import { createTodayController } from '$lib/today/controller';
 import { createExercise } from '$lib/api';
 import { loadOfflineSession, sessionKeyForId } from '$lib/offline/todaySessions';
@@ -79,5 +81,24 @@ describe('offline today flow', () => {
 		await controller.markExerciseDone(exerciseId!);
 
 		expect(get(controller.openExerciseIds)).toEqual([nextExerciseId]);
+	});
+
+	it('offers the values of a set logged offline again after a reload', async () => {
+		localStorage.clear();
+		localStorage.setItem('auth.activeUserId', '1');
+		const before = createTodayController();
+		await before.startSession('empty');
+		await before.addExercise('Bench Press');
+		await before.addSet(get(before.currentSession)!.exercises[0]!.id, 5, 70);
+
+		// A reload keeps only what the device stored.
+		const after = createTodayController();
+		const stop = after.start();
+		await vi.waitFor(() => expect(get(after.currentSession)).toBeTruthy());
+		stop();
+
+		render(SessionExercise, { exercise: get(after.currentSession)!.exercises[0]!, isOpen: true });
+		expect(screen.getByRole('button', { name: 'Edit Reps' })).toHaveTextContent('5');
+		expect(screen.getByRole('button', { name: 'Edit Weight' })).toHaveTextContent('70');
 	});
 });
