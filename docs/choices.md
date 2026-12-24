@@ -41,9 +41,37 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Other option:** end it at its start like a session with nothing logged, so that it does not count.
 - **Ticket:** #22.
 
-## What is logged in a session after the app closed it does not move its end
+## "End session" tapped long after the last thing logged
 
-- **What you see:** you start a session and log the first set more than 30 minutes later, or the phone is offline while you train. The app has closed the session by then. The sets are saved in it, but its end stays where the app put it: at the start when nothing had reached the server, so the session shows "—m" and is not counted until you end it yourself or correct its times in History. Before, such a session showed 30 minutes.
-- **Chosen:** leave the end alone. A set carries no time of its own, so the only clock for "the last thing logged" would be the moment the server received it, which can be a day late. #23 gives a set its own time and decides what moves a session's end.
-- **Other option:** move the end to the moment each later write arrives, which makes a session days long when a phone sends its sets late, or when an agent corrects an old session.
-- **Ticket:** #22, handed to #23.
+- **What you see:** you tap "End session" more than 30 minutes after the last set you logged or the last exercise you added. The session ends at that last thing, not at the tap, and shows "Auto-closed". The feedback and the notes you enter are kept. A session that already has its end keeps it. An end that lies before the session's start is treated the same way.
+- **Chosen:** an end given by hand counts when it comes within the inactivity limit of the last thing logged, the limit after which the app closes a session by itself. Later than that it is not when the training ended. This is the path that made the session of 3,255 minutes: its exercises stop 55 minutes in, and "End session" wrote its end two days later. The agent door's `end_workout` follows the same rule and says in its answer when the end was not taken. `update_workout_times` states a session's times as given: an agent can still give a session any length in the past.
+- **Other option:** keep taking the moment of the tap as the end, or refuse the tap and make the person start over.
+- **Ticket:** #23.
+
+## The sessions that already got a late end
+
+- **What you see:** the session of 3,255 minutes shows 55 minutes and the label "Auto-closed". On the copy of 24 December 2026 it is the only one of 154 sessions that changes, and the longest session after it is 252 minutes.
+- **Chosen:** the update corrects an old session only when three things hold. It is longer than 6 hours. "End session" wrote its end. Its rows show where the logging stopped: it holds no exercise at all, or the times of its exercises, followed from the start, reach a pause of more than 2 hours that lies more than 2 hours before the end. It then ends where that pause begins. The sets of old sessions carry no time, so the times of the exercises are all there is to read, and they are too thin to shorten a session of ordinary length. A session whose times were set through the agent door is left as stated. The update makes a backup first.
+- **Other option:** leave it as it is, since no screen edits a session's times. Or correct every old session ended more than 30 minutes after its last exercise, which would also cut real sessions that ended with a long stretch of nothing marked done.
+- **Ticket:** #23.
+
+## What is logged after the app closed a session
+
+- **What you see:** the app closed your session after 30 minutes with nothing logged. You log a set or add an exercise within 2 hours of the last thing logged, from a Today page that still shows the session. The session runs again and ends at what you log. If you had started another session meanwhile, the first one stays closed and its end moves to what you logged. Sets your phone sends late because it had no connection keep the time you logged them, and the session ends at the last of them. Something logged more than 2 hours after the last thing is saved in the session and no longer changes when it ended. That includes a session started and left empty for more than 2 hours: what is then logged in it from a page left open is saved, and the session keeps no length.
+- **Chosen:** 2 hours as the longest pause inside one training. Before, nothing logged after the close moved the end, so such a session showed "—m" and was not counted (#22 left that to this ticket). When Today is opened again after the app closed the session, it still shows no session: bringing the session back there is a ticket of its own, #55.
+- **Other option:** never move the end after the app closed the session; or always move it, which makes a session two days long when someone logs into a page left open; or another length for the pause.
+- **Ticket:** #23, replacing the entry #22 wrote here.
+
+## What counts as "the last thing logged"
+
+- **What you see:** a session's last activity is the time of its last set, or of the last exercise added. Marking an exercise done, typing a note and changing a setting do not count: they no longer keep a session open, and an exercise marked done with no set logged in it adds no time to the session. Log the set, with its duration, and the time counts.
+- **Chosen:** a set carries the time it was logged on the phone, and that time, never the moment the server received something, decides the last activity. "End session" on an old page first ends the exercises still open, so the end of an exercise cannot count, or the late tap would count again.
+- **Other option:** also count the end of an exercise, a note and a setting, with the time the server received them.
+- **Ticket:** #23.
+
+## A phone whose clock runs ahead
+
+- **What you see:** a set, a new exercise or "Start session" whose time lies more than 5 minutes in the future is refused with "Check the clock of this device". A session logged offline with such a clock is sent once the server's clock has passed its times.
+- **Chosen:** the ticket asked for a set's time in the future to be refused. The start of a session and of an exercise are refused too, so that the person hears of it at "Start session" and not after starting a session whose sets are all refused. The 5 minutes allow for a clock that runs a little ahead. "End session" with a clock ahead is not refused: its end is brought back to the server's clock.
+- **Other option:** accept every time as before, or refuse only the sets.
+- **Ticket:** #23.

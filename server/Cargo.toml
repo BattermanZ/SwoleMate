@@ -42,6 +42,10 @@ path = "tests/api.rs"
 name = "swolemate_server_session_times"
 path = "tests/session_times.rs"
 
+[[test]]
+name = "swolemate_server_session_activity"
+path = "tests/session_activity.rs"
+
 # Password hashing is made to be slow, and without optimisation it is slower
 # still: it took most of the test suite's time. This touches development and
 # test builds only.

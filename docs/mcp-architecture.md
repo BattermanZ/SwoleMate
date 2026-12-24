@@ -388,7 +388,9 @@ Required scope:
 Input:
 
 - `exercise_id: number`
-- `sets: Array<{ reps: number; weight: number; weight_left?: number; weight_right?: number; notes?: string }>`
+- `sets: Array<{ reps: number; weight: number; weight_left?: number; weight_right?: number; notes?: string; logged_at?: string }>`
+
+`logged_at` is when the set was logged. A set sent without one keeps the time of the set that stood in its place. A set in a new place gets the current time while the workout is being logged (it runs, or the app closed it less than two hours after the last thing logged), and none in an older workout or one ended by hand. A time in the future is refused.
 
 Required scope:
 
@@ -417,6 +419,8 @@ Input:
 - `end_time: string`
 - `notes?: string`
 - `feedback?: string`
+
+The `end_time` is kept when it is after the start and no more than the inactivity limit after the last thing logged in the workout. Otherwise the workout ends at the last thing logged and is marked auto-closed, or keeps the end it already has; the answer says which. `update_workout_times` states the times of a past workout.
 
 Required scope:
 

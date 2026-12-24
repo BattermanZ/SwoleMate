@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT id as \"id?\", exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes\n            FROM sets\n            WHERE exercise_id = ? AND user_id = ?\n            ",
+  "query": "\n            SELECT id as \"id?\", exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes,\n                   logged_at as \"logged_at: DateTime<Utc>\"\n            FROM sets\n            WHERE exercise_id = ? AND user_id = ?\n            ORDER BY id\n            ",
   "describe": {
     "columns": [
       {
@@ -42,6 +42,11 @@
         "name": "notes",
         "ordinal": 7,
         "type_info": "Text"
+      },
+      {
+        "name": "logged_at: DateTime<Utc>",
+        "ordinal": 8,
+        "type_info": "Datetime"
       }
     ],
     "parameters": {
@@ -55,8 +60,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "b4974e39e5e248dde242a29a8734d9ce1b01dd3b747797c5a2c34fc4cb8becb9"
+  "hash": "7c4a14883cb022f391933caf0148d8ab33ef19f09475714df6467a9511c77d04"
 }

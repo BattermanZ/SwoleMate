@@ -33,7 +33,12 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'Switching to a weight per side, or to left and right apart, also converts the weight of the next set.',
 			'Sessions the app closed by itself count in Progress again. They were missing from the number of sessions and from the average length.',
 			'A session the app closes by itself now ends at the last thing you logged, not 30 minutes later. The ones already closed that way are corrected, and keep their "Auto-closed" label.',
-			'History and Progress show the same number of sessions and the same average length.'
+			'History and Progress show the same number of sessions and the same average length.',
+			'Tapping "End session" long after you stopped no longer makes a session hours or days long. It ends at the last thing you logged. Sessions that already got such a late end are corrected, and show "Auto-closed".',
+			'Sets logged without a connection keep the time you logged them. A session sent hours later is as long as your training, not as long as the wait.',
+			'When the app has closed your session and you log again within two hours from the page that still shows it, the session carries on.',
+			'Marking an exercise done or typing a note no longer keeps a session open. Only a set you log or an exercise you add does.',
+			'A phone whose clock runs more than five minutes ahead is told so when it starts a session or logs a set.'
 		]
 	},
 	{

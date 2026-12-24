@@ -274,9 +274,12 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
         &pool,
         user,
         SessionRow {
+            // Short enough that version 17, which runs after 16 here, leaves
+            // it alone too: it corrects an end more than 30 minutes after the
+            // last thing logged.
             start: "2026-05-09T10:00:00.000+00:00",
-            end: "2026-05-09T10:45:00.000+00:00",
-            last_activity: Some("2026-05-09T10:45:00.000+00:00"),
+            end: "2026-05-09T10:25:00.000+00:00",
+            last_activity: Some("2026-05-09T10:25:00.000+00:00"),
             auto_closed_at: None,
         },
     )
@@ -387,7 +390,7 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
         facts(&pool, before_last_activity_existed).await,
         (false, true, Some(52))
     );
-    assert_eq!(facts(&pool, ended_by_hand).await, (false, true, Some(45)));
+    assert_eq!(facts(&pool, ended_by_hand).await, (false, true, Some(25)));
     assert_eq!(facts(&pool, running).await, (true, false, None));
 }
 

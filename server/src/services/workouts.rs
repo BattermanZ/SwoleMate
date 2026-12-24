@@ -5,6 +5,7 @@ use crate::{
         CreateWorkoutRequest, Exercise, Set, UpdateWorkoutRequest, UpdateWorkoutTimesRequest,
         Workout,
     },
+    session_activity::HandEnd,
 };
 use serde::Serialize;
 
@@ -56,7 +57,7 @@ pub async fn end_workout(
     user_id: i64,
     workout_id: i64,
     request: &UpdateWorkoutRequest,
-) -> Result<(), AppError> {
+) -> Result<HandEnd, AppError> {
     db.update_workout_end_time(
         user_id,
         workout_id,

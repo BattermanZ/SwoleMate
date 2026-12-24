@@ -81,6 +81,8 @@ export interface Set {
 	weight_right?: number;
 	duration_seconds?: number;
 	notes?: string | null;
+	/** When the set was logged. Absent for a set from before sets had a time. */
+	logged_at?: string | null;
 }
 
 export interface CreateSetRequest {
@@ -90,6 +92,8 @@ export interface CreateSetRequest {
 	notes?: string | null;
 	weight_left?: number;
 	weight_right?: number;
+	/** When the set was logged, on this device's clock. The server refuses a time in the future. */
+	logged_at?: string;
 }
 
 export interface WorkoutWithExercises extends Workout {

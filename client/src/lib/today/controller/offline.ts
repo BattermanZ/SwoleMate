@@ -7,8 +7,9 @@ import {
 	sessionKeyForId,
 	type OfflineSessionRecord
 } from '$lib/offline/todaySessions';
-import type { Set } from '$lib/types';
+import type { CreateSetRequest, Set } from '$lib/types';
 import type { UiSession } from '$lib/today/types';
+import { toSetRequest } from '$lib/today/backend';
 import { trackingFieldsSetting } from '$lib/today/tracking';
 import { scopedKey } from '$lib/auth/scope';
 import { get, type Writable } from 'svelte/store';
@@ -178,17 +179,7 @@ export type SyncApi = {
 			feedback: '😊' | '😐' | '😞';
 		}
 	) => Promise<void>;
-	replaceSets: (
-		exerciseId: number,
-		sets: Array<{
-			reps: number;
-			weight: number;
-			weight_left?: number;
-			weight_right?: number;
-			duration_seconds?: number;
-			notes?: string;
-		}>
-	) => Promise<Set[]>;
+	replaceSets: (exerciseId: number, sets: CreateSetRequest[]) => Promise<Set[]>;
 };
 
 export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
@@ -267,17 +258,8 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 			await checkpoint();
 		}
 
-		await api.replaceSets(
-			exerciseId,
-			ex.sets.map((s) => ({
-				reps: s.reps,
-				weight: s.weight,
-				weight_left: s.weightLeft,
-				weight_right: s.weightRight,
-				duration_seconds: s.durationSeconds,
-				notes: undefined
-			}))
-		);
+		// Each set goes with the time it was logged, which may be days ago.
+		await api.replaceSets(exerciseId, ex.sets.map(toSetRequest));
 
 		const endTime =
 			ex.status === 'done'

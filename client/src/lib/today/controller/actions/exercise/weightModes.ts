@@ -1,4 +1,5 @@
 import { endExercise, replaceSets } from '$lib/api';
+import { toSetRequest, toUiSet } from '$lib/today/backend';
 import { get } from 'svelte/store';
 import { persistInProgressSession, setOffline } from '../../offline';
 import type { TodayState } from '../../state';
@@ -77,17 +78,7 @@ export function createExerciseWeightModeActions(args: {
 			});
 
 			if (nextSets.length) {
-				const replaced = await replaceSets(
-					exerciseId,
-					nextSets.map((s) => ({
-						reps: s.reps,
-						weight: s.weight,
-						weight_left: s.weightLeft,
-						weight_right: s.weightRight,
-						duration_seconds: s.durationSeconds,
-						notes: undefined
-					}))
-				);
+				const replaced = await replaceSets(exerciseId, nextSets.map(toSetRequest));
 
 				const updated = get(state.currentSession);
 				if (!updated) return;
@@ -97,14 +88,7 @@ export function createExerciseWeightModeActions(args: {
 						e.id === exerciseId
 							? {
 									...e,
-									sets: replaced.map((s) => ({
-										id: s.id ?? 0,
-										reps: Number(s.reps),
-										weight: s.weight,
-										weightLeft: s.weight_left ?? undefined,
-										weightRight: s.weight_right ?? undefined,
-										durationSeconds: s.duration_seconds ?? undefined
-									}))
+									sets: replaced.map(toUiSet)
 								}
 							: e
 					)
@@ -181,17 +165,7 @@ export function createExerciseWeightModeActions(args: {
 			});
 
 			if (nextSets.length) {
-				const replaced = await replaceSets(
-					exerciseId,
-					nextSets.map((s) => ({
-						reps: s.reps,
-						weight: s.weight,
-						weight_left: s.weightLeft,
-						weight_right: s.weightRight,
-						duration_seconds: s.durationSeconds,
-						notes: undefined
-					}))
-				);
+				const replaced = await replaceSets(exerciseId, nextSets.map(toSetRequest));
 
 				const updated = get(state.currentSession);
 				if (!updated) return;
@@ -201,14 +175,7 @@ export function createExerciseWeightModeActions(args: {
 						e.id === exerciseId
 							? {
 									...e,
-									sets: replaced.map((s) => ({
-										id: s.id ?? 0,
-										reps: Number(s.reps),
-										weight: s.weight,
-										weightLeft: s.weight_left ?? undefined,
-										weightRight: s.weight_right ?? undefined,
-										durationSeconds: s.duration_seconds ?? undefined
-									}))
+									sets: replaced.map(toUiSet)
 								}
 							: e
 					)

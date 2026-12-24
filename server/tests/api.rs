@@ -440,9 +440,11 @@ async fn create_workout_with_times(
 ) -> i64 {
     let workout_id = create_running_workout(app, cookie, start_time).await;
 
+    // The times are stated, as an edit of the times does. "End session" would
+    // end a session with nothing logged in it at its start (session_activity).
     let req = with_cookie(test::TestRequest::put(), cookie)
-        .uri(&format!("/api/workouts/{workout_id}/end"))
-        .set_json(json!({ "end_time": end_time }))
+        .uri(&format!("/api/workouts/{workout_id}/times"))
+        .set_json(json!({ "start_time": start_time, "end_time": end_time }))
         .to_request();
     let resp = test::call_service(app, req).await;
     assert!(resp.status().is_success());
@@ -1271,7 +1273,8 @@ async fn can_create_template_from_workout_and_start_without_sets() {
         create_user_as_admin(&app, &admin_cookie, "template-user", "passwordpassword").await;
     let cookie = login_cookie_active(&app, "template-user", "passwordpassword").await;
 
-    let now = chrono::Utc::now();
+    // In the past, so that no time below lies in the future.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(30);
     let req = with_cookie(test::TestRequest::post(), &cookie)
         .uri("/api/workouts")
         .set_json(json!({ "date": now, "start_time": now, "notes": "source workout" }))
@@ -1706,7 +1709,8 @@ async fn update_workout_times_can_update_notes_and_feedback() {
     let _user_id = create_user_as_admin(&app, &admin_cookie, "u4", "passwordpassword").await;
     let cookie = login_cookie_active(&app, "u4", "passwordpassword").await;
 
-    let now = chrono::Utc::now();
+    // In the past, so that no time typed below lies in the future.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(20);
     let req = with_cookie(test::TestRequest::post(), &cookie)
         .uri("/api/workouts")
         .set_json(json!({ "date": now, "start_time": now, "notes": "initial" }))
@@ -1744,7 +1748,8 @@ async fn update_workout_times_preserves_notes_and_feedback_when_omitted() {
     let _user_id = create_user_as_admin(&app, &admin_cookie, "u5", "passwordpassword").await;
     let cookie = login_cookie_active(&app, "u5", "passwordpassword").await;
 
-    let now = chrono::Utc::now();
+    // In the past, so that no time typed below lies in the future.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(20);
     let req = with_cookie(test::TestRequest::post(), &cookie)
         .uri("/api/workouts")
         .set_json(json!({ "date": now, "start_time": now, "notes": "initial notes" }))
@@ -3178,7 +3183,8 @@ async fn last_exercise_data_can_exclude_the_active_workout() {
     create_set_for_exercise(&app, &cookie, prev_exercise, 10, 40.0, None).await;
 
     // A current, in-progress occurrence of the same exercise.
-    let now = chrono::Utc::now();
+    // In the past, so that no time below lies in the future.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(40);
     let current_workout =
         create_workout_with_times(&app, &cookie, now, now + chrono::Duration::minutes(30)).await;
     let _current_exercise = create_exercise_for_workout(
@@ -3220,7 +3226,8 @@ async fn volume_estimated_1rm_ignores_high_rep_sets() {
     create_user_as_admin(&app, &admin_cookie, "est-1rm-cap", "passwordpassword").await;
     let cookie = login_cookie_active(&app, "est-1rm-cap", "passwordpassword").await;
 
-    let now = chrono::Utc::now();
+    // In the past, so that no time below lies in the future.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(40);
     let workout =
         create_workout_with_times(&app, &cookie, now, now + chrono::Duration::minutes(30)).await;
     let exercise = create_exercise_for_workout(
@@ -3288,7 +3295,8 @@ async fn volume_stats_can_exclude_the_active_workout() {
     // 5 reps @ 100kg -> estimated 1RM 112.5
     create_set_for_exercise(&app, &cookie, prev_exercise, 5, 100.0, None).await;
 
-    let now = chrono::Utc::now();
+    // In the past, so that no time below lies in the future.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(40);
     let current_workout =
         create_workout_with_times(&app, &cookie, now, now + chrono::Duration::minutes(30)).await;
     let current_exercise = create_exercise_for_workout(
@@ -5030,7 +5038,9 @@ async fn oauth_token_flow_and_write_mcp_tools_work() {
     let tokens = exchange_token(&app, client_id, &code, verifier).await;
     let access_token = tokens["access_token"].as_str().unwrap();
 
-    let now = chrono::Utc::now();
+    // An hour ago, so that the workout the agent logs ends in the past and the
+    // one it starts from the plan starts now.
+    let now = chrono::Utc::now() - chrono::Duration::minutes(60);
     let created = mcp_call(
         &app,
         access_token,
