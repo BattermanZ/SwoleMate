@@ -25,12 +25,14 @@
 		<!-- PWA manifest -->
 		<link rel="manifest" href="%sveltekit.assets%/manifest.json" />
 
-		<!-- Fonts (preconnect + display=swap to avoid FOUT-blocking) -->
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<!-- Fonts: the app serves its own (src/fonts.css). Every page is set in
+		     Onest's latin file, so fetch it while the stylesheet is still loading. -->
 		<link
-			rel="stylesheet"
-			href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap"
+			rel="preload"
+			href="%sveltekit.assets%/fonts/onest/onest-latin.woff2"
+			as="font"
+			type="font/woff2"
+			crossorigin
 		/>
 
 		<!-- Theme bootstrap — runs before paint to avoid flash -->

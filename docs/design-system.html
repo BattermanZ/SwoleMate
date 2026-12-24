@@ -1015,10 +1015,15 @@
         </div>
 
         <h4 class="sub">Implementation</h4>
-        <pre class="code"><span class="com">/* Add to app.html &lt;head&gt; */</span>
-<span class="tag">&lt;link</span> <span class="attr">rel</span>=<span class="str">"preconnect"</span> <span class="attr">href</span>=<span class="str">"https://fonts.googleapis.com"</span><span class="tag">&gt;</span>
-<span class="tag">&lt;link</span> <span class="attr">rel</span>=<span class="str">"preconnect"</span> <span class="attr">href</span>=<span class="str">"https://fonts.gstatic.com"</span> <span class="attr">crossorigin</span><span class="tag">&gt;</span>
-<span class="tag">&lt;link</span> <span class="attr">href</span>=<span class="str">"https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&amp;family=Instrument+Serif:ital@0;1&amp;display=swap"</span> <span class="attr">rel</span>=<span class="str">"stylesheet"</span><span class="tag">&gt;</span>
+        <pre class="code"><span class="com">/* The app serves its own font files: client/static/fonts/, declared in
+   client/src/fonts.css. Nothing is fetched from Google. A new weight or
+   character set means a new file there, with its licence beside it. */</span>
+@font-face {
+  font-family: <span class="str">'Onest'</span>;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url(<span class="str">'/fonts/onest/onest-latin.woff2'</span>) format(<span class="str">'woff2'</span>);
+}
 
 <span class="com">/* Runtime font stack in app.css */</span>
 body {

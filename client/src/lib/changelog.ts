@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		version: '3.4.0',
+		// Not released yet: the release sets the date and the final headline.
+		date: '',
+		title: 'Fonts that come with the app',
+		fixes: [
+			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.'
+		]
+	},
+	{
 		version: '3.2.0',
 		date: '2026-06-25',
 		title: 'Your training calendar, now on mobile',
