@@ -58,7 +58,9 @@ impl Database {
                 error!(target: "database", "Failed to read workout start_time: {}", e);
                 AppError::DatabaseError(e)
             })?;
-            *counts_by_week.entry(week_start(start_time.date_naive())).or_insert(0) += 1;
+            *counts_by_week
+                .entry(week_start(start_time.date_naive()))
+                .or_insert(0) += 1;
         }
 
         let first_week = *counts_by_week

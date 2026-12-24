@@ -133,7 +133,7 @@ impl Database {
         )
         .fetch_one(&pool)
         .await
-        .map_err(|e| AppError::DatabaseError(e))?;
+        .map_err(AppError::DatabaseError)?;
         Ok(row.id)
     }
 
@@ -434,6 +434,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)] // one argument per column written
     pub async fn rotate_session(
         &self,
         old_session_id: i64,

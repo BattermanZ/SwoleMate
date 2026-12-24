@@ -87,12 +87,8 @@ fn should_skip_auth(req: &ServiceRequest) -> bool {
     if req.method() == actix_web::http::Method::OPTIONS {
         return true;
     }
-    (match req.path() {
-        "/api/health" => true,
-        "/api/auth/login" => true,
-        "/mcp" => true,
-        _ => false,
-    }) || req.path().starts_with("/oauth/")
+    matches!(req.path(), "/api/health" | "/api/auth/login" | "/mcp")
+        || req.path().starts_with("/oauth/")
         || req.path().starts_with("/.well-known/")
 }
 

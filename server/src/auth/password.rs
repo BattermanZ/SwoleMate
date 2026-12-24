@@ -23,7 +23,9 @@ pub fn validate_new_password(password: &str) -> Result<(), String> {
         ));
     }
     if password.len() > MAX_PASSWORD_LEN {
-        return Err(format!("password must be at most {MAX_PASSWORD_LEN} characters"));
+        return Err(format!(
+            "password must be at most {MAX_PASSWORD_LEN} characters"
+        ));
     }
     Ok(())
 }

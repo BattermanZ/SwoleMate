@@ -437,8 +437,9 @@ impl Database {
             })
             .collect::<Result<_, _>>()?;
         let mut sets_by_exercise = self.get_sets_for_exercises(user_id, &exercise_ids).await?;
-        let mut settings_by_exercise =
-            self.get_settings_for_exercises(user_id, &exercise_ids).await?;
+        let mut settings_by_exercise = self
+            .get_settings_for_exercises(user_id, &exercise_ids)
+            .await?;
 
         let mut result = Vec::with_capacity(rows.len());
         for (row, exercise_id) in rows.into_iter().zip(exercise_ids) {
@@ -451,9 +452,14 @@ impl Database {
                 notes: row.notes,
                 per_side_weight: row.per_side_weight,
                 split_weight: row.split_weight,
-                settings: settings_by_exercise.remove(&exercise_id).unwrap_or_default(),
+                settings: settings_by_exercise
+                    .remove(&exercise_id)
+                    .unwrap_or_default(),
             };
-            result.push((exercise, sets_by_exercise.remove(&exercise_id).unwrap_or_default()));
+            result.push((
+                exercise,
+                sets_by_exercise.remove(&exercise_id).unwrap_or_default(),
+            ));
         }
 
         debug!(target: "database", "Found {} exercises for progress data", result.len());
@@ -903,6 +909,7 @@ impl Database {
         }))
     }
 
+    #[allow(clippy::too_many_arguments)] // the two periods, side by side
     async fn get_period_summary(
         &self,
         user_id: i64,
@@ -1034,11 +1041,7 @@ impl Database {
     /// once per row. Streaming (rather than fetch_all + Vec<SetFact>) keeps the
     /// unbounded history off the heap — only the caller's fold state is retained
     /// (B-MED-10).
-    async fn for_each_progress_set_fact<F>(
-        &self,
-        user_id: i64,
-        mut sink: F,
-    ) -> Result<(), AppError>
+    async fn for_each_progress_set_fact<F>(&self, user_id: i64, mut sink: F) -> Result<(), AppError>
     where
         F: FnMut(SetFact),
     {
@@ -1439,7 +1442,10 @@ mod tests {
         let event = detector
             .push(&fact("bench press", t0 + Duration::days(1), 2, 110.0))
             .expect("heavier set of the same (case-differing) movement should be a PR");
-        assert!(event.previous_value > 0.0, "PR must reference the earlier best");
+        assert!(
+            event.previous_value > 0.0,
+            "PR must reference the earlier best"
+        );
     }
 
     #[test]

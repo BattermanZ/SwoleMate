@@ -50,9 +50,7 @@ pub async fn create_workout(
     db: web::Data<Database>,
     workout_req: web::Json<CreateWorkoutRequest>,
 ) -> Result<HttpResponse, AppError> {
-    workout_req
-        .validate()
-        .map_err(|e| AppError::BadRequest(e))?;
+    workout_req.validate().map_err(AppError::BadRequest)?;
     let key = idempotency_key(&http_req);
     let workout_id =
         workouts::create_workout(db.get_ref(), user.0.id, &workout_req.0, key.as_deref()).await?;
@@ -69,7 +67,7 @@ pub async fn end_workout(
     id: web::Path<i64>,
     end_req: web::Json<UpdateWorkoutRequest>,
 ) -> Result<HttpResponse, AppError> {
-    end_req.validate().map_err(|e| AppError::BadRequest(e))?;
+    end_req.validate().map_err(AppError::BadRequest)?;
     workouts::end_workout(db.get_ref(), user.0.id, *id, &end_req.0).await?;
     Ok(HttpResponse::Ok().json(json!({
         "message": "Workout ended successfully"
@@ -83,7 +81,7 @@ pub async fn update_workout_times(
     id: web::Path<i64>,
     req: web::Json<UpdateWorkoutTimesRequest>,
 ) -> Result<HttpResponse, AppError> {
-    req.validate().map_err(|e| AppError::BadRequest(e))?;
+    req.validate().map_err(AppError::BadRequest)?;
 
     workouts::update_workout_times(db.get_ref(), user.0.id, *id, &req.0).await?;
 
@@ -199,9 +197,7 @@ pub async fn create_exercise(
     workout_id: web::Path<i64>,
     exercise_req: web::Json<CreateExerciseRequest>,
 ) -> Result<HttpResponse, AppError> {
-    exercise_req
-        .validate()
-        .map_err(|e| AppError::BadRequest(e))?;
+    exercise_req.validate().map_err(AppError::BadRequest)?;
     let key = idempotency_key(&http_req);
     let exercise_id = exercises::create_exercise(
         db.get_ref(),
@@ -224,7 +220,7 @@ pub async fn end_exercise(
     id: web::Path<i64>,
     end_req: web::Json<UpdateExerciseRequest>,
 ) -> Result<HttpResponse, AppError> {
-    end_req.validate().map_err(|e| AppError::BadRequest(e))?;
+    end_req.validate().map_err(AppError::BadRequest)?;
     exercises::end_exercise(db.get_ref(), user.0.id, *id, &end_req.0).await?;
     Ok(HttpResponse::Ok().json(json!({
         "message": "Exercise ended successfully"
@@ -238,7 +234,7 @@ pub async fn create_set(
     exercise_id: web::Path<i64>,
     set_req: web::Json<CreateSetRequest>,
 ) -> Result<HttpResponse, AppError> {
-    set_req.validate().map_err(|e| AppError::BadRequest(e))?;
+    set_req.validate().map_err(AppError::BadRequest)?;
     let set = exercises::create_set(db.get_ref(), user.0.id, *exercise_id, &set_req.0).await?;
     Ok(HttpResponse::Created().json(set))
 }
@@ -251,7 +247,7 @@ pub async fn replace_sets(
     sets_req: web::Json<Vec<CreateSetRequest>>,
 ) -> Result<HttpResponse, AppError> {
     for s in sets_req.iter() {
-        s.validate().map_err(|e| AppError::BadRequest(e))?;
+        s.validate().map_err(AppError::BadRequest)?;
     }
     let sets = exercises::replace_sets(db.get_ref(), user.0.id, *exercise_id, &sets_req.0).await?;
     Ok(HttpResponse::Ok().json(sets))
@@ -471,7 +467,11 @@ pub async fn restore_backup(
     // / db-less archive is rejected here with the pool still intact, so a bad restore
     // request can no longer take the whole app down (B-MED-8).
     if let Err(e) = backup::validate_backup_archive(&filename) {
-        error!("Rejected restore of invalid backup {}: {}", filename.as_str(), e);
+        error!(
+            "Rejected restore of invalid backup {}: {}",
+            filename.as_str(),
+            e
+        );
         return Err(AppError::BadRequest(format!(
             "Backup archive is invalid or unreadable: {e}"
         )));
@@ -496,7 +496,10 @@ pub async fn restore_backup(
         Ok(new_pool) => db.replace_pool(new_pool).await,
         Err(e) => {
             // Genuinely unrecoverable (the database file itself is gone/unopenable).
-            error!("Failed to re-establish DB pool after restore attempt: {}", e);
+            error!(
+                "Failed to re-establish DB pool after restore attempt: {}",
+                e
+            );
             return Err(AppError::DatabaseError(e));
         }
     }
@@ -515,9 +518,7 @@ pub async fn restore_backup(
 /// Build a fresh SQLite pool (with the app's PRAGMAs) with a few retries. Returns
 /// the pool so the caller can swap it in; used by restore so a failed restore
 /// never leaves the shared pool closed.
-async fn rebuild_sqlite_pool(
-    db_url: &str,
-) -> Result<sqlx::Pool<sqlx::Sqlite>, sqlx::Error> {
+async fn rebuild_sqlite_pool(db_url: &str) -> Result<sqlx::Pool<sqlx::Sqlite>, sqlx::Error> {
     let max_retries = 3;
     let mut retry_count = 0;
     let mut last_error = None;

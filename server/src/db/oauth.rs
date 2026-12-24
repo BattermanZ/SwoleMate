@@ -132,6 +132,7 @@ impl Database {
         }))
     }
 
+    #[allow(clippy::too_many_arguments)] // one argument per column written
     pub async fn create_oauth_authorization_code(
         &self,
         code_hash: &str,
@@ -488,6 +489,7 @@ impl Database {
         Ok(result.rows_affected() == 1)
     }
 
+    #[allow(clippy::too_many_arguments)] // one argument per column written
     pub async fn rotate_oauth_refresh_token(
         &self,
         current_refresh_token_id: i64,
@@ -668,6 +670,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)] // one argument per column written
     pub async fn write_mcp_audit_log(
         &self,
         user_id: Option<i64>,

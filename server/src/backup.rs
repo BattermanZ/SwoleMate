@@ -425,7 +425,7 @@ pub async fn list_backups() -> Result<Vec<BackupInfo>, std::io::Error> {
         }
     }
 
-    backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    backups.sort_by_key(|backup| std::cmp::Reverse(backup.created_at));
     Ok(backups)
 }
 
@@ -447,7 +447,7 @@ fn month_keys_backwards(now: DateTime<Local>, count: usize) -> Vec<(i32, u32)> {
 
 async fn cleanup_old_backups() -> Result<(), std::io::Error> {
     let mut backups = list_backups().await?;
-    backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    backups.sort_by_key(|backup| std::cmp::Reverse(backup.created_at));
 
     // Separate auto and manual backups
     let auto_backups: Vec<_> = backups

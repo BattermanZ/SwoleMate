@@ -634,7 +634,7 @@ async fn authorize_oauth_code(
 
     let req = test::TestRequest::post()
         .uri("/oauth/authorize")
-        .set_form(&[
+        .set_form([
             ("response_type", "code"),
             ("client_id", client_id),
             ("redirect_uri", redirect_uri),
@@ -686,7 +686,7 @@ async fn exchange_token(
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "authorization_code"),
             ("client_id", client_id),
             ("code", code),
@@ -2110,10 +2110,12 @@ async fn login_does_not_leak_account_existence_via_status() {
 
     // Disable a second account.
     create_user_as_admin(&app, &admin_cookie, "disableduser", "disabled-password").await;
-    sqlx::query("UPDATE users SET disabled_at = CURRENT_TIMESTAMP WHERE LOWER(username) = 'disableduser'")
-        .execute(&db.pool().await)
-        .await
-        .expect("disable user");
+    sqlx::query(
+        "UPDATE users SET disabled_at = CURRENT_TIMESTAMP WHERE LOWER(username) = 'disableduser'",
+    )
+    .execute(&db.pool().await)
+    .await
+    .expect("disable user");
 
     for username in ["realuser", "disableduser", "ghostuser"] {
         let req = test::TestRequest::post()
@@ -2199,7 +2201,11 @@ async fn csrf_blocks_login_without_origin_in_production_mode() {
         .set_json(json!({ "username": ADMIN_USERNAME, "password": ADMIN_PASSWORD }))
         .to_request();
     let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 403, "cross-site login must be blocked by CSRF");
+    assert_eq!(
+        resp.status(),
+        403,
+        "cross-site login must be blocked by CSRF"
+    );
 
     let req = with_same_origin(test::TestRequest::post())
         .uri("/api/auth/login")
@@ -2278,7 +2284,10 @@ async fn mcp_auth_is_rate_limited_per_ip_before_db_lookup() {
     // The first three bogus attempts are admitted (and rejected as unauthorized);
     // the fourth is throttled before it reaches the token lookup.
     assert_eq!(statuses[0], 401);
-    assert_eq!(statuses[3], 429, "auth attempts must be rate limited per IP");
+    assert_eq!(
+        statuses[3], 429,
+        "auth attempts must be rate limited per IP"
+    );
 }
 
 #[actix_web::test]
@@ -2314,7 +2323,10 @@ async fn changing_password_revokes_mcp_tokens() {
             "new_password": "brand-new-password"
         }))
         .to_request();
-    assert!(test::call_service(&app, change_req).await.status().is_success());
+    assert!(test::call_service(&app, change_req)
+        .await
+        .status()
+        .is_success());
 
     // The previously-valid token is now rejected.
     let req = test::TestRequest::post()
@@ -2358,7 +2370,11 @@ async fn admin_cannot_disable_last_admin_and_can_re_enable_users() {
         .uri(&format!("/api/admin/users/{admin_id}/disable"))
         .to_request();
     let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 409, "must not be able to disable the last admin");
+    assert_eq!(
+        resp.status(),
+        409,
+        "must not be able to disable the last admin"
+    );
 
     // A normal user can be disabled then re-enabled.
     let user_id = create_user_as_admin(&app, &admin_cookie, "toggleme", "passwordpassword").await;
@@ -2488,7 +2504,7 @@ async fn api_concurrency_returns_503_when_queue_times_out() {
     let (slow_resp, busy_statuses) = tokio::join!(slow_call, busy_call);
     assert!(slow_resp.status().is_success());
     assert!(
-        busy_statuses.iter().any(|s| *s == 503),
+        busy_statuses.contains(&503),
         "expected at least one 503, got statuses: {:?}",
         busy_statuses
     );
@@ -3981,7 +3997,7 @@ async fn oauth_authorize_is_rate_limited_by_ip() {
         let req = test::TestRequest::post()
             .uri("/oauth/authorize")
             .insert_header(("x-real-ip", "203.0.113.60"))
-            .set_form(&[
+            .set_form([
                 ("response_type", "code"),
                 ("client_id", client_id),
                 ("redirect_uri", redirect_uri),
@@ -4001,7 +4017,7 @@ async fn oauth_authorize_is_rate_limited_by_ip() {
     let req = test::TestRequest::post()
         .uri("/oauth/authorize")
         .insert_header(("x-real-ip", "203.0.113.60"))
-        .set_form(&[
+        .set_form([
             ("response_type", "code"),
             ("client_id", client_id),
             ("redirect_uri", redirect_uri),
@@ -4045,7 +4061,7 @@ async fn invalid_oauth_token_exchange_does_not_burn_authorization_code() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "authorization_code"),
             ("client_id", client_id),
             ("code", code.as_str()),
@@ -4099,7 +4115,7 @@ async fn oauth_token_responses_set_no_store_headers() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "authorization_code"),
             ("client_id", client_id),
             ("code", code.as_str()),
@@ -4152,7 +4168,7 @@ async fn refresh_tokens_rotate_and_old_refresh_token_is_rejected() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "refresh_token"),
             ("client_id", client_id),
             ("refresh_token", refresh_token),
@@ -4170,7 +4186,7 @@ async fn refresh_tokens_rotate_and_old_refresh_token_is_rejected() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "refresh_token"),
             ("client_id", client_id),
             ("refresh_token", refresh_token),
@@ -4259,19 +4275,15 @@ async fn authorize_appends_code_with_correct_separator_for_query_redirect() {
     let _cookie = login_cookie_active(&app, "oauth-qredir", "passwordpassword").await;
 
     let redirect_uri = "https://client.example/callback?foo=bar";
-    let registered = register_oauth_client_with_redirects(
-        &app,
-        "workouts.read",
-        json!([redirect_uri]),
-    )
-    .await;
+    let registered =
+        register_oauth_client_with_redirects(&app, "workouts.read", json!([redirect_uri])).await;
     let client_id = registered["client_id"].as_str().unwrap();
     let verifier = "query-redirect-verifier";
     let challenge = pkce_challenge(verifier);
 
     let req = test::TestRequest::post()
         .uri("/oauth/authorize")
-        .set_form(&[
+        .set_form([
             ("response_type", "code"),
             ("client_id", client_id),
             ("redirect_uri", redirect_uri),
@@ -4351,7 +4363,7 @@ async fn replaying_authorization_code_revokes_issued_tokens() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "authorization_code"),
             ("client_id", client_id),
             ("code", &code),
@@ -4405,7 +4417,7 @@ async fn oauth_revoke_revokes_access_token_for_mcp() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("token", access_token),
             ("client_id", client_id),
             ("token_type_hint", "access_token"),
@@ -4474,7 +4486,7 @@ async fn oauth_revoke_requires_authorized_bearer_from_same_client() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("token", access_a),
             ("client_id", client_a),
             ("token_type_hint", "access_token"),
@@ -4493,7 +4505,7 @@ async fn oauth_revoke_requires_authorized_bearer_from_same_client() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("token", access_a),
             ("client_id", client_a),
             ("token_type_hint", "access_token"),
@@ -4544,7 +4556,7 @@ async fn oauth_revoke_allows_refresh_token_self_revoke_after_access_token_is_gon
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("token", access_token),
             ("client_id", client_id),
             ("token_type_hint", "access_token"),
@@ -4563,7 +4575,7 @@ async fn oauth_revoke_allows_refresh_token_self_revoke_after_access_token_is_gon
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("token", refresh_token),
             ("client_id", client_id),
             ("token_type_hint", "refresh_token"),
@@ -4578,7 +4590,7 @@ async fn oauth_revoke_allows_refresh_token_self_revoke_after_access_token_is_gon
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "refresh_token"),
             ("client_id", client_id),
             ("refresh_token", refresh_token),
@@ -4627,7 +4639,7 @@ async fn disabled_oauth_client_cannot_refresh_or_access_mcp() {
             actix_web::http::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
         ))
-        .set_form(&[
+        .set_form([
             ("grant_type", "refresh_token"),
             ("client_id", client_id.as_str()),
             ("refresh_token", refresh_token.as_str()),
@@ -5724,7 +5736,10 @@ async fn create_workout_is_idempotent_on_replayed_key() {
         .as_i64()
         .expect("second id");
 
-    assert_eq!(first, second, "replayed key must return the same workout id");
+    assert_eq!(
+        first, second,
+        "replayed key must return the same workout id"
+    );
 
     // Exactly one workout exists for this user.
     let req = with_cookie(test::TestRequest::get(), &cookie)
@@ -5777,7 +5792,10 @@ async fn create_exercise_is_idempotent_on_replayed_key() {
         .as_i64()
         .expect("second id");
 
-    assert_eq!(first, second, "replayed key must return the same exercise id");
+    assert_eq!(
+        first, second,
+        "replayed key must return the same exercise id"
+    );
 
     // The workout has exactly one exercise.
     let req = with_cookie(test::TestRequest::get(), &cookie)
