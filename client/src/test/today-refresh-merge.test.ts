@@ -19,7 +19,9 @@ const offlineMocks = vi.hoisted(() => ({
 vi.mock('$lib/today/controller/offline', () => offlineMocks);
 
 vi.mock('$lib/offline/storage', () => ({ kvSet: vi.fn(async () => undefined) }));
-vi.mock('$lib/offline/todaySessions', () => ({ deleteOfflineSession: vi.fn(async () => undefined) }));
+vi.mock('$lib/offline/todaySessions', () => ({
+	deleteOfflineSession: vi.fn(async () => undefined)
+}));
 vi.mock('$lib/today/controller/actions/plannedTemplate', () => ({
 	clearPlannedTemplate: vi.fn(async () => undefined),
 	loadPlannedTemplate: vi.fn(async () => [])

@@ -31,9 +31,7 @@ describe('saveOfflineSession user-scope guard (F-LOW-2)', () => {
 			status: 'in_progress' as const,
 			updated_at: '2026-01-01T00:00:00.000Z',
 			session: { id: 1, startedAt: '2026-01-01T00:00:00.000Z', notes: '', exercises: [] }
-		}) as Parameters<
-			Awaited<ReturnType<typeof setup>>['mod']['saveOfflineSession']
-		>[0];
+		}) as Parameters<Awaited<ReturnType<typeof setup>>['mod']['saveOfflineSession']>[0];
 
 	it('skips the write when no active user scope is known', async () => {
 		const { mod, kvSet } = await setup(false);

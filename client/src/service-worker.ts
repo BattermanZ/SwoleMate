@@ -14,7 +14,7 @@ const CACHE = `swolemate-cache-${version}`;
 
 // Deterministic precache of the *entire* build: every hashed JS/CSS chunk for
 // all routes (`build`), everything in static/ (`files`, includes offline.html,
-// icons, manifest, sounds), and any prerendered pages. This replaces the old
+// icons, manifest, sounds, the fonts), and any prerendered pages. This replaces the old
 // approach of regex-scraping `/` for chunk URLs, which silently cached nothing
 // if that fetch was intercepted and never cached lazy chunks for unvisited
 // routes — leaving those routes blank offline.

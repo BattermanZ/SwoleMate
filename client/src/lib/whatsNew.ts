@@ -1,19 +1,6 @@
 import type { ChangelogEntry } from '$lib/changelog';
 
-const MONTHS = [
-	'Jan',
-	'Feb',
-	'Mar',
-	'Apr',
-	'May',
-	'Jun',
-	'Jul',
-	'Aug',
-	'Sep',
-	'Oct',
-	'Nov',
-	'Dec'
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
  * Format a date-only ISO string (YYYY-MM-DD) as "D Mon YYYY". Parses the parts
@@ -56,4 +43,14 @@ export function entriesToShow(
 	changelog: ChangelogEntry[]
 ): ChangelogEntry[] {
 	return changelog.filter((e) => lastSeen === null || compareVersions(e.version, lastSeen) > 0);
+}
+
+/**
+ * The entries of the versions the running app has reached, newest first. The
+ * entry of the next version is started before its release: it waits here until
+ * the app's own version catches up, so it is neither shown early nor shown
+ * again on every load.
+ */
+export function releasedEntries(changelog: ChangelogEntry[], running: string): ChangelogEntry[] {
+	return changelog.filter((e) => compareVersions(e.version, running) <= 0);
 }

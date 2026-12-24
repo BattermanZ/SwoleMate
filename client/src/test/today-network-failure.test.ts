@@ -24,9 +24,9 @@ describe('isNetworkFailure', () => {
 
 	it('does NOT treat an arbitrary TypeError (a real bug) as offline', () => {
 		expect(isNetworkFailure(new TypeError('x is not a function'))).toBe(false);
-		expect(isNetworkFailure(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(
-			false
-		);
+		expect(
+			isNetworkFailure(new TypeError("Cannot read properties of undefined (reading 'id')"))
+		).toBe(false);
 	});
 
 	it('treats any error as offline when the browser reports offline', () => {

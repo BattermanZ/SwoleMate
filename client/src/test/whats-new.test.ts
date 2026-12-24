@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { compareVersions, entriesToShow, formatReleaseDate } from '$lib/whatsNew';
-import type { ChangelogEntry } from '$lib/changelog';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compareVersions, entriesToShow, formatReleaseDate, releasedEntries } from '$lib/whatsNew';
+import { CHANGELOG, type ChangelogEntry } from '$lib/changelog';
 
 const log: ChangelogEntry[] = [
 	{ version: '3.2.0', date: '2026-06-25', title: 'C', features: ['c'] },
@@ -56,6 +58,37 @@ describe('entriesToShow', () => {
 
 	it('shows nothing for an empty changelog', () => {
 		expect(entriesToShow('1.0.0', [])).toEqual([]);
+	});
+});
+
+describe('releasedEntries', () => {
+	// The entry of the next version is started before that version is released.
+	const next: ChangelogEntry = { version: '3.3.0', date: '', title: 'Next', fixes: ['n'] };
+
+	it('leaves out an entry whose version the running app has not reached', () => {
+		expect(releasedEntries([next, ...log], '3.2.0')).toEqual(log);
+	});
+
+	it('keeps the entry of the running version', () => {
+		expect(releasedEntries([next, ...log], '3.3.0')).toEqual([next, ...log]);
+	});
+
+	it('never shows an entry again on each load: nothing released is newer than the running version', () => {
+		// The app records the running version as seen. What it shows after that
+		// must be empty, or the dialog comes back on every load.
+		expect(entriesToShow('3.2.0', releasedEntries([next, ...log], '3.2.0'))).toEqual([]);
+	});
+});
+
+describe('the changelog', () => {
+	it('dates every entry the app version has reached', () => {
+		const { version } = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+		const released = releasedEntries(CHANGELOG, version);
+
+		expect(released.length).toBeGreaterThan(0);
+		for (const entry of released) {
+			expect(entry.date, `v${entry.version} has no release date`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		}
 	});
 });
 

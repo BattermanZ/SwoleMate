@@ -4,13 +4,31 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>SwoleMate · Logo brainstorm</title>
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			rel="stylesheet"
-			href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap"
-		/>
 		<style>
+			/* The app's own font files: see src/fonts.css. Two rules over the one
+			   Onest file, with no 500 between them: this page's Google link never
+			   listed a 500, so its 500 text was drawn at 400 and still is. */
+			@font-face {
+				font-family: 'Onest';
+				font-style: normal;
+				font-weight: 400;
+				font-display: swap;
+				src: url('/fonts/onest/onest-latin.woff2') format('woff2');
+			}
+			@font-face {
+				font-family: 'Onest';
+				font-style: normal;
+				font-weight: 600 900;
+				font-display: swap;
+				src: url('/fonts/onest/onest-latin.woff2') format('woff2');
+			}
+			@font-face {
+				font-family: 'Instrument Serif';
+				font-style: italic;
+				font-weight: 400;
+				font-display: swap;
+				src: url('/fonts/instrument-serif/instrument-serif-italic-latin.woff2') format('woff2');
+			}
 			:root {
 				--clay: #ff5e1f;
 				--clay-2: #ff7a2a;

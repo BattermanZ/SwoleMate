@@ -17,9 +17,8 @@ describe('logout clears planned-template residue (audit #6)', () => {
 		vi.stubGlobal('indexedDB', undefined);
 		vi.doMock('$app/environment', () => ({ browser: true }));
 		const { auth } = await import('$lib/auth');
-		const { persistPlannedTemplate } = await import(
-			'$lib/today/controller/actions/plannedTemplate'
-		);
+		const { persistPlannedTemplate } =
+			await import('$lib/today/controller/actions/plannedTemplate');
 		const { kvGet } = await import('$lib/offline/storage');
 
 		const loginFetch = vi.fn(async () =>

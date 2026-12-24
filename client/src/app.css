@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './fonts.css';
 
 /* ── SwoleMate design system tokens ──────────────────────────────────
    Full spec: docs/design-system.html

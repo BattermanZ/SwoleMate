@@ -62,15 +62,14 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		vi.unstubAllGlobals();
 	});
 
-	it('preserves another user\'s session and only clears the departing user on switch', async () => {
+	it("preserves another user's session and only clears the departing user on switch", async () => {
 		vi.stubGlobal('indexedDB', undefined);
 		vi.doMock('$app/environment', () => ({ browser: true }));
 
 		const { auth } = await import('$lib/auth');
 		const { kvGet } = await import('$lib/offline/storage');
-		const { persistPlannedTemplate } = await import(
-			'$lib/today/controller/actions/plannedTemplate'
-		);
+		const { persistPlannedTemplate } =
+			await import('$lib/today/controller/actions/plannedTemplate');
 
 		// User 1 signs in and ends a workout offline (pending_sync, never uploaded),
 		// plus has a read-only planned-template cache.
