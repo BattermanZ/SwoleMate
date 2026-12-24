@@ -5,6 +5,8 @@ target/
 
 # Node.js
 node_modules/
+# without the slash too: on some machines node_modules is a link to a build disk
+node_modules
 /dist/
 /.svelte-kit/
 /package/
@@ -60,6 +62,7 @@ client/playwright-report/
 
 # Playwright MCP output + ad-hoc verification screenshots at repo/client root
 **/.playwright-mcp/
+**/.playwright-cli/
 /*.png
 /client/*.png
 

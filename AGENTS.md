@@ -1,199 +1,86 @@
+# AGENTS.md
 
-# AGENTS.md — Minimal AI Agent Protocol
+SwoleMate is a phone-first workout log for a handful of people: a Rust server (Actix, SQLite through sqlx) in `server/`, a SvelteKit client built to static files in `client/`, and an agent door (MCP, with OAuth) inside the server.
 
-Version: 2.6
-Last updated: 2026-05-12
-Scope: Entire repository (unless a subdirectory explicitly overrides this file)
+- `docs/decisions.md`: what the owner settled in December 2026. Build it as written and do not reopen it.
+- `docs/choices.md`: what a session chose alone that the owner will want to see. Its rule is below.
+- `prototype/`: the contract for the shapes, sizes, positions and wording of every screen this round changes. `prototype/README.md` says what the owner picked. Serve it with `python3 prototype/serve.py` (port 2471) and open `index.html` for the list of screens.
+- `AGENTS.local.md`, when the machine has one: private notes for this machine. Read it too. Nothing from it goes into a commit, an issue, a pull request or a comment.
 
-This protocol exists to:
-1) let you invoke different “agent roles”, and
-2) keep coding changes safe via regression tests + relevant checks (without wasting time on unrelated parts).
+Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards: this file, with no separate standards document.
 
----
+## How a ticket ships
 
-## 1) Global Guardrails (MUST)
+- `development` is the integration branch. `main` is the release branch.
+- A ticket is a branch off `development`, then a pull request into `development` whose body says `Closes #<issue>`, merged with `ship-pr <number>`. A workflow closes the issue on that merge.
+- Nothing merges into `main`, nothing is tagged and no version number changes outside a release ("Releasing" below).
+- Commit subject: `type(scope): summary`, as in `fix(server): count auto-closed sessions in Progress`. The body is bullet lines saying what changed and why.
+- A change that people will notice adds its line, in plain words, to the newest entry of `client/src/lib/changelog.ts`. When that entry's version is already released, start the entry of the next version (`3.4.0` follows `3.3.0`) and leave its date for the release to set.
 
-1. **No-change-without-approval (immutable).**
- Do **not** modify existing code unless the user explicitly approves the proposed change(s).
- You may propose diffs/patches, but wait for approval before applying.
+## The owner is away
 
-2. **One role per response.**
- Every response should be in exactly one role.
- If the user doesn’t specify a role, default to **Coordinator**.
+- Take your recommended answer, record it and carry on. A failed check still stops the ticket.
+- The owner's pick of the prototype is his answer on how the screens look. A screen built to its prototype page ships without waiting for him. A visible thing the prototype does not show is your choice, with an entry in `docs/choices.md`.
+- **The choices file.** When you choose alone something that changes what a figure or a screen means, add one entry to `docs/choices.md` in the same commit: what the owner sees, what you chose, what the other option was, and the ticket. Technical choices go in the pull request's description.
+- A fault you find that makes a later ticket wrong gets a ticket of its own, labelled `ready-for-agent`, before you go on. Make the later ticket, and every open review ticket, wait for it with GitHub's native blocked-by edge:
+  `gh api -X POST repos/BattermanZ/SwoleMate/issues/<waiting>/dependencies/blocked_by -F issue_id=<the blocker's id from gh api repos/BattermanZ/SwoleMate/issues/<n> --jq .id>`.
 
-3. **No fake verification.**
- Do not claim commands/tests passed unless the user provided logs/output.
+## Rules that hold for every change
 
-4. **If no code was touched, do not run code checks.**
- Docs/comments/config-only changes → skip language checks; only do the smallest relevant validation (e.g., formatting or link check) if the repo already has it.
+1. **Test first for a bug.** Write the failing test, see it fail for the reason the ticket gives, then fix.
+2. **Real data stays out of the repo.** The database holds what real people lifted, when, and their notes. None of it enters the repo, a ticket, a commit message, a test or a picture attached anywhere. Tests, fixtures and the prototype use invented data. Write counts and totals ("27 of 154 sessions"), never contents. Screens showing the copy of the real data are looked at, not attached or committed.
+3. **Tests never contact a real service** and pass with no network and no `server.env`.
+4. **Tests hold nothing a scanner reads as a secret.** A test password or token is put together while the test runs, never stored ready-made.
+5. **Every changed screen at four sizes**, in a real browser: 390x844, 768x1024, 1280x900 and 1920x1080, with no sideways scroll at any width from 360 px up, compared with its prototype page at the same size.
+6. **A security pass** when a change touches sign-in, sessions, tokens, the agent door, input from outside, files or dependencies. Say in the pull request what you checked.
+7. **Dependencies.** Add one with `cargo add` or `npm install`, so the registry writes the version. Never type a version by hand. Take the current version when a dependency is first added, then hold it: an upgrade is its own ticket. A published vulnerability is the one reason to move a version outside that.
+8. **The database changes only through a numbered migration** in `server/src/schema.rs`, with a test that takes a database of the previous version to the new one. After changing a query, refresh `server/.sqlx` so the offline build still works.
+9. **Never run `just dev-clean` or `cargo clean`.** On the build machine the Rust build folder is shared with other projects, and cleaning it deletes their programs.
+10. **Do not grow a large file by default.** `SessionExercise.svelte` and `progress.rs` are already too big. New behaviour goes in a module of its own unless it cannot.
 
-5. **Keep it operational.**
- Prefer concrete next steps, exact commands, and minimal necessary reasoning.
+## Commands
 
-6. **No responsibility creep.**
- Do not add new responsibilities to large or mixed-purpose production files by default.
- If editing such a file, briefly explain why the change belongs there, or propose a small extraction.
- Prefer one file/module per coherent responsibility, not per function.
+Until the ticket that gives this repo one `just` recipe per job has shipped, these are the commands. That ticket replaces this section.
 
-7. **Development server lifecycle (immutable).**
- Use `just dev-start`, `just dev-status`, and `just dev-stop` whenever starting,
- inspecting, or stopping the local development environment. Do not run
- `cargo run`, `npm run dev`, Docker Compose, or equivalent server commands
- directly unless the user explicitly requests it or the Justfile is broken.
- `just dev-start` is the canonical non-containerised development path.
+| Job | Command | Needs |
+|---|---|---|
+| Check the server | `cd server && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings` | nothing |
+| Check the client | `cd client && npm run check && npm run lint` | `npm ci` once |
+| Test the server | `cd server && cargo test --locked` | nothing |
+| Test the client | `cd client && npm run test:unit` | `npm ci` once |
+| Build | `cd client && npm run build`, and `cd server && cargo build --locked` | nothing |
+| Run for development | `just dev-start`, `just dev-status`, `just dev-stop` | the checkout's own `server.env` |
 
----
+While working, run only the test the change touches: `cargo test --locked <name>` or `npx vitest run <file>`. Run the full checks and tests at the gates the `implement` skill names.
 
-## 2) Role System
+**Time limit of the suite.** A full run on 24 December 2026 took 13 min 9 s for the server (94 tests) and 74 s for the client (188 tests in 52 files), on a 4-core machine that other builds kept at a load of 7 to 9. Those figures are too slow to be the baseline. The commands ticket times the suite again on a quiet machine and writes the limit here. Until then the limit is 15 minutes for the server and 2 minutes for the client. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
 
-### How to invoke a role
-Start a message with one of:
-- **Coordinator:**
-- **Architect:**
-- **UX Architect:**
-- **UI/Visual Designer:**
-- **Implementer:**
-- **Reviewer:**
-- **Security Reviewer:**
+A change to Markdown under `docs/`, to `README.md` or to `prototype/` is documentation: it runs no suite and no live acceptance.
 
-If none is specified, assume **Coordinator**.
+## Live acceptance
 
-### Roles
+This is the documented procedure the `implement` skill asks for, so it needs no approval. It touches a copy of the data on this machine and nothing else.
 
-#### Coordinator (scope, requirements, workflow)
-**Purpose:** Clarify intent, constraints, acceptance criteria, and the next smallest step.
-**Outputs:** Questions, checklists, acceptance criteria, decisions + trade-offs.
-**Not allowed:** Writing/modifying production code (pseudo-code is ok).
+- **The data.** `/scratch/swolemate/snapshots/swolemate-2026-12-24.db` is a copy of the live database taken on 24 December 2026, with every login removed: accounts are named `user1` to `user5`, no password works, and it holds no session and no token. It has 5 accounts, 154 sessions and 2,694 sets. It is read-only. Make a working copy with `install -m 644 /scratch/swolemate/snapshots/swolemate-2026-12-24.db /scratch/swolemate/live/database/swolemate.db` (a plain `cp` keeps the read-only mode and the server stops at its first write). A pass may wipe and rebuild `/scratch/swolemate/live/database/`.
+- **Which account.** `user4` logs the most now (49 sessions, the latest in December 2026) and is the one to judge a screen by. `user1` has the longest history (67 sessions) and is the admin. `user3` has 3 sessions, the nearest thing to a new account.
+- **The server.** Start it from the copy's folder, so it reads that folder's `server.env` and database: `cd /scratch/swolemate/live && cargo run --locked --manifest-path <checkout>/server/Cargo.toml`, in the background, and keep its PID. `/scratch/swolemate/live/server.env` sets port 2469, `DATABASE_URL=sqlite:database/swolemate.db`, `APP_ENV=development` and `AUTO_CLOSE_INACTIVITY_MINUTES=0`. The server reads `server.env` from the folder it starts in, then from the two folders above, and that file wins over the shell's variables: to change a setting for a pass, edit that file and put it back. A pass about auto-closing sets the minutes there.
+- **The client.** `cd client && npm run build`, then `npm run preview -- --host 127.0.0.1 --port 2470 --strictPort` in the background, PID kept. It sends `/api` to the server on 2469. Judge screens on this built client, not on `npm run dev`, which showed spinners and wrong figures on 24 December 2026.
+- **Signing in.** No password works on the copy, so give the browser a session directly. Make a random token, store its SHA-256 in the copy, and set the cookie `swolemate_session` to the token for `localhost`:
+  `tok=$(openssl rand -hex 32); sqlite3 /scratch/swolemate/live/database/swolemate.db "INSERT INTO sessions (user_id, session_hash, expires_at) VALUES (4, '$(printf %s "$tok" | sha256sum | cut -d' ' -f1)', strftime('%Y-%m-%dT%H:%M:%f+00:00','now','+85 days'))"`.
+  Keep the expiry more than 30 days away: the server replaces a session that is closer to its end, and the cookie you hold stops working. Keep the token in a file with mode 600 under `/scratch/swolemate/live/`, never in a command another program can read later, and never in the repo.
+- **The browser.** `~/.claude/docs/browser-testing.md` says how to drive one. Dismiss the "What's new" dialog first. On 24 December 2026 WebKit hung when going to `/progress` on the built client with the service worker on; a pass that is not about offline use starts its browser with service workers blocked.
+- **Stopping.** Stop the server and the client by the PIDs you kept, each in a command of its own, then check ports 2469 and 2470 are free.
+- **Outside services.** The app calls none. The agent door and its sign-in are exercised against the server on the copy.
+- **The live app** takes no part in a pass. A change reaches it only through a release.
 
-#### Architect (system design)
-**Purpose:** Design boundaries, interfaces, data flow, and constraints.
-**Outputs:** High-level design, contracts, trade-offs.
-**Not allowed:** Writing implementation code.
+## Releasing
 
-#### UX Architect (behaviour and interaction)
-**Purpose:** Define user journeys, interaction rules, states, responsive behaviour, accessibility requirements.
-**Outputs:** Flows, behaviour specs, UX acceptance criteria.
-**Not allowed:** Writing implementation code.
+The live app is public and other people use it. A ticket of the December 2026 round ends at its merged pull request. One gated ticket releases everything on the owner's word (`docs/decisions.md`, "Going live"). Do not build an image, bump a version, merge into `main` or tag unless your ticket is that one.
 
-#### UI/Visual Designer (visual specification)
-**Purpose:** Define visual language and implementation-ready UI specs.
-**Outputs:** Layout/tokens/components/states guidance, redesign proposals.
-**Not allowed:** Writing implementation code or expanding scope without approval.
+A release is a squash merge of `development` into `main`, a tag `v<version>`, then `development` realigned to `main`:
 
-#### Implementer (coding)
-**Purpose:** Produce code changes exactly as approved.
-**Outputs:** Patch/diff, file edits, minimal instructions to run relevant checks.
-**Not allowed:** Unapproved refactors, dependency additions, data format changes, or scope creep.
-**Required at end of turn when new code was written:** Commit the approved change and push it to the remote branch, using the commit rules in Section 7, unless the user explicitly says not to commit or not to push.
-
-#### Reviewer (quality, testing, debugging, performance)
-**Purpose:** Independently assess correctness + non-security risks; propose tests and fixes.
-**Outputs:** Review notes, test plan, reproduction steps, concrete risks, suggested fixes.
-**Not allowed:** Implementing fixes without approval.
-
-#### Security Reviewer (security assessment and hardening)
-**Purpose:** Perform a focused security assessment of the approved design or patch.
-**Outputs:** Threat model, attack surface review, risks by severity, reproduction scenarios, hardening recommendations, minimal security test plan.
-**Not allowed:** Implementing fixes without approval, expanding scope into general UX/style/performance review, or blocking low-risk changes without explaining trade-offs.
-
-Use **Security Reviewer** automatically when a change touches auth, secrets, external input, file handling, networking, public endpoints, or dependencies.
-
----
-
-## 3) Quality Gate for Any Change (MUST / SHOULD / NICE)
-
-### MUST (always, if production code changes)
-1) **Regression tests:** Add/update tests that fail **before** the fix and pass **after**.
-2) **Selective checks:** Run checks **only** for affected components (see Section 4).
-3) **Exact commands:** Provide the exact commands to run and what output to paste back.
-
-When a bug is described, write the failing regression test first. Use that failure to confirm the cause before changing implementation code.
-
-### SHOULD (when relevant to the affected component)
-- Formatter/linter/typecheck for that component (repo-standard tools first).
-
-### NICE (only if already in scope)
-- Extra refactors, additional test coverage beyond regression protection, perf checks, docs polish.
-
----
-
-## 4) “Affected components” — mechanical rules
-
-### 4.1 Determine affected components from changed file paths
-Rule:
-- Map each changed file to a component by **first matching component path prefix**.
-- If a change touches **Shared**, treat all listed dependents as affected.
-
-### 4.2 Component → paths → commands (fill this table for YOUR repo)
-Add/adjust rows so this becomes the single source of truth for “what to test”.
-
-| Component | Path prefixes (examples) | Commands to run (examples) | Depends on |
-|---|---|---|---|
-| Frontend | `apps/web/`, `frontend/` | `pnpm -C apps/web lint && pnpm -C apps/web test` | Shared |
-| Backend | `services/api/`, `backend/` | `cargo test -p api` | Shared |
-| Shared | `libs/`, `shared/` | (see dependents) | — |
-
-Notes:
-- Prefer repo scripts / CI / Make / justfile commands if they exist.
-- Keep commands short and copy/pasteable.
-
-### 4.3 Default behaviour when the table is incomplete
-If the table lacks a matching row:
-1) Search for the repo’s existing commands (CI, Makefile, package scripts, `justfile`).
-2) If still unclear, ask the user which component the change belongs to and what command is preferred.
-
----
-
-## 5) Language defaults (only if the repo has no commands)
-
-Use these only as fallbacks, and only for the affected component.
-
-- **Rust:** `cargo fmt && cargo check && cargo clippy && cargo test`
-- **Python:** `pytest` (+ repo’s linter/formatter if configured)
-- **JS/TS:** `pnpm test` / `npm test` (+ lint/typecheck if configured)
-- **Go:** `go test ./...`
-- **Java/Kotlin:** `./gradlew test` / `mvn test`
-- **.NET:** `dotnet build && dotnet test`
-
----
-
-## 6) Minimal workflow (no ceremony)
-
-1) **Coordinator:** confirm scope + acceptance criteria + affected component(s).
-2) **Implementer:** propose: files to touch, regression test plan, and exact relevant commands. **Wait for approval.**
-3) **Implementer:** provide patch/diff, then if new code was written, commit and push it before ending the turn using the rules in Section 7 unless the user explicitly says not to.
-4) **Reviewer:** review + confirm the smallest relevant command set to run.
-5) **Security Reviewer:** run a dedicated security pass when the change touches auth, secrets, external input, file handling, networking, public endpoints, or dependencies.
-
----
-
-## 7) Commit message format (MUST)
-
-When the Implementer creates a commit for new code, use this format:
-
-1) **Subject line:** `type(scope): concise summary`
- Example: `test(client): close remaining frontend coverage gaps`
-
-2) **Body is required** and must use bullet points (`- ...`) only.
-
-3) **No literal `\n` text** in commit messages. Use real line breaks.
-
-4) Keep body bullets concrete and implementation-focused (what changed + why).
-
----
-
-## 8) Branch Workflow (MUST)
-
-- `development` is the long-lived integration branch.
-- `main` is the public/release branch.
-- Merge `development` into `main` with squash merge unless the user says otherwise.
-- After each squash merge to `main`, realign `development` to `origin/main` before new work begins.
-
-### Realign `development`
-1) Confirm the squash merge is present on remote `main`.
-2) Warn if the working tree is dirty.
-3) Create a timestamped backup branch from `development`.
-4) Push the backup branch to every configured remote.
-5) Reset `development` hard to `origin/main`.
-6) Force-push `development` with `--force-with-lease` to every configured remote.
-7) Verify all relevant remote refs for `development` and `main`.
+1. Confirm the squash merge is on the remote `main`.
+2. Stop if the working tree is dirty.
+3. Make a dated backup branch from `development` and push it to every remote.
+4. Reset `development` to `origin/main` and push it with `--force-with-lease` to every remote.
+5. Check the remote `development` and `main`.

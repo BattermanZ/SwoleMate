@@ -5,12 +5,12 @@ A clickable drawing of the screens this build changes, in the app's own look, on
 ## Run it
 
 ```sh
-python3 prototype/serve.py        # port 2470, every interface, never cached
+python3 prototype/serve.py        # port 2471, every interface, never cached
 ```
 
-Open `http://<this machine>:2470/index.html` for the list of every screen and state. Each one has its own address: `app.html?s=<screen>&v=<a|b>&st=<state>&id=<name or id>`. The dark bar at the top of a page belongs to the prototype. It switches arrangement and state.
+Open `http://localhost:2471/index.html` for the list of every screen and state. Each one has its own address: `app.html?s=<screen>&v=<a|b>&st=<state>&id=<name or id>`. The dark bar at the top of a page belongs to the prototype. It switches arrangement and state.
 
-Port 2470 is also the app's own client port, so stop the app's client first (`just dev-stop`).
+The app's own client uses 2470, so the two run side by side. To show the prototype to someone on another device, pass a port the machine's firewall lets in: `python3 prototype/serve.py <port>`.
 
 ## What the owner picked
 
