@@ -170,6 +170,9 @@ async function takeScreen(context, { app, route, size, file, worker }) {
 		if (message.type() !== 'error') return;
 		if (!worker && WORKER_REFUSED.test(message.text())) return;
 		const { url } = message.location();
+		// Once the worker is in control, WebKit's requests no longer pass the
+		// routes below, so the script meets the closed proxy, not the empty answer.
+		if (worker && URL.parse(url)?.hostname === ANALYTICS) return;
 		fault(`console error: ${message.text()}${url ? ` (${url})` : ''}`);
 	});
 	page.on('pageerror', (error) => fault(`uncaught error: ${error.message}`));

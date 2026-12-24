@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { ROOT } from './common.mjs';
 import { runTool, standInCopy, temporaryFolder } from './stand-in.mjs';
 
@@ -21,6 +21,16 @@ const PAGES = {
 				.then((registration) => registration.scope)
 				.catch(() => console.error('[now] ERROR - pwa - sw registration failed | {}'));
 		</script>`,
+	// The app once its worker is in control: only then is the outside script asked for.
+	'/worked': `
+		<p>Behind the worker</p>
+		<script>
+			const analytics = document.createElement('script');
+			analytics.src = 'https://analytics.battercloud.cc/script.js';
+			const ask = () => navigator.serviceWorker.controller && document.head.append(analytics);
+			navigator.serviceWorker.addEventListener('controllerchange', ask);
+			navigator.serviceWorker.register('/claims.js').then(ask);
+		</script>`,
 	'/logs': `<script>console.error('the set was not saved')</script>`,
 	'/throws': `<script>null.reps</script>`,
 	'/wide': '<div style="width: 1000px">Wide</div>',
@@ -34,6 +44,11 @@ const browser = await chromium
 	.catch(() => false);
 const skip = browser ? false : 'Google Chrome is not installed';
 
+const safari = await webkit
+	.launch()
+	.then((opened) => opened.close().then(() => true))
+	.catch(() => false);
+
 /** A server with the pages above, which accepts any session. */
 async function standInApp(t) {
 	const server = http.createServer((request, response) => {
@@ -41,6 +56,13 @@ async function standInApp(t) {
 		if (request.url === '/favicon.ico') return response.writeHead(204).end();
 		if (request.url === '/worker.js') {
 			return response.writeHead(200, { 'content-type': 'text/javascript' }).end();
+		}
+		if (request.url === '/claims.js') {
+			response.writeHead(200, { 'content-type': 'text/javascript' });
+			return response.end(`
+				addEventListener('activate', (event) => event.waitUntil(clients.claim()));
+				addEventListener('fetch', () => {});
+			`);
 		}
 		const page = PAGES[request.url];
 		response.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
@@ -106,6 +128,17 @@ test('it fails on a page that goes elsewhere, or asks another address', { skip }
 	assert.match(stderr, /\/moves at 390x844: the app went to \/login instead/);
 	assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
 });
+
+test(
+	'with the worker in control, the analytics script is no fault, and another address still is',
+	{ skip: safari ? false : "Playwright's WebKit is not installed" },
+	async (t) => {
+		const { code, stderr } = await screens(t, '/worked', '/elsewhere', '--webkit', '--worker');
+		assert.equal(code, 1);
+		assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
+		assert.ok(!stderr.includes('/worked'), stderr);
+	}
+);
 
 test('it takes no picture into the repo, whose folder `.dev` is ignored', async () => {
 	for (const folder of ['client/pictures', '.', path.join(ROOT, 'docs')]) {
