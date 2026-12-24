@@ -18,6 +18,7 @@ const PAGES = {
 		<script src="https://analytics.battercloud.cc/script.js"></script>
 		<script>
 			navigator.serviceWorker.register('/worker.js')
+				.then((registration) => registration.scope)
 				.catch(() => console.error('[now] ERROR - pwa - sw registration failed | {}'));
 		</script>`,
 	'/logs': `<script>console.error('the set was not saved')</script>`,
@@ -59,7 +60,7 @@ async function screens(t, ...args) {
 	return { out, ...(await runTool('screens.mjs', [out, ...args], env)) };
 }
 
-test('each path is photographed at the four sizes', { skip }, async (t) => {
+test('each path is photographed at the four sizes, the same on every run', { skip }, async (t) => {
 	const { out, code, stderr } = await screens(t, '/fine', '/app');
 
 	assert.equal(stderr, '');
@@ -71,14 +72,10 @@ test('each path is photographed at the four sizes', { skip }, async (t) => {
 		const width = fs.readFileSync(path.join(out, name)).readUInt32BE(16);
 		assert.equal(width, Number(name.split('.')[1].split('x')[0]), name);
 	}
-});
 
-test('two runs of a page that did not change are the same to the byte', { skip }, async (t) => {
-	const one = await screens(t, '/app');
-	const other = await screens(t, '/app');
-	const { code, stdout } = await runTool('screens-same.mjs', [one.out, other.out]);
-	assert.equal(stdout, 'all 4 pictures are the same\n');
-	assert.equal(code, 0);
+	const again = await screens(t, '/fine', '/app');
+	const same = await runTool('screens-same.mjs', [out, again.out]);
+	assert.equal(same.stdout, 'all 8 pictures are the same\n', same.stderr);
 });
 
 test('a console error fails the run, and the message names the page', { skip }, async (t) => {

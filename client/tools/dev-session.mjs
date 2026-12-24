@@ -11,26 +11,19 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ROOT, ToolError, isInside, run, setting } from './common.mjs';
+import { ToolError, run } from './common.mjs';
+import { copyFolder, databaseFile } from './data-copy.mjs';
 
 /** The account that logs the most now, so the one to judge a screen by. */
-const DEFAULT_ACCOUNT = 'user4';
+export const DEFAULT_ACCOUNT = 'user4';
 
-/** SQLite's words for a moment, written the way the server writes one. */
-const moment = (shift) => `strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '${shift}')`;
+/** SQL for the time so many days from now, written the way the server writes one. */
+const sqlTime = (shift) => `strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '${shift}')`;
 
 const hashOf = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
-function copyFolder() {
-	const folder = setting('SWOLEMATE_COPY_DIR');
-	if (isInside(folder, ROOT)) {
-		throw new ToolError(`the data copy cannot be inside the checkout: ${folder}`);
-	}
-	return folder;
-}
-
 function openCopy() {
-	const file = path.join(copyFolder(), 'database', 'swolemate.db');
+	const file = databaseFile();
 	if (!fs.existsSync(file)) {
 		throw new ToolError(`there is no data copy at ${file}; \`just copy-start\` makes it`);
 	}
@@ -56,7 +49,7 @@ export function readToken(label) {
 
 const revoke = (db, token) =>
 	db
-		.prepare(`UPDATE sessions SET revoked_at = ${moment('+0 days')} WHERE session_hash = ?`)
+		.prepare(`UPDATE sessions SET revoked_at = ${sqlTime('+0 days')} WHERE session_hash = ?`)
 		.run(hashOf(token));
 
 /**
@@ -74,7 +67,7 @@ export function signIn(label, account) {
 			const session = db
 				.prepare(
 					`SELECT username FROM sessions JOIN users ON users.id = sessions.user_id
-					 WHERE session_hash = ? AND revoked_at IS NULL AND expires_at > ${moment('+31 days')}`
+					 WHERE session_hash = ? AND revoked_at IS NULL AND expires_at > ${sqlTime('+31 days')}`
 				)
 				.get(hashOf(held));
 			if (session && (!account || account === session.username)) return file;
@@ -88,7 +81,7 @@ export function signIn(label, account) {
 		const token = crypto.randomBytes(32).toString('hex');
 		db.prepare(
 			`INSERT INTO sessions (user_id, session_hash, expires_at, user_agent)
-			 VALUES (?, ?, ${moment('+85 days')}, ?)`
+			 VALUES (?, ?, ${sqlTime('+85 days')}, ?)`
 		).run(user.id, hashOf(token), `just dev-session ${label}`);
 		fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
 		fs.rmSync(file, { force: true });

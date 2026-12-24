@@ -15,10 +15,11 @@ dev_dir := ".dev"
 # folder the working copy is made in, which must be outside this checkout.
 snapshot := env("SWOLEMATE_SNAPSHOT", "/scratch/swolemate/snapshots/swolemate-2026-12-24.db")
 export SWOLEMATE_COPY_DIR := env("SWOLEMATE_COPY_DIR", "/scratch/swolemate/live")
+export SWOLEMATE_SERVER_PORT := backend_port
 export SWOLEMATE_APP_URL := "http://localhost:" + frontend_port
 
 # Node's own SQLite says it is experimental each time it is loaded.
-tool := "node --disable-warning=ExperimentalWarning client/tools"
+node := "node --disable-warning=ExperimentalWarning"
 
 [private]
 default:
@@ -51,10 +52,10 @@ test: test-server test-client
 test-server name="":
     cd server && cargo test --locked {{ if name == "" { "" } else { quote(name) } }}
 
-# The client's tests, then those of the tools behind these recipes.
-test-client: _client-deps
-    cd client && npm run --silent test:unit
-    cd client && node --test --disable-warning=ExperimentalWarning 'tools/*.test.mjs'
+# The client's tests, then those of the tools. A file name after it runs only that.
+test-client name="": _client-deps
+    cd client && npx --no-install vitest run {{ if name == "" { "" } else { quote(name) } }}
+    {{ if name == "" { "cd client && " + node + " --test 'tools/*.test.mjs'" } else { "" } }}
 
 # Build the client's static files, then the server.
 build: _client-deps
@@ -87,26 +88,18 @@ audit:
 #
 # Start the server and the client with hot reload, in the background.
 dev-start: _client-deps dev-stop
-    #!/usr/bin/env bash
-    set -euo pipefail
-    mkdir -p {{ dev_dir }}
-    logs="$PWD/{{ dev_dir }}"
-    echo development > "$logs/running"
-    cd server
-    setsid cargo run --locked > "$logs/backend.log" 2>&1 &
-    echo $! > "$logs/backend.pid"
-    cd ../client
-    setsid npm run dev -- --host 0.0.0.0 --port {{ frontend_port }} --strictPort > "$logs/frontend.log" 2>&1 &
-    echo $! > "$logs/frontend.pid"
-    echo "starting {{ SWOLEMATE_APP_URL }}; \`just dev-wait\` returns once it answers"
+    @mkdir -p {{ dev_dir }} && echo development > {{ dev_dir }}/running
+    @just _start backend server cargo run --locked
+    @just _start frontend client npm run dev -- --host 0.0.0.0 --port {{ frontend_port }} --strictPort
+    @echo "starting {{ SWOLEMATE_APP_URL }}; \`just dev-wait\` returns once it answers"
 
 # Say what is running, since when, and how big the build folder is.
 dev-status:
     #!/usr/bin/env bash
     set -uo pipefail
     for name in backend frontend; do
-        pid=$(cat "{{ dev_dir }}/$name.pid" 2>/dev/null)
-        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        pid=$(just _pid "$name")
+        if [ -n "$pid" ]; then
             echo "$name: running on $(cat {{ dev_dir }}/running) (pid $pid, since $(ps -o lstart= -p "$pid" | xargs))"
         else
             echo "$name: not running"
@@ -130,8 +123,7 @@ dev-wait seconds="600":
         read -r name url <<< "$half"
         until curl -fsS -o /dev/null --max-time 5 "$url" 2>/dev/null; do
             why=""
-            pid=$(cat "{{ dev_dir }}/$name.pid" 2>/dev/null || true)
-            if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then why="is not running"; fi
+            if [ -z "$(just _pid "$name")" ]; then why="is not running"; fi
             if ((SECONDS >= end)); then why="did not answer within {{ seconds }} s"; fi
             if [ -n "$why" ]; then
                 echo "error: the $name $why. The end of {{ dev_dir }}/$name.log:" >&2
@@ -151,10 +143,8 @@ dev-stop:
     #!/usr/bin/env bash
     set -uo pipefail
     for name in backend frontend; do
-        file="{{ dev_dir }}/$name.pid"
-        [ -f "$file" ] || continue
-        group=$(cat "$file")
-        if kill -TERM -- "-$group" 2>/dev/null; then
+        group=$(just _pid "$name")
+        if [ -n "$group" ] && kill -TERM -- "-$group" 2>/dev/null; then
             for _ in $(seq 50); do
                 kill -0 -- "-$group" 2>/dev/null || break
                 sleep 0.1
@@ -162,7 +152,7 @@ dev-stop:
             kill -KILL -- "-$group" 2>/dev/null || true
             echo "stopped the $name"
         fi
-        rm -f "$file"
+        rm -f "{{ dev_dir }}/$name.pid"
     done
     for port in {{ backend_port }} {{ frontend_port }}; do
         for signal in TERM KILL; do
@@ -179,12 +169,12 @@ dev-stop:
         fi
     done
 
-# In a build folder other projects share, only this server's own output goes.
-# In a folder inside this checkout, everything does.
+# In a build folder other projects share, only this server's own package goes:
+# the libraries it uses stay. In a folder inside this checkout, everything goes.
 #
-# Remove what building this project left in the Rust build folder.
+# Remove this server's own output from the Rust build folder.
 dev-clean:
-    @{{ tool }}/dev-clean.mjs
+    @{{ node }} client/tools/dev-clean.mjs
 
 # Build the client and run both halves in the foreground, on the development data.
 prod-check: _client-deps dev-stop
@@ -200,48 +190,19 @@ prod-check: _client-deps dev-stop
 
 # `just copy-start fresh` makes the working copy again from the read-only
 # snapshot, which also ends every `dev-session`. Without `fresh`, the working
-# copy is kept as the last run left it. AUTO_CLOSE_INACTIVITY_MINUTES and
-# AUTO_CLOSE_POLL_SECONDS, set in front of the command, reach the server; it
-# closes no session by itself otherwise.
+# copy is kept as the last run left it. The copy's server.env is written each
+# time, so a setting for one pass goes in front of the command. The server
+# closes no session by itself unless AUTO_CLOSE_INACTIVITY_MINUTES says so.
 #
 # Build the app and start it on the data copy. `fresh` rebuilds the copy.
-copy-start fresh="": build dev-stop
-    #!/usr/bin/env bash
-    set -euo pipefail
-    case "{{ fresh }}" in "" | fresh) ;; *) echo "usage: just copy-start [fresh]" >&2; exit 1 ;; esac
-    copy=$(realpath -m "$SWOLEMATE_COPY_DIR")
-    case "$copy/" in "$(pwd -P)"/*) echo "error: the data copy cannot be inside the checkout: $copy" >&2; exit 1 ;; esac
-    db="$copy/database/swolemate.db"
-    if [ -n "{{ fresh }}" ] || [ ! -f "$db" ]; then
-        if [ ! -f "{{ snapshot }}" ]; then echo "error: there is no snapshot at {{ snapshot }}" >&2; exit 1; fi
-        mkdir -p "$copy/database"
-        rm -f "$db" "$db-wal" "$db-shm"
-        # Not `cp`: the server has to write to it, and the snapshot is read-only.
-        install -m 600 "{{ snapshot }}" "$db"
-        echo "made the working copy again from {{ snapshot }}"
-    fi
-    printf '%s\n' \
-        "SERVER_PORT={{ backend_port }}" \
-        "DATABASE_URL=sqlite:database/swolemate.db" \
-        "FRONTEND_URL=$SWOLEMATE_APP_URL" \
-        "APP_ENV=development" \
-        "AUTO_CLOSE_INACTIVITY_MINUTES=${AUTO_CLOSE_INACTIVITY_MINUTES:-0}" \
-        "AUTO_CLOSE_POLL_SECONDS=${AUTO_CLOSE_POLL_SECONDS:-60}" > "$copy/server.env"
+copy-start fresh="": (_data-copy "check" fresh) build dev-stop (_data-copy "make" fresh)
+    @mkdir -p {{ dev_dir }} && echo "the data copy" > {{ dev_dir }}/running
+    @just _start backend {{ quote(SWOLEMATE_COPY_DIR) }} "$(just _target-dir)/debug/swolemate-server"
+    @just _start frontend client npm run preview -- --host 127.0.0.1 --port {{ frontend_port }} --strictPort
+    @just dev-wait 60
 
-    mkdir -p {{ dev_dir }}
-    logs="$PWD/{{ dev_dir }}"
-    checkout="$PWD"
-    server="$(just _target-dir)/debug/swolemate-server"
-    echo "the data copy" > "$logs/running"
-    # From the copy's folder: the server reads the settings and the database there.
-    cd "$copy"
-    setsid "$server" > "$logs/backend.log" 2>&1 &
-    echo $! > "$logs/backend.pid"
-    cd "$checkout/client"
-    setsid npm run preview -- --host 127.0.0.1 --port {{ frontend_port }} --strictPort > "$logs/frontend.log" 2>&1 &
-    echo $! > "$logs/frontend.pid"
-    cd "$checkout"
-    just dev-wait 60
+_data-copy verb fresh:
+    @{{ node }} client/tools/data-copy.mjs {{ verb }} {{ quote(snapshot) }} {{ quote(fresh) }}
 
 # Stop the app on the data copy, and leave ports 2469 and 2470 free.
 copy-stop: dev-stop
@@ -251,11 +212,11 @@ copy-stop: dev-stop
 #
 # Sign a test browser in to the data copy. Prints the cookie file's path.
 dev-session label account="":
-    @{{ tool }}/dev-session.mjs start {{ quote(label) }} {{ quote(account) }}
+    @{{ node }} client/tools/dev-session.mjs start {{ quote(label) }} {{ quote(account) }}
 
 # End the session `just dev-session <label>` made, and no other.
 dev-session-end label:
-    @{{ tool }}/dev-session.mjs end {{ quote(label) }}
+    @{{ node }} client/tools/dev-session.mjs end {{ quote(label) }}
 
 # At 390x844, 768x1024, 1280x900 and 1920x1080. Fails when a page logs a
 # console error, scrolls sideways or could not be photographed. Add
@@ -266,12 +227,12 @@ dev-session-end label:
 # Photograph paths of the running data copy at four sizes, into a folder.
 [positional-arguments]
 screens folder +paths: _client-deps
-    @{{ tool }}/screens.mjs "$@"
+    @{{ node }} client/tools/screens.mjs "$@"
 
 # Name the pictures that differ between two folders `just screens` filled.
 [positional-arguments]
 screens-same before after:
-    @{{ tool }}/screens-same.mjs "$@"
+    @{{ node }} client/tools/screens-same.mjs "$@"
 
 # ── The prototype ─────────────────────────────────────────────────────────────
 
@@ -282,16 +243,44 @@ proto-serve port="2471":
 
 # ── Behind the recipes ────────────────────────────────────────────────────────
 
+# Start one half in the background, in a folder of its choice, as a process
+# group of its own. The server reads its settings and database from that folder.
+[positional-arguments]
+_start half folder +command:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    logs="$PWD/{{ dev_dir }}"
+    cd "$2"
+    setsid "${@:3}" > "$logs/$1.log" 2>&1 &
+    echo $! > "$logs/$1.pid"
+
+# The process that runs one half, or nothing when it is not running. A process
+# younger than the pid file only got the same number later, after a restart of
+# the machine for one, and belongs to someone else.
+_pid half:
+    #!/usr/bin/env bash
+    file="{{ dev_dir }}/{{ half }}.pid"
+    pid=$(cat "$file" 2>/dev/null) || exit 0
+    age=$(ps -o etimes= -p "$pid" 2>/dev/null) || exit 0
+    if (($(date +%s) - age <= $(stat -c %Y "$file") + 2)); then echo "$pid"; fi
+
 # Install the client's dependencies when there are none, or when the lockfile
-# is newer than the last install. npm puts a plain folder in the place of a
-# node_modules that is a link to another disk.
+# is newer than the last install. A node_modules that links to another disk
+# stays a link: npm puts a plain folder in its place, which is moved back.
 _client-deps:
     #!/usr/bin/env bash
     set -euo pipefail
     cd client
     if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
         echo "installing the client's dependencies"
+        link=""
+        [ ! -L node_modules ] || link=$(readlink -f node_modules)
         npm ci --no-audit --no-fund
+        if [ -n "$link" ] && [ ! -L node_modules ]; then
+            rm -rf "${link:?}"
+            mv node_modules "$link"
+            ln -s "$link" node_modules
+        fi
     fi
 
 # The Rust build folder, as cargo itself settles it.

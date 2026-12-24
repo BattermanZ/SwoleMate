@@ -14,7 +14,10 @@ export function temporaryFolder(t) {
 	return folder;
 }
 
-/** A data copy with two accounts and nobody signed in. */
+/**
+ * A data copy with two accounts and nobody signed in. Its tables hold the
+ * columns the tools use, named as in server/src/schema.rs.
+ */
 export function standInCopy(t) {
 	const folder = temporaryFolder(t);
 	fs.mkdirSync(path.join(folder, 'database'));

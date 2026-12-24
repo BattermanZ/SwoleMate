@@ -32,6 +32,12 @@ actix-http = "3.9"
 once_cell = "1.19"
 tempfile = "3.10"
 
+# Named after the package, because `just dev-clean` tells this server's output
+# from other projects' in a shared build folder by name.
+[[test]]
+name = "swolemate_server_api"
+path = "tests/api.rs"
+
 # Password hashing is made to be slow, and without optimisation it is slower
 # still: it took most of the test suite's time. This touches development and
 # test builds only.

@@ -1,4 +1,4 @@
-// `just dev-clean [checkout]`: remove what building the server left behind.
+// `just dev-clean`: remove the server's own output from the Rust build folder.
 //
 // Several projects can share one Rust build folder (`CARGO_TARGET_DIR`, or
 // `target-dir` in cargo's own settings), and a plain `cargo clean` empties it
@@ -7,6 +7,10 @@
 // - in a folder outside the checkout, only the server's own package goes. The
 //   libraries it uses stay, because another project may be using the same ones.
 // - in a folder inside the checkout, everything goes.
+//
+// Cargo finds part of a package's output by the name of its programs and test
+// files alone, so a test file called `api` would take every other project's
+// `api` with it. In a shared folder, such a name is refused.
 //
 // Cargo is asked where the folder is and does the removing, because the way
 // it lays the folder out changes between versions.
@@ -30,7 +34,7 @@ await run(([checkout = ROOT]) => {
 		cargo(['metadata', '--no-deps', '--format-version', '1'], { encoding: 'utf8' })
 	);
 	const folder = about.target_directory;
-	const [{ name }] = about.packages;
+	const [{ name, targets }] = about.packages;
 	if (!fs.existsSync(folder)) {
 		console.log(`nothing to clean: ${folder} does not exist`);
 		return;
@@ -41,8 +45,16 @@ await run(([checkout = ROOT]) => {
 		console.log(`emptied ${folder}, which belongs to this checkout alone`);
 		return;
 	}
+	const own = name.replaceAll('-', '_');
+	const stray = targets.find((target) => !target.name.replaceAll('-', '_').startsWith(own));
+	if (stray) {
+		throw new ToolError(
+			`nothing was removed: ${folder} is shared, and another project may have a "${stray.name}" too. ` +
+				`Name it ${own}_${stray.name} in server/Cargo.toml, as [[test]] does for tests/api.rs.`
+		);
+	}
 	for (const profile of ['dev', 'release']) {
 		cargo(['clean', '--package', name, '--profile', profile], { stdio: 'inherit' });
 	}
-	console.log(`removed ${name} from ${folder}, and left the rest: other projects may use it`);
+	console.log(`removed ${name} from ${folder}, and left the libraries it uses`);
 });

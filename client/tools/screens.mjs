@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { ROOT, ToolError, isInside, run, setting } from './common.mjs';
-import { readToken, signIn } from './dev-session.mjs';
+import { DEFAULT_ACCOUNT, readToken, signIn } from './dev-session.mjs';
 
 const SIZES = [
 	[390, 844],
@@ -87,7 +87,7 @@ function readArguments(args) {
 
 /** The token to sign in with, once the app has said it accepts it. */
 async function acceptedToken(app, label) {
-	if (!label) signIn('screens');
+	if (!label) signIn('screens', DEFAULT_ACCOUNT);
 	const token = readToken(label ?? 'screens');
 	if (!token) {
 		throw new ToolError(`nothing is signed in as ${label}; \`just dev-session ${label}\` does it`);
@@ -106,16 +106,19 @@ async function acceptedToken(app, label) {
 
 async function openBrowser(webkit) {
 	const playwright = await import('playwright');
+	// Nothing listens on port 9, so whatever a page asks of another address
+	// ends here, even what the service worker asks for out of the routes' sight.
+	const proxy = { server: 'http://127.0.0.1:9', bypass: 'localhost' };
 	try {
 		return webkit
-			? await playwright.webkit.launch()
+			? await playwright.webkit.launch({ proxy })
 			: await playwright.chromium.launch({
 					channel: 'chrome',
+					proxy,
 					args: [
 						// Painting part of a tile again changes the shade of smoothed
 						// edges from one run to the next.
-						'--disable-partial-raster',
-						'--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'
+						'--disable-partial-raster'
 					]
 				});
 	} catch (error) {
@@ -207,7 +210,7 @@ async function takeScreen(context, { app, route, size, file, worker }) {
 	return faults;
 }
 
-async function takeSize(browser, [width, height], options) {
+async function photographAtSize(browser, [width, height], options) {
 	const { app, token, routes, out, worker, at } = options;
 	const context = await browser.newContext({
 		viewport: { width, height },
@@ -253,7 +256,7 @@ await run(async (args) => {
 		const options = { app, token, routes, out, worker, at };
 		// One size at a time: side by side they take as long, and starve each
 		// other until a page misses its limit.
-		for (const size of SIZES) faults.push(...(await takeSize(browser, size, options)));
+		for (const size of SIZES) faults.push(...(await photographAtSize(browser, size, options)));
 	} finally {
 		await browser.close();
 	}
