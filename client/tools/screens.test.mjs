@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import test from 'node:test';
+import { chromium } from 'playwright';
+import { ROOT } from './common.mjs';
+import { runTool, standInCopy, temporaryFolder } from './stand-in.mjs';
+
+const SIZES = ['390x844', '768x1024', '1280x900', '1920x1080'];
+
+const PAGES = {
+	'/fine': '<p>Fine</p>',
+	// The app's own page, with what every one of its pages does.
+	'/app': `
+		<p>Behind the dialog</p>
+		<div role="dialog" aria-label="What's New"><button onclick="this.parentNode.remove()">Got it</button></div>
+		<script src="https://analytics.battercloud.cc/script.js"></script>
+		<script>
+			navigator.serviceWorker.register('/worker.js')
+				.catch(() => console.error('[now] ERROR - pwa - sw registration failed | {}'));
+		</script>`,
+	'/logs': `<script>console.error('the set was not saved')</script>`,
+	'/throws': `<script>null.reps</script>`,
+	'/wide': '<div style="width: 1000px">Wide</div>',
+	'/moves': `<p id="n"></p><script>history.replaceState(null, '', '/login')</script>`,
+	'/elsewhere': '<img src="https://example.com/picture.png" alt="">'
+};
+
+const browser = await chromium
+	.launch({ channel: 'chrome' })
+	.then((opened) => opened.close().then(() => true))
+	.catch(() => false);
+const skip = browser ? false : 'Google Chrome is not installed';
+
+/** A server with the pages above, which accepts any session. */
+async function standInApp(t) {
+	const server = http.createServer((request, response) => {
+		if (request.url === '/api/auth/me') return response.end('{}');
+		if (request.url === '/favicon.ico') return response.writeHead(204).end();
+		if (request.url === '/worker.js') {
+			return response.writeHead(200, { 'content-type': 'text/javascript' }).end();
+		}
+		const page = PAGES[request.url];
+		response.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
+		response.end(`<!doctype html><meta name="viewport" content="width=device-width">${page}`);
+	});
+	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+	t.after(() => server.close());
+	return `http://localhost:${server.address().port}`;
+}
+
+async function screens(t, ...args) {
+	const env = {
+		SWOLEMATE_COPY_DIR: standInCopy(t).folder,
+		SWOLEMATE_APP_URL: await standInApp(t)
+	};
+	const out = path.join(temporaryFolder(t), 'out');
+	return { out, ...(await runTool('screens.mjs', [out, ...args], env)) };
+}
+
+test('each path is photographed at the four sizes', { skip }, async (t) => {
+	const { out, code, stderr } = await screens(t, '/fine', '/app');
+
+	assert.equal(stderr, '');
+	assert.equal(code, 0);
+	const expected = SIZES.flatMap((size) => [`app.${size}.png`, `fine.${size}.png`]);
+	assert.deepEqual(fs.readdirSync(out).sort(), expected.sort());
+	for (const name of expected) {
+		// A PNG states its width in the four bytes from the 16th on.
+		const width = fs.readFileSync(path.join(out, name)).readUInt32BE(16);
+		assert.equal(width, Number(name.split('.')[1].split('x')[0]), name);
+	}
+});
+
+test('two runs of a page that did not change are the same to the byte', { skip }, async (t) => {
+	const one = await screens(t, '/app');
+	const other = await screens(t, '/app');
+	const { code, stdout } = await runTool('screens-same.mjs', [one.out, other.out]);
+	assert.equal(stdout, 'all 4 pictures are the same\n');
+	assert.equal(code, 0);
+});
+
+test('a console error fails the run, and the message names the page', { skip }, async (t) => {
+	const { out, code, stderr } = await screens(t, '/fine', '/logs', '/throws');
+
+	assert.equal(code, 1);
+	for (const size of SIZES) {
+		assert.ok(stderr.includes(`/logs at ${size}: console error: the set was not saved`), stderr);
+		assert.ok(stderr.includes(`/throws at ${size}: uncaught error:`), stderr);
+	}
+	assert.ok(!stderr.includes('/fine'), stderr);
+	assert.equal(fs.readdirSync(out).length, 12, 'every picture is still taken');
+});
+
+test('a sideways scroll fails the run, at the sizes that scroll', { skip }, async (t) => {
+	const { code, stderr } = await screens(t, '/wide');
+
+	assert.equal(code, 1);
+	assert.match(stderr, /\/wide at 390x844: scrolls sideways by \d+ px/);
+	assert.match(stderr, /\/wide at 768x1024: scrolls sideways by \d+ px/);
+	assert.ok(!stderr.includes('1280x900') && !stderr.includes('1920x1080'), stderr);
+});
+
+test('it fails on a page that goes elsewhere, or asks another address', { skip }, async (t) => {
+	const { code, stderr } = await screens(t, '/moves', '/elsewhere');
+
+	assert.equal(code, 1);
+	assert.match(stderr, /\/moves at 390x844: the app went to \/login instead/);
+	assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
+});
+
+test('it takes no picture into the repo, whose folder `.dev` is ignored', async () => {
+	for (const folder of ['client/pictures', '.', path.join(ROOT, 'docs')]) {
+		const { code, stderr } = await runTool('screens.mjs', [folder, '/fine']);
+		assert.equal(code, 1);
+		assert.match(stderr, /stay out of the repo/);
+	}
+});
+
+test('screens-same names the pictures that differ', async (t) => {
+	const [before, after] = [temporaryFolder(t), temporaryFolder(t)];
+	const write = (folder, name, text) => fs.writeFileSync(path.join(folder, name), text);
+	write(before, 'same.png', 'a');
+	write(after, 'same.png', 'a');
+	write(before, 'changed.png', 'a');
+	write(after, 'changed.png', 'b');
+	write(before, 'gone.png', 'a');
+	write(after, 'new.png', 'a');
+
+	const { code, stderr } = await runTool('screens-same.mjs', [before, after]);
+
+	assert.equal(code, 1);
+	assert.match(stderr, /3 of 4 pictures are not the same/);
+	assert.match(stderr, /changed\.png: differs/);
+	assert.match(stderr, /gone\.png: only in/);
+	assert.match(stderr, /new\.png: only in/);
+	assert.ok(!stderr.includes('same.png'), stderr);
+});
