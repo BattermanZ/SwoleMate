@@ -26,6 +26,17 @@ export function highestVersion(list) {
 	return list.filter(parseVersion).sort(compareVersions).at(-1) ?? null;
 }
 
+/** The tag of a version, and the version of a tag. */
+export const tagOf = (version) => `v${version}`;
+export const versionOf = (tag) => (tag.startsWith('v') ? tag.slice(1) : '');
+
+/** Today where this runs, not in Greenwich, as `2026-12-24`. */
+export function today() {
+	const now = new Date();
+	const two = (number) => String(number).padStart(2, '0');
+	return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
 // ── The files that hold the version ──────────────────────────────────────────
 
 export const VERSION_FILES = [
@@ -93,6 +104,12 @@ export async function readEntry(text, version) {
 export function entryLines(entry) {
 	return [...(entry.features ?? []), ...(entry.fixes ?? [])].filter((line) => line.trim());
 }
+
+/** The same lines, as a list for GitHub. */
+export const entryList = (entry) =>
+	entryLines(entry)
+		.map((line) => `- ${line}`)
+		.join('\n');
 
 /** The text with the date of one version's entry set, and nothing else changed. */
 export async function dateEntry(text, version, date) {

@@ -121,7 +121,7 @@ test('refuses when the checkout changed while the checks ran', (t) => {
 	const project = standInProject(t);
 	const result = project.release('prepare', undefined, { STAND_IN_TOUCH: 'README.md' });
 	assert.equal(result.code, 1);
-	assert.match(result.stderr, /changed while it ran/);
+	assert.match(result.stderr, /changed while it ran[^]*README\.md/);
 	assert.deepEqual(project.pulls(), []);
 });
 
@@ -173,6 +173,29 @@ test('refuses while another release is open, or once this one has merged', (t) =
 		project.release('prepare'),
 		/just release-publish 1\.1\.0.* finishes/
 	);
+});
+
+test("a fork's pull request is not taken for the release", (t) => {
+	const project = standInProject(t);
+	const fork = { number: 1, url: 'https://github.test/pull/1', isCrossRepository: true };
+	project.setPulls([
+		{ ...fork, state: 'open', head: 'development', base: 'main', title: 'Release v1.1.0' }
+	]);
+	const { code, stdout, stderr } = project.release('prepare');
+	assert.equal(code, 0, stderr);
+	assert.match(stdout, /https:\/\/github\.test\/pull\/2/);
+});
+
+test('a version that cannot be committed leaves the tree as it was', (t) => {
+	const project = standInProject(t);
+	const before = everything(project);
+	project.git('config', 'commit.gpgsign', 'true');
+	project.git('config', 'gpg.program', 'false');
+
+	assert.equal(project.release('prepare').code, 1);
+
+	assert.equal(project.git('status', '--porcelain'), '');
+	assert.deepEqual(everything(project), before);
 });
 
 test('a run that stopped before the pull request opens it when run again, without checking twice', (t) => {

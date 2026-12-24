@@ -1,7 +1,7 @@
 /**
  * User-facing release notes, newest first. The entry of the next version is
  * written as its changes land; the app shows no entry above its own version.
- * Keep the wording plain and friendly — these are read by people, not
+ * Keep the wording plain and friendly: these are read by people, not
  * developers.
  */
 export interface ChangelogEntry {
@@ -12,7 +12,7 @@ export interface ChangelogEntry {
 	 * a test fails a release that leaves it empty.
 	 */
 	date: string;
-	/** short headline */
+	/** short headline, settled when the version is released */
 	title: string;
 	/** new features, in plain language. Omit if there are none. */
 	features?: string[];

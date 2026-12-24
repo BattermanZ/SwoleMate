@@ -3,6 +3,7 @@
 // `gh`, for `just` and for the release hook. No git setting of the machine is
 // read, so nothing here can reach a real remote.
 
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -106,16 +107,20 @@ const REMOTES = { first: '../first.git', second: '../second.git' };
 function projectIn(folder) {
 	const inside = (name) => path.join(folder, name);
 	const [root, first, second, bin] = ['work', 'first.git', 'second.git', 'bin'].map(inside);
+	// A git hook that runs the tests names its own repository in GIT_DIR.
+	const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'));
 	const env = {
-		...process.env,
+		...Object.fromEntries(inherited),
 		PATH: `${bin}${path.delimiter}${process.env.PATH}`,
 		GIT_CONFIG_GLOBAL: '/dev/null',
 		GIT_CONFIG_NOSYSTEM: '1',
 		GIT_ALLOW_PROTOCOL: 'file',
-		// Nothing here has to survive a power cut.
-		GIT_CONFIG_COUNT: '1',
+		// Nothing here has to survive a power cut, or grows old enough to tidy.
+		GIT_CONFIG_COUNT: '2',
 		GIT_CONFIG_KEY_0: 'core.fsync',
 		GIT_CONFIG_VALUE_0: 'none',
+		GIT_CONFIG_KEY_1: 'maintenance.auto',
+		GIT_CONFIG_VALUE_1: 'false',
 		STAND_IN_STATE: inside('github.json'),
 		STAND_IN_LOG: inside('log'),
 		STAND_IN_FIRST: first,
@@ -234,12 +239,73 @@ export function buildProject(start = () => {}) {
 }
 
 /**
- * A checkout on `development`, one commit after v1.0.0. As on the real
- * machine, `origin` pushes to two addresses and the second one also has a
- * remote of its own.
+ * A checkout on `development`, one commit after v1.0.0. `origin` pushes to two
+ * addresses, and the second one also has a remote of its own.
  */
 export function standInProject(t) {
 	const folder = temporaryFolder(t);
 	fs.cpSync(original, folder, { recursive: true });
 	return projectIn(folder);
+}
+
+// ── For release-publish ──────────────────────────────────────────────────────
+
+export const TAG = 'v1.1.0';
+
+/** Before the tests of a file: a project whose release is prepared. */
+export const buildPrepared = () =>
+	buildProject((project) => {
+		const { code, stderr } = project.release('prepare');
+		assert.equal(code, 0, stderr);
+	});
+
+/** A copy of it: the release pull request is open. */
+export function prepared(t) {
+	const project = standInProject(t);
+	return {
+		...project,
+		remotes: [project.first, project.second],
+		tip: project.git('rev-parse', 'HEAD'),
+		oldMain: project.at(project.first, 'rev-parse', 'main'),
+		hooks: () => project.log().filter((line) => line.startsWith('hook')),
+		publish: (extra = {}) =>
+			project.release('publish', ['1.1.0'], { SWOLEMATE_RELEASE_HOOK: project.hook, ...extra })
+	};
+}
+
+/** Everything both remotes hold. */
+export const refs = (project) => project.remotes.map((bare) => project.at(bare, 'for-each-ref'));
+
+export function assertRefused({ code, stderr }, reason) {
+	assert.equal(code, 1, stderr);
+	assert.match(stderr, /^error: release-publish refused \(/m);
+	assert.match(stderr, reason);
+}
+
+const BACKUP = /^backup\/development-pre-v1\.1\.0-\d{8}$/;
+
+const branches = (project, bare) =>
+	project.at(bare, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n');
+
+/** Every remote holds the whole release, and nothing was lost on the way. */
+export function assertReleased(project) {
+	const release = project.at(project.first, 'rev-parse', 'main');
+	assert.equal(project.at(project.first, 'rev-parse', `${release}^@`), project.oldMain);
+	assert.equal(
+		project.at(project.first, 'rev-parse', `${release}^{tree}`),
+		project.git('rev-parse', `${project.tip}^{tree}`)
+	);
+	for (const bare of project.remotes) {
+		assert.equal(project.at(bare, 'rev-parse', 'main'), release);
+		assert.equal(project.at(bare, 'rev-parse', 'development'), release);
+		assert.equal(project.at(bare, 'cat-file', '-t', TAG), 'tag');
+		assert.equal(project.at(bare, 'rev-parse', `${TAG}^{commit}`), release);
+		const backups = branches(project, bare).filter((name) => name.startsWith('backup/'));
+		assert.equal(backups.length, 1);
+		assert.match(backups[0], BACKUP);
+		assert.equal(project.at(bare, 'rev-parse', backups[0]), project.tip);
+	}
+	assert.equal(project.git('rev-parse', 'development'), release);
+	assert.equal(project.git('status', '--porcelain'), '');
+	return release;
 }

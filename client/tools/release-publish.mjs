@@ -6,22 +6,30 @@
 //
 // Every step looks first whether it is done, on each remote, so a run that
 // stopped half way is finished by running it again. No tag is ever moved, and
-// `development` is only moved off commits that the backup branch holds.
+// `development` is only moved off commits that the backup branch holds: work
+// that landed after the merge stays on it.
 
 import fs from 'node:fs';
 import { run } from './common.mjs';
-import { WHATS_NEW, compareVersions, entryLines, readEntry } from './release-common.mjs';
+import {
+	WHATS_NEW,
+	compareVersions,
+	entryList,
+	readEntry,
+	tagOf,
+	today
+} from './release-common.mjs';
 import {
 	DEVELOPMENT,
 	MAIN,
-	addresses,
-	bring,
+	branchAt,
 	contains,
 	gh,
 	git,
 	highestTag,
 	note,
-	refsAt,
+	push,
+	readRemotes,
 	refusal,
 	releasePull,
 	releaseTitle,
@@ -52,52 +60,45 @@ const localTag = (tag) => git('for-each-ref', '--format=%(objectname)', `refs/ta
 // ── Before the merge ─────────────────────────────────────────────────────────
 
 /** Everything that must hold before the merge, since nothing takes it back. */
-function requireReady(version, tag, remotes, pull) {
-	const tip = pull.headRefOid;
+function requireReady(version, remotes, pull) {
+	const again = `Run \`just release-prepare ${version}\` again.`;
+	const [tag, tip] = [tagOf(version), pull.headRefOid];
+	const at = `at ${short(tip)}, the commit of ${pull.url}`;
+	if (git('rev-parse', 'HEAD') !== tip) refuse(DEVELOPMENT, `here it is not ${at}. ${again}`);
+	if (!note(version, `checked-${tip}`).exists()) {
+		refuse('checks', `${short(tip)} has not passed them in this checkout. ${again}`);
+	}
+	if (localTag(tag)) {
+		refuse('tag', `${tag} is in this checkout already, and nothing has merged. No tag is moved.`);
+	}
 	for (const remote of remotes) {
-		const { heads, tags } = refsAt(remote);
-		if (heads.get(DEVELOPMENT) !== tip) {
-			refuse(
-				DEVELOPMENT,
-				`on ${remote.name} it is not at ${short(tip)}, the commit of ${pull.url}. Run \`just release-prepare ${version}\` again.`
-			);
+		if (remote.heads.get(DEVELOPMENT) !== tip) {
+			refuse(DEVELOPMENT, `on ${remote.name} it is not ${at}. ${again}`);
 		}
-		if (tags.has(tag)) {
+		if (remote.tags.has(tag)) {
 			refuse(
 				'tag',
 				`${tag} is on ${remote.name} already, and nothing has merged. No tag is moved.`
 			);
 		}
-	}
-	if (localTag(tag)) {
-		refuse('tag', `${tag} is in this checkout already, and nothing has merged. No tag is moved.`);
-	}
-	if (git('rev-parse', 'HEAD') !== tip) {
-		refuse(DEVELOPMENT, `here it is not at ${short(tip)}, the commit of ${pull.url}.`);
-	}
-	if (!note(version, `checked-${tip}`).exists()) {
-		refuse(
-			'checks',
-			`${short(tip)} has not passed them in this checkout. Run \`just release-prepare ${version}\` again.`
-		);
-	}
-	if (!contains(tip, `origin/${MAIN}`)) {
-		refuse(
-			MAIN,
-			`it holds commits that ${DEVELOPMENT} does not. Merge ${MAIN} into ${DEVELOPMENT} first.`
-		);
+		const main = branchAt(remote, MAIN);
+		if (main && !contains(tip, main)) {
+			refuse(
+				MAIN,
+				`on ${remote.name} it holds commits that ${DEVELOPMENT} does not. They have to be on ${DEVELOPMENT} before a release.`
+			);
+		}
 	}
 }
 
 /** GitHub refuses when `development` has moved since the checks above. */
 async function merge(version, pull) {
 	const text = git('show', `${pull.headRefOid}:${WHATS_NEW}`);
-	const lines = entryLines(await readEntry(text, version)).map((line) => `- ${line}`);
 	const fields = {
 		merge_method: 'squash',
 		sha: pull.headRefOid,
-		commit_title: `chore(release): v${version} (#${pull.number})`,
-		commit_message: lines.join('\n')
+		commit_title: `chore(release): ${tagOf(version)} (#${pull.number})`,
+		commit_message: entryList(await readEntry(text, version))
 	};
 	const answer = gh(
 		'api',
@@ -112,111 +113,139 @@ async function merge(version, pull) {
 }
 
 // ── After the merge ──────────────────────────────────────────────────────────
+//
+// `tip` is the commit of `development` that was released, and `commit` the
+// one commit on `main` it became.
 
 /** The merge must be one commit on `main`, holding exactly what was checked. */
-function requireSquash(release, tip) {
-	const trees = git('rev-parse', `${release}^{tree}`, `${tip}^{tree}`).split('\n');
-	const parents = git('rev-parse', `${release}^@`).split('\n');
-	if (!contains(`origin/${MAIN}`, release) || trees[0] !== trees[1] || parents.length !== 1) {
+function requireSquash({ commit, tip }) {
+	const trees = git('rev-parse', `${commit}^{tree}`, `${tip}^{tree}`).split('\n');
+	const parents = git('rev-parse', `${commit}^@`).split('\n');
+	if (!contains(`origin/${MAIN}`, commit) || trees[0] !== trees[1] || parents.length !== 1) {
 		refuse(
 			'merge commit',
-			`${short(release)} is not one commit on ${MAIN} with the content of ${short(tip)}. Nothing was tagged or moved; look at what landed on ${MAIN}.`
+			`${short(commit)} is not one commit on ${MAIN} with the content of ${short(tip)}. Nothing was tagged or moved; look at what landed on ${MAIN}.`
 		);
 	}
 }
 
-function pushMain(remotes, release) {
+function pushMain(remotes, { commit }) {
 	for (const remote of remotes) {
-		const main = refsAt(remote).heads.get(MAIN);
-		if (main) bring(remote, MAIN, main);
-		if (main && contains(main, release)) continue;
-		git('push', '--quiet', remote.url, `${release}:refs/heads/${MAIN}`);
+		const main = branchAt(remote, MAIN);
+		if (main && contains(main, commit)) continue;
+		push(remote, `${commit}:refs/heads/${MAIN}`);
 		console.log(`Pushed ${MAIN} to ${remote.name}.`);
 	}
 }
 
-function pushTag(remotes, tag, release) {
-	const holders = remotes.filter((remote) => refsAt(remote).tags.has(tag));
-	if (!localTag(tag)) {
-		if (holders.length) {
-			git('fetch', '--quiet', holders[0].url, `refs/tags/${tag}:refs/tags/${tag}`);
-		} else {
-			git('tag', '--annotate', tag, release, '-m', `SwoleMate ${tag}`);
-			console.log(`Tagged ${short(release)} as ${tag}.`);
-		}
+/**
+ * The same tag everywhere. One that a remote has already is taken from there,
+ * once it is known to name the release: a remote lists the commit an
+ * annotated tag names beside the tag, as `<tag>^{}`.
+ */
+function pushTag(remotes, { tag, commit }) {
+	const no = (where) =>
+		refuse('tag', `${tag} ${where} is not the tag of ${short(commit)}. No tag is moved.`);
+
+	const mine = localTag(tag);
+	if (mine && (mine === commit || git('rev-parse', `${mine}^{commit}`) !== commit)) {
+		no('in this checkout');
 	}
-	const local = localTag(tag);
-	const strays = holders.filter((remote) => refsAt(remote).tags.get(tag) !== local);
-	if (strays.length || git('rev-parse', `${tag}^{commit}`) !== release) {
-		const where = strays.length ? strays[0].name : 'this checkout';
-		refuse('tag', `${tag} in ${where} is not the tag of ${short(release)}. No tag is moved.`);
+	const stray = remotes.find(({ tags }) => tags.has(tag) && tags.get(`${tag}^{}`) !== commit);
+	if (stray) no(`on ${stray.name}`);
+	const holder = remotes.find((remote) => remote.tags.has(tag));
+	if (holder) {
+		git('fetch', '--quiet', '--no-tags', holder.url, `+refs/tags/${tag}:refs/tags/${tag}`);
+	} else if (!mine) {
+		git('tag', '--annotate', tag, commit, '-m', `SwoleMate ${tag}`);
+		console.log(`Tagged ${short(commit)} as ${tag}.`);
 	}
-	for (const remote of remotes.filter((each) => !holders.includes(each))) {
-		git('push', '--quiet', remote.url, `refs/tags/${tag}`);
+	const here = localTag(tag);
+	for (const remote of remotes) {
+		const there = remote.tags.get(tag);
+		if (there && there !== here) no(`on ${remote.name}`);
+		if (there) continue;
+		push(remote, `refs/tags/${tag}`);
 		console.log(`Pushed ${tag} to ${remote.name}.`);
 	}
 }
 
 /** The branch that keeps `development` as it was. A run that stopped may have made it. */
-function pushBackup(remotes, tag, tip) {
+function pushBackup(remotes, { tag, tip }) {
 	const prefix = `backup/${DEVELOPMENT}-pre-${tag}-`;
 	const isBackup = ([name, commit]) => name.startsWith(prefix) && commit === tip;
-	const found = remotes.map((remote) => [...refsAt(remote).heads].find(isBackup)?.[0]);
-	const day = new Date().toLocaleDateString('sv').replaceAll('-', '');
-	const backup = found.find(Boolean) ?? prefix + day;
+	const found = remotes.map((remote) => [...remote.heads].find(isBackup)?.[0]);
+	const backup = found.find(Boolean) ?? prefix + today().replaceAll('-', '');
 	remotes.forEach((remote, index) => {
 		if (found[index]) return;
-		git('push', '--quiet', remote.url, `${tip}:refs/heads/${backup}`);
+		push(remote, `${tip}:refs/heads/${backup}`);
 		console.log(`Kept ${DEVELOPMENT} as ${backup} on ${remote.name}.`);
 	});
 	return backup;
 }
 
-/** Whether `development` still has to move. Commits that no backup holds stop the release. */
-function mustMove(commit, release, tip, where) {
-	if (contains(commit, release)) return false;
-	if (!contains(tip, commit)) {
-		refuse(
-			DEVELOPMENT,
-			`${where} it holds commits that are not in this release. To keep them, run \`git merge --strategy ours origin/${MAIN}\` on ${DEVELOPMENT}, push it, and run this again.`
-		);
-	}
-	return true;
+/**
+ * Where `development` belongs now: on the release. Work that landed on it
+ * since the merge stays: what holds the release already is right as it is, and
+ * what was added to the released commit gets the release as a second parent.
+ * Its content is right then, because the released commit and the release hold
+ * the same files.
+ */
+function developmentAfter(remote, { commit, tip, tag }) {
+	const now = branchAt(remote, DEVELOPMENT);
+	if (!now || contains(tip, now)) return commit;
+	if (contains(now, commit)) return now;
+	if (!contains(now, tip)) refuseStray(remote);
+	const message = `chore(release): join ${tag} to the work that landed after it`;
+	return git('commit-tree', `${now}^{tree}`, '-p', now, '-p', commit, '-m', message);
 }
 
-function realign(remotes, release, tip) {
+const refuseStray = (remote) =>
+	refuse(
+		DEVELOPMENT,
+		`on ${remote.name} it holds commits that belong neither to this release nor after it, and no backup has them. It was not moved. Someone has to look at them first.`
+	);
+
+/** Every remote's `development` goes where the first one's belongs. */
+function realign(remotes, release) {
+	const target = developmentAfter(remotes[0], release);
 	for (const remote of remotes) {
-		const commit = refsAt(remote).heads.get(DEVELOPMENT);
-		bring(remote, DEVELOPMENT, commit);
-		if (!mustMove(commit, release, tip, `on ${remote.name}`)) continue;
+		const now = branchAt(remote, DEVELOPMENT);
+		if (now && contains(now, target)) continue;
+		if (now && !contains(target, now) && !contains(release.tip, now)) refuseStray(remote);
 		// The lease: it moves only if it is still where it was just seen.
-		const lease = `--force-with-lease=refs/heads/${DEVELOPMENT}:${commit}`;
-		git('push', '--quiet', lease, remote.url, `${release}:refs/heads/${DEVELOPMENT}`);
-		console.log(`Put ${DEVELOPMENT} level with ${MAIN} on ${remote.name}.`);
+		const lease = `--force-with-lease=refs/heads/${DEVELOPMENT}:${now ?? ''}`;
+		push(remote, `${target}:refs/heads/${DEVELOPMENT}`, lease);
+		console.log(`Put ${DEVELOPMENT} at ${short(target)} on ${remote.name}.`);
 	}
-	if (mustMove(git('rev-parse', 'HEAD'), release, tip, 'here')) {
-		git('reset', '--quiet', '--keep', release);
+}
+
+/** This checkout's own `development`. It moves only off commits that a remote has. */
+function realignHere({ commit }) {
+	if (contains('HEAD', commit)) return;
+	if (!git('branch', '--remotes', '--contains', 'HEAD')) {
+		refuse(
+			DEVELOPMENT,
+			`here it holds commits that no remote has. Every remote is done; keep those commits on a branch of their own, put ${DEVELOPMENT} back on origin's, and run this again.`
+		);
 	}
+	git('reset', '--quiet', '--keep', `origin/${DEVELOPMENT}`);
 }
 
 /** Read every remote once more, and say what it holds. */
-function verify(remotes, { release, tag, tip, backup }) {
-	for (const remote of remotes) {
-		const { heads, tags } = refsAt(remote);
-		for (const branch of [MAIN, DEVELOPMENT]) {
-			const commit = heads.get(branch);
-			if (commit) bring(remote, branch, commit);
-			if (!commit || !contains(commit, release)) {
-				refuse('remotes', `${branch} on ${remote.name} does not hold the release. Run this again.`);
-			}
+function verify({ commit, tag, tip }, backup) {
+	const tagHere = localTag(tag);
+	for (const remote of readRemotes()) {
+		const branches = [MAIN, DEVELOPMENT].map((name) => ({ name, at: branchAt(remote, name) }));
+		const lacking = branches.find(({ at }) => !at || !contains(at, commit));
+		if (lacking) {
+			refuse('remotes', `${lacking.name} on ${remote.name} lacks the release. Run this again.`);
 		}
-		if (tags.get(tag) !== localTag(tag) || heads.get(backup) !== tip) {
+		if (remote.tags.get(tag) !== tagHere || remote.heads.get(backup) !== tip) {
 			refuse('remotes', `${remote.name} lacks ${tag} or ${backup}. Run this again.`);
 		}
-		const [main, development] = [MAIN, DEVELOPMENT].map((branch) => short(heads.get(branch)));
-		console.log(
-			`${remote.name}: ${MAIN} ${main}, ${DEVELOPMENT} ${development}, ${tag}, ${backup}`
-		);
+		const [main, development] = branches.map(({ name, at }) => `${name} ${short(at)}`);
+		console.log(`${remote.name}: ${main}, ${development}, ${tag}, ${backup}`);
 	}
 }
 
@@ -244,11 +273,10 @@ await run(async (args) => {
 		"This runs only on the owner's word, given for this release. Nothing here can check that."
 	);
 	const version = versionArgument(args, refuse);
-	const tag = `v${version}`;
 	requireCleanDevelopment(refuse);
 	const hook = hookProgram();
-	const remotes = addresses();
-	const highest = highestTag(refsAt(remotes[0]));
+	const before = readRemotes();
+	const highest = highestTag(before[0]);
 	if (highest && compareVersions(highest, version) > 0) {
 		refuse('version', `${highest} is out already, and it is above ${version}.`);
 	}
@@ -262,19 +290,27 @@ await run(async (args) => {
 			`none is open from ${DEVELOPMENT} into ${MAIN} with the title "${releaseTitle(version)}". \`just release-prepare ${version}\` opens it.`
 		);
 	}
-	const tip = pull.headRefOid;
-	if (!merged) requireReady(version, tag, remotes, pull);
-	const release = merged ? merged.mergeCommit.oid : await merge(version, pull);
+	if (merged && !merged.mergeCommit) {
+		refuse('merge commit', `GitHub does not name the one of ${merged.url} yet. Run this again.`);
+	}
+	if (!merged) requireReady(version, before, pull);
+	const release = {
+		tag: tagOf(version),
+		tip: pull.headRefOid,
+		commit: merged ? merged.mergeCommit.oid : await merge(version, pull)
+	};
 
 	git('fetch', '--quiet', 'origin');
-	requireSquash(release, tip);
+	requireSquash(release);
+	const remotes = readRemotes();
 	pushMain(remotes, release);
-	pushTag(remotes, tag, release);
-	const backup = pushBackup(remotes, tag, tip);
-	realign(remotes, release, tip);
-	verify(remotes, { release, tag, tip, backup });
+	pushTag(remotes, release);
+	const backup = pushBackup(remotes, release);
+	realign(remotes, release);
 	for (const remote of git('remote').split('\n')) git('fetch', '--quiet', remote);
+	realignHere(release);
+	verify(release, backup);
 
 	runHook(hook, version);
-	console.log(`\n${tag} is released.`);
+	console.log(`\n${release.tag} is released.`);
 });

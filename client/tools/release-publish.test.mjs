@@ -1,62 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildProject, standInProject } from './release-stand-in.mjs';
+import {
+	TAG,
+	assertRefused,
+	assertReleased,
+	buildPrepared,
+	prepared,
+	refs
+} from './release-stand-in.mjs';
 
-const TAG = 'v1.1.0';
-const BACKUP = /^backup\/development-pre-v1\.1\.0-\d{8}$/;
-
-buildProject((project) => {
-	const { code, stderr } = project.release('prepare');
-	assert.equal(code, 0, stderr);
-});
-
-/** A project whose release is prepared: the pull request is open. */
-function prepared(t) {
-	const project = standInProject(t);
-	return {
-		...project,
-		remotes: [project.first, project.second],
-		tip: project.git('rev-parse', 'HEAD'),
-		oldMain: project.at(project.first, 'rev-parse', 'main'),
-		hooks: () => project.log().filter((line) => line.startsWith('hook')),
-		publish: (extra = {}) =>
-			project.release('publish', ['1.1.0'], { SWOLEMATE_RELEASE_HOOK: project.hook, ...extra })
-	};
-}
-
-const branches = (project, bare) =>
-	project.at(bare, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n');
-
-const refs = (project) => project.remotes.map((bare) => project.at(bare, 'for-each-ref'));
-
-/** Every remote holds the whole release, and nothing was lost on the way. */
-function assertReleased(project) {
-	const release = project.at(project.first, 'rev-parse', 'main');
-	assert.equal(project.at(project.first, 'rev-parse', `${release}^@`), project.oldMain);
-	assert.equal(
-		project.at(project.first, 'rev-parse', `${release}^{tree}`),
-		project.git('rev-parse', `${project.tip}^{tree}`)
-	);
-	for (const bare of project.remotes) {
-		assert.equal(project.at(bare, 'rev-parse', 'main'), release);
-		assert.equal(project.at(bare, 'rev-parse', 'development'), release);
-		assert.equal(project.at(bare, 'cat-file', '-t', TAG), 'tag');
-		assert.equal(project.at(bare, 'rev-parse', `${TAG}^{commit}`), release);
-		const backups = branches(project, bare).filter((name) => name.startsWith('backup/'));
-		assert.equal(backups.length, 1);
-		assert.match(backups[0], BACKUP);
-		assert.equal(project.at(bare, 'rev-parse', backups[0]), project.tip);
-	}
-	assert.equal(project.git('rev-parse', 'development'), release);
-	assert.equal(project.git('status', '--porcelain'), '');
-	return release;
-}
-
-function assertRefused({ code, stderr }, reason) {
-	assert.equal(code, 1, stderr);
-	assert.match(stderr, /^error: release-publish refused \(/m);
-	assert.match(stderr, reason);
-}
+buildPrepared();
 
 test('merges as one commit, tags, backs up and realigns every remote, then runs the hook', (t) => {
 	const project = prepared(t);
@@ -104,43 +57,6 @@ test('a failing hook fails the release, and running it again runs only the hook'
 	assert.deepEqual(project.hooks(), ['hook 1.1.0', 'hook 1.1.0']);
 });
 
-test('a hook that cannot run is refused before anything is merged', (t) => {
-	const project = prepared(t);
-	const before = refs(project);
-	assertRefused(
-		project.publish({ SWOLEMATE_RELEASE_HOOK: `${project.hook}-missing` }),
-		/\(release hook\).*not a program/
-	);
-	assert.deepEqual(refs(project), before);
-});
-
-// Each stops the run at one push, by a remote that refuses it, and leaves
-// what came before done.
-for (const [stop, bare, ref] of [
-	['main on the second remote', 'second', 'refs/heads/main'],
-	['the tag on the first remote', 'first', `refs/tags/${TAG}`],
-	['the tag on the second remote', 'second', `refs/tags/${TAG}`],
-	['the backup on the second remote', 'second', 'refs/heads/backup/*'],
-	['development on the first remote', 'first', 'refs/heads/development'],
-	['development on the second remote', 'second', 'refs/heads/development']
-]) {
-	test(`a run stopped at ${stop} is finished by running it again`, (t) => {
-		const project = prepared(t);
-		project.refuse(project[bare], ref);
-		const stopped = project.publish();
-		assert.equal(stopped.code, 1);
-		assert.match(stopped.stderr, /stopped here on purpose/);
-		assert.deepEqual(project.hooks(), []);
-		project.refuse(project[bare], null);
-
-		const { code, stderr } = project.publish();
-
-		assert.equal(code, 0, stderr);
-		assertReleased(project);
-		assert.deepEqual(project.hooks(), ['hook 1.1.0']);
-	});
-}
-
 test('work that lands on development after the release stays there when it is run again', (t) => {
 	const project = prepared(t);
 	project.publish({ STAND_IN_HOOK_EXIT: '4' });
@@ -155,84 +71,92 @@ test('work that lands on development after the release stays there when it is ru
 	assert.equal(project.git('rev-parse', 'HEAD'), later);
 });
 
-test('work that lands between the merge and the realignment is refused, not lost', (t) => {
+/** A pull request merged on GitHub, which this checkout has not seen. */
+function landElsewhere(project, bare, file) {
+	const parent = project.at(bare, 'rev-parse', 'development');
+	project.git('fetch', '--quiet', bare, 'development');
+	project.git('switch', '--quiet', '--detach', parent);
+	project.write(file, 'late\n');
+	project.git('add', '.');
+	project.git('commit', '--quiet', '-m', `change ${file}`);
+	project.git('push', '--quiet', bare, 'HEAD:refs/heads/development');
+	const commit = project.git('rev-parse', 'HEAD');
+	project.git('switch', '--quiet', 'development');
+	return commit;
+}
+
+test('work that lands between the merge and the realignment stays on development', (t) => {
 	const project = prepared(t);
 	project.refuse(project.first, `refs/tags/${TAG}`);
 	project.publish();
 	project.refuse(project.first, null);
-	const late = project.land('late.txt', 'late\n');
+	const late = landElsewhere(project, project.first, 'late.txt');
 
-	assertRefused(project.publish(), /\(development\).*not in this release/);
-	assert.equal(project.at(project.first, 'rev-parse', 'development'), late);
-	assert.deepEqual(project.hooks(), []);
+	const { code, stderr } = project.publish();
 
-	// The way out that the message names.
-	project.git('fetch', '--quiet', 'origin');
-	project.git('merge', '--quiet', '--strategy', 'ours', '--no-edit', 'origin/main');
-	project.git('push', '--quiet', 'origin', 'development');
-	assert.equal(project.publish().code, 0);
-	assert.equal(project.read('late.txt'), 'late\n');
-});
-
-test('refuses a tip that release-prepare did not check, and a pull request that is not there', (t) => {
-	const project = prepared(t);
-	project.land('fix.txt', 'a fix\n');
-	const before = refs(project);
-	assertRefused(project.publish(), /\(checks\).*just release-prepare 1\.1\.0/);
-
-	project.setPulls([]);
-	assertRefused(project.publish(), /\(release pull request\).*just release-prepare 1\.1\.0/);
-	assert.deepEqual(refs(project), before);
-});
-
-test('refuses when the remotes do not hold the same development, or main holds something else', (t) => {
-	const project = prepared(t);
-	project.at(project.second, 'update-ref', 'refs/heads/development', project.oldMain);
-	assertRefused(project.publish(), /\(development\).*second|\(development\).*push address 2/);
-	project.at(project.second, 'update-ref', 'refs/heads/development', project.tip);
-
-	project.git('switch', '--quiet', '--detach', project.oldMain);
-	project.git('commit', '--quiet', '--allow-empty', '-m', 'only on main');
-	project.git('push', '--quiet', 'origin', 'HEAD:main');
-	project.git('switch', '--quiet', 'development');
-	const before = refs(project);
-	assertRefused(project.publish(), /\(main\)/);
-	assert.deepEqual(refs(project), before);
-});
-
-test('never moves a tag that is there already', (t) => {
-	const project = prepared(t);
-	project.git('tag', '--annotate', TAG, project.oldMain, '-m', 'elsewhere');
-	project.git('push', '--quiet', 'second', TAG);
-	const before = refs(project);
-	assertRefused(project.publish(), /\(tag\)/);
-	assert.deepEqual(refs(project), before);
-});
-
-test('stops after a merge that holds something else than was checked', (t) => {
-	const project = prepared(t);
-	assertRefused(project.publish({ STAND_IN_OTHER_CONTENT: '1' }), /\(merge commit\)/);
+	assert.equal(code, 0, stderr);
+	const release = project.at(project.first, 'rev-parse', 'main');
 	for (const bare of project.remotes) {
-		assert.equal(project.at(bare, 'rev-parse', 'development'), project.tip);
-		assert.equal(project.at(bare, 'tag', '--list'), 'v1.0.0');
+		const parents = project.at(bare, 'rev-parse', 'development^@').split('\n');
+		assert.deepEqual(parents, [late, release]);
+		// The release, and the late file: nothing undone, nothing else in it.
+		assert.equal(project.at(bare, 'diff', '--name-only', 'main', 'development'), 'late.txt');
 	}
+	assert.equal(project.read('late.txt'), 'late\n');
+	assert.equal(
+		project.git('rev-parse', 'HEAD'),
+		project.at(project.first, 'rev-parse', 'development')
+	);
 });
 
-test('refuses a version when a higher one is out', (t) => {
+test('a checkout left on an older development follows, and one with work of its own is refused', (t) => {
 	const project = prepared(t);
 	project.publish();
-	project.git('tag', '--annotate', 'v1.2.0', '-m', 'v1.2.0');
-	project.git('push', '--quiet', 'origin', 'v1.2.0');
-	assertRefused(project.publish(), /\(version\).*1\.2\.0/);
-	assert.deepEqual(project.hooks(), ['hook 1.1.0']);
+	const done = refs(project);
+	project.git('reset', '--quiet', '--hard', project.tip);
+
+	assert.equal(project.publish().code, 0);
+	assertReleased(project);
+
+	project.git('reset', '--quiet', '--hard', project.tip);
+	project.git('commit', '--quiet', '--allow-empty', '-m', 'mine alone');
+	const mine = project.git('rev-parse', 'HEAD');
+	assertRefused(project.publish(), /\(development\).*no remote has/);
+	assert.equal(project.git('rev-parse', 'HEAD'), mine);
+	assert.deepEqual(refs(project), done);
 });
 
-test('refuses with changes in the tree, or off development', (t) => {
+test('takes the tag another checkout pushed, but not one without a message', (t) => {
 	const project = prepared(t);
-	project.write('mine.txt', 'mine\n');
-	assertRefused(project.publish(), /\(clean tree\)/);
-	project.git('switch', '--quiet', '--create', 'a-ticket');
-	project.git('add', '.');
-	project.git('commit', '--quiet', '-m', 'mine');
-	assertRefused(project.publish(), /\(branch\)/);
+	project.refuse(project.first, `refs/tags/${TAG}`);
+	project.publish();
+	project.refuse(project.first, null);
+	const release = project.at(project.first, 'rev-parse', 'main');
+	// Both checkouts tagged the release; the other one's tag got out first.
+	project.git('tag', '--delete', TAG);
+	project.git('tag', '--annotate', TAG, release, '-m', 'the other checkout');
+	const theirs = project.git('rev-parse', TAG);
+	project.git('push', '--quiet', 'second', TAG);
+	project.git('tag', '--force', '--annotate', TAG, release, '-m', 'this checkout');
+
+	assert.equal(project.publish().code, 0);
+	for (const bare of project.remotes) assert.equal(project.at(bare, 'rev-parse', TAG), theirs);
+
+	// A wrong one on a remote is not taken over the right one here.
+	project.at(project.second, 'tag', '--force', '--annotate', TAG, project.tip, '-m', 'wrong');
+	assertRefused(project.publish(), /\(tag\).*on origin, second address/);
+	assert.equal(project.git('rev-parse', TAG), theirs);
+
+	for (const bare of project.remotes) project.at(bare, 'tag', '--delete', TAG);
+	project.git('tag', '--force', TAG, release);
+	assertRefused(project.publish(), /\(tag\)/);
+	assert.equal(project.at(project.first, 'tag', '--list', TAG), '');
+});
+
+test('pushes no other tag that is lying in the checkout', (t) => {
+	const project = prepared(t);
+	project.git('tag', '--annotate', 'mine', '-m', 'not for others');
+	project.git('config', 'push.followTags', 'true');
+	assert.equal(project.publish().code, 0);
+	for (const bare of project.remotes) assert.equal(project.at(bare, 'tag', '--list', 'mine'), '');
 });

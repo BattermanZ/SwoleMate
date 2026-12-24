@@ -15,24 +15,27 @@ import {
 	compareVersions,
 	dateEntry,
 	entryLines,
+	entryList,
 	highestVersion,
 	readEntry,
 	readVersions,
-	setVersions
+	setVersions,
+	tagOf,
+	today
 } from './release-common.mjs';
 import {
 	BUMP_SUBJECT,
 	DEVELOPMENT,
 	MAIN,
-	addresses,
 	gh,
 	git,
 	highestTag,
 	note,
-	refsAt,
 	refusal,
 	releasePull,
-	releasePulls,
+	pullsIntoMain,
+	push,
+	readRemotes,
 	releaseTitle,
 	requireCleanDevelopment,
 	runLoud,
@@ -44,13 +47,6 @@ const refuse = refusal('release-prepare');
 const REMOTE_TIP = `origin/${DEVELOPMENT}`;
 
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-
-/** Today, here and not in Greenwich. */
-function today() {
-	const now = new Date();
-	const two = (number) => String(number).padStart(2, '0');
-	return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
 
 /** A run that stopped during its checks leaves its commit here, unpushed. */
 function takeBackUnpushedBump() {
@@ -70,8 +66,8 @@ function requireLevelWithRemote() {
 	}
 }
 
-function requireHigherVersion(version, files) {
-	const released = highestTag(refsAt(addresses()[0]));
+function requireHigherVersion(version, files, remotes) {
+	const released = highestTag(remotes[0]);
 	if (released && compareVersions(version, released) <= 0) {
 		refuse('version', `${version} is not above ${released}, the last release.`);
 	}
@@ -89,7 +85,7 @@ function requireNoOtherRelease(version) {
 			`${merged.url} has merged already. \`just release-publish ${version}\` finishes that release.`
 		);
 	}
-	const other = releasePulls('open').find((pull) => pull.title !== releaseTitle(version));
+	const other = pullsIntoMain('open').find((pull) => pull.title !== releaseTitle(version));
 	if (other) {
 		refuse(
 			'release pull request',
@@ -107,7 +103,12 @@ async function bump(version, files) {
 	for (const [file, text] of Object.entries(changed)) fs.writeFileSync(path.join(ROOT, file), text);
 	if (!git('status', '--porcelain')) return false;
 	const why = `- set the version in the server's and the client's manifest and lock file\n- date the "What's new" entry`;
-	git('commit', '--quiet', '--all', '-m', `${BUMP_SUBJECT}${version}`, '-m', why);
+	try {
+		git('commit', '--quiet', '--all', '-m', `${BUMP_SUBJECT}${version}`, '-m', why);
+	} catch (error) {
+		git('restore', '--staged', '--worktree', ...Object.keys(changed));
+		throw error;
+	}
 	return true;
 }
 
@@ -117,10 +118,11 @@ function check(version, bumped) {
 	for (const recipe of ['check', 'test']) {
 		console.log(`\nRunning \`just ${recipe}\`, which takes some minutes.\n`);
 		const status = runLoud('just', [recipe]);
-		if (git('rev-parse', 'HEAD') !== commit || git('status', '--porcelain')) {
+		const changes = git('status', '--porcelain');
+		if (changes || git('rev-parse', 'HEAD') !== commit) {
 			refuse(
 				`just ${recipe}`,
-				'the checkout changed while it ran, so it proves nothing. Run this again.'
+				`it ended with exit code ${status}, but the checkout changed while it ran, so that proves nothing. Nothing was pushed. Put the checkout back as it was and run this again.\n${changes}`
 			);
 		}
 		if (status !== 0) {
@@ -137,10 +139,9 @@ function check(version, bumped) {
 function openPull(version, entry) {
 	const open = releasePull('open', version);
 	if (open) return open.url;
-	const lines = entryLines(entry).map((line) => `- ${line}`);
 	const body = [
-		`Releases v${version}: \`${DEVELOPMENT}\` into \`${MAIN}\`, as one commit.`,
-		`## What's new\n\n${lines.join('\n')}`,
+		`Releases ${tagOf(version)}: \`${DEVELOPMENT}\` into \`${MAIN}\`, as one commit.`,
+		`## What's new\n\n${entryList(entry)}`,
 		`\`just check\` and \`just test\` passed on this commit. Nothing else merges into \`${DEVELOPMENT}\` until the release is out. \`just release-publish ${version}\` merges this pull request, on the owner's word.`
 	];
 	const branches = ['--base', MAIN, '--head', DEVELOPMENT];
@@ -163,7 +164,8 @@ await run(async (args) => {
 	requireLevelWithRemote();
 
 	const files = Object.fromEntries(VERSION_FILES.map((file) => [file, read(file)]));
-	requireHigherVersion(version, files);
+	const remotes = readRemotes();
+	requireHigherVersion(version, files, remotes);
 	const entry = await readEntry(read(WHATS_NEW), version);
 	if (!entry) refuse(`"What's new"`, `${WHATS_NEW} has no entry for ${version}.`);
 	if (!entryLines(entry).length) {
@@ -177,9 +179,9 @@ await run(async (args) => {
 		check(version, await bump(version, files));
 	}
 
-	for (const address of addresses()) {
-		git('push', '--quiet', address.url, `HEAD:refs/heads/${DEVELOPMENT}`);
-		console.log(`Pushed ${DEVELOPMENT} to ${address.name}.`);
+	for (const remote of remotes) {
+		push(remote, `HEAD:refs/heads/${DEVELOPMENT}`);
+		console.log(`Pushed ${DEVELOPMENT} to ${remote.name}.`);
 	}
 	git('fetch', '--quiet', 'origin');
 	console.log(`The release pull request: ${openPull(version, entry)}`);

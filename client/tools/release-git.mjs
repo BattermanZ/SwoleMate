@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, ToolError } from './common.mjs';
-import { highestVersion, parseVersion } from './release-common.mjs';
+import { highestVersion, parseVersion, tagOf, versionOf } from './release-common.mjs';
 
 export const DEVELOPMENT = 'development';
 export const MAIN = 'main';
@@ -21,11 +21,13 @@ export const refusal = (command) => (check, detail) => {
 
 export const short = (commit) => commit.slice(0, 12);
 
-function run(command, args) {
-	const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8' });
+function start(command, args, options) {
+	const result = spawnSync(command, args, { cwd: ROOT, ...options });
 	if (result.error) throw new ToolError(`${command} could not be started: ${result.error.message}`);
 	return result;
 }
+
+const run = (command, args) => start(command, args, { encoding: 'utf8' });
 
 function checked(command, args) {
 	const { status, stdout, stderr } = run(command, args);
@@ -40,11 +42,7 @@ export const git = (...args) => checked('git', args);
 export const gh = (...args) => checked('gh', args);
 
 /** Run a program with its output on the screen, and give back its exit code. */
-export function runLoud(command, args) {
-	const result = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit' });
-	if (result.error) throw new ToolError(`${command} could not be started: ${result.error.message}`);
-	return result.status ?? 1;
-}
+export const runLoud = (command, args) => start(command, args, { stdio: 'inherit' }).status ?? 1;
 
 /** The one argument both commands take. */
 export function versionArgument(args, refuse) {
@@ -70,23 +68,27 @@ export const contains = (commit, ancestor) =>
 // ── The remotes ──────────────────────────────────────────────────────────────
 
 /**
- * Every address a push of this checkout can reach, each once. One remote can
- * push to several addresses, and two remotes can share one. The first is
- * where `origin` is read from, which is where the pull requests are.
+ * Every address a push of this checkout can reach, each once, with the
+ * branches and tags it holds now. One remote can push to several addresses,
+ * and two remotes can share one. The first is where `origin` is read from,
+ * which is where the pull requests are. Call it again for a fresh look.
  */
-export function addresses() {
-	const found = new Map([[git('remote', 'get-url', 'origin'), 'origin']]);
-	for (const remote of git('remote').split('\n')) {
-		const urls = git('remote', 'get-url', '--push', '--all', remote).split('\n');
-		urls.forEach((url, index) => {
-			if (!found.has(url)) found.set(url, index ? `${remote}, push address ${index + 1}` : remote);
-		});
+export function readRemotes() {
+	// One line for each address: its remote, the address, and `(fetch)` or `(push)`.
+	const lines = git('remote', '--verbose').split('\n');
+	const all = lines.map((line) => /^(\S+)\t(.+) \((fetch|push)\)/.exec(line).slice(1));
+	const [, first] = all.find(([remote, , use]) => remote === 'origin' && use === 'fetch');
+	const found = new Map([[first, 'origin']]);
+	for (const [remote, url, use] of all) {
+		if (use === 'push' && !found.has(url)) {
+			const taken = [...found.values()].includes(remote);
+			found.set(url, taken ? `${remote}, second address` : remote);
+		}
 	}
-	return [...found].map(([url, name]) => ({ url, name }));
+	return [...found].map(([url, name]) => ({ url, name, ...refsAt(url) }));
 }
 
-/** What an address holds now: each branch and tag by its short name. */
-export function refsAt({ url }) {
+function refsAt(url) {
 	const refs = { heads: new Map(), tags: new Map() };
 	for (const line of git('ls-remote', '--heads', '--tags', url).split('\n')) {
 		const [, commit, kind, name] = /^(\w+)\trefs\/(heads|tags)\/(.+)$/.exec(line) ?? [];
@@ -96,29 +98,43 @@ export function refsAt({ url }) {
 }
 
 /** The highest version that has its tag at an address. */
-export const highestTag = ({ tags }) =>
-	highestVersion([...tags.keys()].filter((tag) => tag[0] === 'v').map((tag) => tag.slice(1)));
+export const highestTag = ({ tags }) => highestVersion([...tags.keys()].map(versionOf));
 
-/** Make sure a commit that an address names on a branch is in this checkout too. */
-export function bring({ url }, branch, commit) {
+/** The commit of a remote's branch, fetched when it is not here yet. Null without the branch. */
+export function branchAt(remote, branch) {
+	const commit = remote.heads.get(branch);
+	if (!commit) return null;
 	if (run('git', ['cat-file', '-e', `${commit}^{commit}`]).status !== 0) {
-		git('fetch', '--quiet', url, `refs/heads/${branch}`);
+		git('fetch', '--quiet', remote.url, `refs/heads/${branch}`);
 	}
+	return commit;
+}
+
+/**
+ * Push one thing to one remote, and nothing with it: a machine may be set to
+ * send along every tag that is lying in the checkout.
+ */
+export function push({ url }, what, ...options) {
+	git('push', '--quiet', '--no-follow-tags', ...options, url, what);
 }
 
 // ── The release pull request ─────────────────────────────────────────────────
 
-export const releaseTitle = (version) => `Release v${version}`;
+export const releaseTitle = (version) => `Release ${tagOf(version)}`;
 
-/** The pull requests from `development` into `main` in one state, newest first. */
-export function releasePulls(state) {
-	const fields = 'number,url,title,headRefOid,mergeCommit';
+/**
+ * The pull requests from `development` into `main` in one state, newest first.
+ * A fork may have a `development` too, and its pull requests are not ours.
+ */
+export function pullsIntoMain(state) {
+	const fields = 'number,url,title,headRefOid,mergeCommit,isCrossRepository';
 	const scope = ['--head', DEVELOPMENT, '--base', MAIN, '--state', state, '--limit', '100'];
-	return JSON.parse(gh('pr', 'list', ...scope, '--json', fields));
+	const pulls = JSON.parse(gh('pr', 'list', ...scope, '--json', fields));
+	return pulls.filter((pull) => !pull.isCrossRepository);
 }
 
 export const releasePull = (state, version) =>
-	releasePulls(state).find((pull) => pull.title === releaseTitle(version));
+	pullsIntoMain(state).find((pull) => pull.title === releaseTitle(version));
 
 // ── What git and GitHub do not show ──────────────────────────────────────────
 
@@ -127,7 +143,10 @@ export const releasePull = (state, version) =>
  * git folder: the commit that passed the checks, and the hook that ran.
  */
 export function note(version, step) {
-	const file = path.resolve(ROOT, git('rev-parse', '--git-path', `release/v${version}/${step}`));
+	const file = path.resolve(
+		ROOT,
+		git('rev-parse', '--git-path', `release/${tagOf(version)}/${step}`)
+	);
 	return {
 		exists: () => fs.existsSync(file),
 		write: () => {
