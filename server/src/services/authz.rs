@@ -19,15 +19,6 @@ impl McpScope {
             Self::WorkoutsWrite => "workouts.write",
         }
     }
-
-    pub fn from_str(value: &str) -> Option<Self> {
-        match value {
-            "workouts.read" => Some(Self::WorkoutsRead),
-            "progress.read" => Some(Self::ProgressRead),
-            "workouts.write" => Some(Self::WorkoutsWrite),
-            _ => None,
-        }
-    }
 }
 
 pub fn normalize_scopes(raw: &str) -> Vec<String> {

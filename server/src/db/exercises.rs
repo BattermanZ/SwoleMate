@@ -428,8 +428,9 @@ impl Database {
                     .ok_or_else(|| AppError::InternalError("Exercise row missing id".to_string()))
             })
             .collect::<Result<_, _>>()?;
-        let mut settings_by_exercise =
-            self.get_settings_for_exercises(user_id, &exercise_ids).await?;
+        let mut settings_by_exercise = self
+            .get_settings_for_exercises(user_id, &exercise_ids)
+            .await?;
 
         let mut exercises = Vec::with_capacity(rows.len());
         for (row, id) in rows.into_iter().zip(exercise_ids) {
@@ -610,8 +611,7 @@ impl Database {
         }
 
         let pool = self.pool().await;
-        let placeholders = std::iter::repeat("?")
-            .take(exercise_ids.len())
+        let placeholders = std::iter::repeat_n("?", exercise_ids.len())
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
@@ -651,8 +651,7 @@ impl Database {
         }
 
         let pool = self.pool().await;
-        let placeholders = std::iter::repeat("?")
-            .take(exercise_ids.len())
+        let placeholders = std::iter::repeat_n("?", exercise_ids.len())
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
@@ -673,7 +672,10 @@ impl Database {
         })?;
 
         for setting in rows {
-            grouped.entry(setting.exercise_id).or_default().push(setting);
+            grouped
+                .entry(setting.exercise_id)
+                .or_default()
+                .push(setting);
         }
         Ok(grouped)
     }

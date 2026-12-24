@@ -4,6 +4,8 @@ SvelteKit + Skeleton UI frontend for SwoleMate.
 
 ## Development
 
+`just dev-start`, at the root of the repository, starts this client and the server. To run the client alone:
+
 ```bash
 npm install
 npm run dev
@@ -29,7 +31,7 @@ You can preview the production build with `npm run preview`.
 
 ## Testing
 
-Unit/component tests (Vitest):
+`just test-client`, at the root of the repository, runs the unit and component tests (Vitest) and the tests of the scripts in `tools/`. The Vitest ones alone:
 
 ```bash
 npm run test:unit

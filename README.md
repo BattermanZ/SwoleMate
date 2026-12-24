@@ -138,19 +138,16 @@ SwoleMate ships two Dockerfiles (`server/Dockerfile`, `client/Dockerfile`) and a
 
 ### Running from source (development)
 
-This path requires Rust, Node.js 24, npm, and [`just`](https://github.com/casey/just). Install the frontend dependencies once, then use the repository's development lifecycle:
+This path requires Rust, Node.js 24, npm, and [`just`](https://github.com/casey/just). Copy `server.env.example` to `server.env`, then:
 
 ```bash
-cd client
-npm install
-cd ..
-just dev-start
-just dev-status
+just dev-start   # installs the frontend dependencies the first time
+just dev-wait    # returns once the server is compiled and both answer
 ```
 
 Open `http://localhost:2470`. Stop both services with `just dev-stop`.
 
-The frontend runs on port `2470` and proxies API requests to the backend on port `2469`. Logs and process IDs live under `.dev/`. Cargo build artifacts use `/scratch/cargo-target` so they do not fill the repository.
+The frontend runs on port `2470` and proxies API requests to the backend on port `2469`. Logs and process IDs live under `.dev/`, and `just dev-logs` follows them. `just` lists the other recipes: checks, tests, builds, audits.
 
 ## Data and safety defaults
 

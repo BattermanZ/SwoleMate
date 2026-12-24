@@ -33,7 +33,9 @@ pub async fn create_exercise(
     let id = db.create_exercise(user_id, workout_id, request).await?;
 
     if let Some(key) = idempotency_key {
-        let authoritative = db.record_idempotent(user_id, KIND_EXERCISE, key, id).await?;
+        let authoritative = db
+            .record_idempotent(user_id, KIND_EXERCISE, key, id)
+            .await?;
         if authoritative != id {
             // A concurrent request with the same key won the race — drop our
             // duplicate and return the winner.

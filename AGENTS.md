@@ -4,7 +4,7 @@ SwoleMate is a phone-first workout log for a handful of people: a Rust server (A
 
 - `docs/decisions.md`: what the owner settled in December 2026. Build it as written and do not reopen it.
 - `docs/choices.md`: what a session chose alone that the owner will want to see. Its rule is below.
-- `prototype/`: the contract for the shapes, sizes, positions and wording of every screen this round changes. `prototype/README.md` says what the owner picked. Serve it with `python3 prototype/serve.py` (port 2471) and open `index.html` for the list of screens.
+- `prototype/`: the contract for the shapes, sizes, positions and wording of every screen this round changes. `prototype/README.md` says what the owner picked. Serve it with `just proto-serve` (port 2471) and open `index.html` for the list of screens.
 - `AGENTS.local.md`, when the machine has one: private notes for this machine. Read it too. Nothing from it goes into a commit, an issue, a pull request or a comment.
 
 Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards: this file, with no separate standards document.
@@ -31,29 +31,38 @@ Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards
 2. **Real data stays out of the repo.** The database holds what real people lifted, when, and their notes. None of it enters the repo, a ticket, a commit message, a test or a picture attached anywhere. Tests, fixtures and the prototype use invented data. Write counts and totals ("27 of 154 sessions"), never contents. Screens showing the copy of the real data are looked at, not attached or committed.
 3. **Tests never contact a real service** and pass with no network and no `server.env`.
 4. **Tests hold nothing a scanner reads as a secret.** A test password or token is put together while the test runs, never stored ready-made.
-5. **Every changed screen at four sizes**, in a real browser: 390x844, 768x1024, 1280x900 and 1920x1080, with no sideways scroll at any width from 360 px up, compared with its prototype page at the same size.
+5. **Every changed screen at four sizes**, in a real browser: 390x844, 768x1024, 1280x900 and 1920x1080, with no sideways scroll at any width from 360 px up, compared with its prototype page at the same size. `just screens` photographs the four.
 6. **A security pass** when a change touches sign-in, sessions, tokens, the agent door, input from outside, files or dependencies. Say in the pull request what you checked.
 7. **Dependencies.** Add one with `cargo add` or `npm install`, so the registry writes the version. Never type a version by hand. Take the current version when a dependency is first added, then hold it: an upgrade is its own ticket. A published vulnerability is the one reason to move a version outside that.
 8. **The database changes only through a numbered migration** in `server/src/schema.rs`, with a test that takes a database of the previous version to the new one. After changing a query, refresh `server/.sqlx` so the offline build still works.
-9. **Never run `just dev-clean` or `cargo clean`.** On the build machine the Rust build folder is shared with other projects, and cleaning it deletes their programs.
+9. **Never run `cargo clean`.** On the build machine the Rust build folder is shared with other projects, and it deletes their programs. `just dev-clean` removes only this server's own package there, and leaves the libraries it uses. It empties the whole folder only when that folder is inside this checkout. It tells the server's output by name, so a new file in `server/tests/` gets a `[[test]]` entry named `swolemate_server_…` in `server/Cargo.toml`; a test fails without it.
 10. **Do not grow a large file by default.** `SessionExercise.svelte` and `progress.rs` are already too big. New behaviour goes in a module of its own unless it cannot.
 
 ## Commands
 
-Until the ticket that gives this repo one `just` recipe per job has shipped, these are the commands. That ticket replaces this section.
+`just` with no argument lists every recipe. Run them from anywhere in the checkout, and use them in place of the raw command.
 
-| Job | Command | Needs |
-|---|---|---|
-| Check the server | `cd server && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings` | nothing |
-| Check the client | `cd client && npm run check && npm run lint` | `npm ci` once |
-| Test the server | `cd server && cargo test --locked` | nothing |
-| Test the client | `cd client && npm run test:unit` | `npm ci` once |
-| Build | `cd client && npm run build`, and `cd server && cargo build --locked` | nothing |
-| Run for development | `just dev-start`, `just dev-status`, `just dev-stop` | the checkout's own `server.env` |
+| Job | Recipe |
+|---|---|
+| Check formatting and lints | `just check`, or one half: `just check-server`, `just check-client` |
+| Fix the formatting | `just format` |
+| Test | `just test`, or one half: `just test-server`, `just test-client` |
+| Build | `just build` |
+| Look for known vulnerabilities | `just audit` (asks the network) |
+| Run for development | `just dev-start`, then `just dev-wait`; `just dev-status`, `just dev-logs`, `just dev-stop` |
+| Free the build folder | `just dev-clean` |
+| Run the built app on the data copy | `just copy-start`, `just copy-stop` ("Live acceptance" below) |
+| Sign a test browser in to the copy | `just dev-session <label> [account]`, `just dev-session-end <label>` |
+| Photograph screens | `just screens <folder> <path>…`, `just screens-same <before> <after>` |
+| Serve the prototype | `just proto-serve [port]` |
 
-While working, run only the test the change touches: `cargo test --locked <name>` or `npx vitest run <file>`. Run the full checks and tests at the gates the `implement` skill names.
+- `just dev-start` needs the checkout's own `server.env`. `just check`, `just test` and `just build` need neither that file nor the network, once the dependencies of both halves have been downloaded. A recipe that needs them runs `npm ci` by itself when the lockfile is newer than the last install.
+- The development pair and the pair on the data copy use the same two ports, 2469 and 2470. Starting one stops the other.
+- The scripts behind the recipes are in `client/tools/`, and `just test-client` runs their tests. The ones that open a browser need Google Chrome and say "skipped" without it.
 
-**Time limit of the suite.** A full run on 24 December 2026 took 13 min 9 s for the server (94 tests) and 74 s for the client (188 tests in 52 files), on a 4-core machine that other builds kept at a load of 7 to 9. Those figures are too slow to be the baseline. The commands ticket times the suite again on a quiet machine and writes the limit here. Until then the limit is 15 minutes for the server and 2 minutes for the client. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
+While working, run only the test the change touches: `just test-server <part of its name>` or `just test-client <file under client/>`. Run the full checks and tests at the gates the `implement` skill names.
+
+**Time limit of the suite.** 5 minutes for the server and 3 minutes for the client, compiling left out. On 24 December 2026 the server's half took 1 min 12 s and the client's 2 min 15 s, with no network and other work on the machine (load 4.5 at the start, 6.8 at the end, on 4 cores). At a load of 10 to 12 the server's half took 4 min 43 s. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
 
 A change to Markdown under `docs/`, to `README.md` or to `prototype/` is documentation: it runs no suite and no live acceptance.
 
@@ -61,16 +70,24 @@ A change to Markdown under `docs/`, to `README.md` or to `prototype/` is documen
 
 This is the documented procedure the `implement` skill asks for, so it needs no approval. It touches a copy of the data on this machine and nothing else.
 
-- **The data.** `/scratch/swolemate/snapshots/swolemate-2026-12-24.db` is a copy of the live database taken on 24 December 2026, with every login removed: accounts are named `user1` to `user5`, no password works, and it holds no session and no token. It has 5 accounts, 154 sessions and 2,694 sets. It is read-only. Make a working copy with `install -m 644 /scratch/swolemate/snapshots/swolemate-2026-12-24.db /scratch/swolemate/live/database/swolemate.db` (a plain `cp` keeps the read-only mode and the server stops at its first write). A pass may wipe and rebuild `/scratch/swolemate/live/database/`.
+```sh
+just copy-start fresh                               # build the app, and start it on a fresh copy
+just screens /tmp/<folder> / /workouts              # photograph the paths the change touches
+just dev-session <label> user4                      # for a browser script of your own: prints a cookie file's path
+just dev-session-end <label>
+just copy-stop
+```
+
+- **The data.** `just copy-start fresh` copies `/scratch/swolemate/snapshots/swolemate-2026-12-24.db`, which is read-only, into `/scratch/swolemate/live/`, where a pass may change anything. Without `fresh` it starts on the copy as the last run left it. The snapshot is the live database of 24 December 2026 with every login removed: accounts are named `user1` to `user5`, no password works, and it holds no session and no token. It has 5 accounts, 154 sessions and 2,694 sets. Another machine names its own with `SWOLEMATE_SNAPSHOT` and `SWOLEMATE_COPY_DIR`, and the recipe refuses a folder that holds a SwoleMate it did not make.
 - **Which account.** `user4` logs the most now (49 sessions, the latest in December 2026) and is the one to judge a screen by. `user1` has the longest history (67 sessions) and is the admin. `user3` has 3 sessions, the nearest thing to a new account.
-- **The server.** Start it from the copy's folder, so it reads that folder's `server.env` and database: `cd /scratch/swolemate/live && cargo run --locked --manifest-path <checkout>/server/Cargo.toml`, in the background, and keep its PID. `/scratch/swolemate/live/server.env` sets port 2469, `DATABASE_URL=sqlite:database/swolemate.db`, `APP_ENV=development` and `AUTO_CLOSE_INACTIVITY_MINUTES=0`. The server reads `server.env` from the folder it starts in, then from the two folders above, and that file wins over the shell's variables: to change a setting for a pass, edit that file and put it back. A pass about auto-closing sets the minutes there.
-- **The client.** `cd client && npm run build`, then `npm run preview -- --host 127.0.0.1 --port 2470 --strictPort` in the background, PID kept. It sends `/api` to the server on 2469. Judge screens on this built client, not on `npm run dev`, which showed spinners and wrong figures on 24 December 2026. The preview sends no `Content-Security-Policy` header, whatever `vite.config.ts` lists, and under the policy of `client/nginx.conf` as written no page starts (issue #39, which replaces this sentence when it ships). Until then a pass about what the policy blocks adds that policy to each page inside its browser, with the hash of the page's own inline start script added to `script-src`, and judges only pages that showed their content.
-- **Signing in.** No password works on the copy, so give the browser a session directly. Make a random token, store its SHA-256 in the copy, and set the cookie `swolemate_session` to the token for `localhost`:
-  `tok=$(openssl rand -hex 32); sqlite3 /scratch/swolemate/live/database/swolemate.db "INSERT INTO sessions (user_id, session_hash, expires_at) VALUES (4, '$(printf %s "$tok" | sha256sum | cut -d' ' -f1)', strftime('%Y-%m-%dT%H:%M:%f+00:00','now','+85 days'))"`.
-  Keep the expiry more than 30 days away: the server replaces a session that is closer to its end, and the cookie you hold stops working. Keep the token in a file with mode 600 under `/scratch/swolemate/live/`, never in a command another program can read later, and never in the repo.
-- **The browser.** `~/.claude/docs/browser-testing.md` says how to drive one. Dismiss the "What's new" dialog first. With service workers blocked, every page logs the console error `sw registration failed`: that one is the block itself, not a fault. On 24 December 2026 WebKit hung when going to `/progress` on the built client with the service worker on; a pass that is not about offline use starts its browser with service workers blocked.
-- **Stopping.** Stop the server and the client by the PIDs you kept, each in a command of its own, then check ports 2469 and 2470 are free.
-- **Outside services.** The built client adds one script from the owner's analytics server, `analytics.battercloud.cc`, to every page (`client/src/routes/+layout.svelte`). Answer that address inside the pass's browser with an empty script, so no test page view leaves this machine. The app calls nothing else. The agent door and its sign-in are exercised against the server on the copy.
+- **Settings.** The server reads `server.env` in the copy's folder, and that file wins over the shell's variables. `just copy-start` writes it again each time, so an edit there is lost: a setting for one pass goes in front of the command. Auto-closing is off unless a pass turns it on, as in `AUTO_CLOSE_INACTIVITY_MINUTES=30 AUTO_CLOSE_POLL_SECONDS=5 just copy-start`. The port, the database, `FRONTEND_URL` and `APP_ENV` are fixed; every other variable of `server.env.example` can be given this way.
+- **The app** is the built client at `http://localhost:2470`, which sends `/api` to the server on 2469. Judge screens on it, not on `just dev-start`, which showed spinners and wrong figures on 24 December 2026. The server's log is `.dev/backend.log`, and `just dev-status`, `just dev-logs` and `just dev-wait` work on this pair too.
+- **The content security policy** is missing here: the preview sends no `Content-Security-Policy` header, whatever `vite.config.ts` lists, and under the policy of `client/nginx.conf` as written no page starts (issue #39, which replaces this sentence when it ships). Until then a pass about what the policy blocks adds that policy to each page inside its browser, with the hash of the page's own inline start script added to `script-src`, and judges only pages that showed their content.
+- **Pictures.** `just screens` signs in as `user4` by itself. For another account, make a session and name it: `just dev-session admin user1`, then `just screens <folder> /admin --session admin`. It closes the "What's new" dialog, answers the analytics script with an empty one, refuses every other outside address, and holds the pages' clock still. It fails on a console error, a sideways scroll, a page that never settles, a page the app sends elsewhere and a picture it could not take, and names the page and size. The phone's menu stands where the first screenful ends, part way down the picture. Look at the pictures: a clean run says nothing about how a screen looks.
+- **Before and after.** Give both runs the same clock, `--at 2026-12-24T18:00`, and `just screens-same <before> <after>` names the pictures that differ.
+- **Safari's engine** is `--webkit`. The service worker is blocked, because on 24 December 2026 WebKit hung when going to `/progress` with it on; `--worker` lets it run, for a pass about offline use.
+- **A browser script of your own.** `~/.claude/docs/browser-testing.md` says how to drive one. Set the cookie `swolemate_session`, for `localhost`, to what the cookie file holds. Read the file inside the script: the token never goes in a command, in the output or in the repo. Dismiss the "What's new" dialog first. Block service workers, and answer `analytics.battercloud.cc` with an empty script, so no test page view leaves this machine. With service workers blocked, every page logs the console error `sw registration failed`: that one is the block itself. The app calls nothing else outside.
+- **The agent door** and its sign-in are exercised against the server on the copy.
 - **The live app** takes no part in a pass. A change reaches it only through a release.
 
 ## Releasing

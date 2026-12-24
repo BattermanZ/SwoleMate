@@ -492,10 +492,8 @@ pub async fn authorize_post(
         }
     }
 
-    let password_ok = match password::verify_password(&user.password_hash, &form.password) {
-        Ok(result) => result,
-        Err(_) => false,
-    };
+    let password_ok =
+        password::verify_password(&user.password_hash, &form.password).unwrap_or(false);
     // A disabled or must-change-password account is treated exactly like a wrong
     // password here: the argon2 verification has already run, and we take the same
     // failure path (record, delay, identical response) so an attacker can't
