@@ -1,4 +1,4 @@
-import type { Exercise, Set, Workout } from '$lib/types';
+import type { CreateSetRequest, Exercise, Set, Workout } from '$lib/types';
 import type { UiExercise, UiExerciseSetting, UiSession, UiSet } from '$lib/today/types';
 import { sessionIsRunning, sessionMinutes } from '$lib/sessions/facts';
 import {
@@ -26,7 +26,24 @@ export function toUiSet(set: Set): UiSet {
 		weight: set.weight,
 		weightLeft: set.weight_left ?? undefined,
 		weightRight: set.weight_right ?? undefined,
-		durationSeconds: set.duration_seconds ?? undefined
+		durationSeconds: set.duration_seconds ?? undefined,
+		loggedAt: set.logged_at ?? undefined
+	};
+}
+
+/**
+ * A set as every request sends it, with the time it was logged. All of them
+ * build it here, so that none drops that time.
+ */
+export function toSetRequest(set: Omit<UiSet, 'id'>): CreateSetRequest {
+	return {
+		reps: set.reps,
+		weight: set.weight,
+		weight_left: set.weightLeft,
+		weight_right: set.weightRight,
+		duration_seconds: set.durationSeconds,
+		notes: undefined,
+		logged_at: set.loggedAt
 	};
 }
 

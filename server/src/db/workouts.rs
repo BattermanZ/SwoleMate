@@ -1,74 +1,10 @@
-use super::Database;
+use super::{activity, Database};
+use crate::session_activity::{HandEnd, CLOCK_TOLERANCE_MINUTES};
 use crate::{errors::AppError, models::*};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use log::{debug, error, info};
-use sqlx::{Executor, Sqlite};
 
 impl Database {
-    pub(crate) async fn touch_workout_activity_at<'e, E>(
-        &self,
-        user_id: i64,
-        workout_id: i64,
-        at: DateTime<Utc>,
-        executor: E,
-    ) -> Result<(), AppError>
-    where
-        E: Executor<'e, Database = Sqlite>,
-    {
-        sqlx::query!(
-            r#"
-            UPDATE workouts
-            SET last_activity_time = ?
-            WHERE id = ? AND user_id = ?
-            "#,
-            at,
-            workout_id,
-            user_id
-        )
-        .execute(executor)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to touch workout activity: {}", e);
-            AppError::DatabaseError(e)
-        })?;
-        Ok(())
-    }
-
-    pub(crate) async fn touch_workout_activity_for_exercise_at<'e, E>(
-        &self,
-        user_id: i64,
-        exercise_id: i64,
-        at: DateTime<Utc>,
-        executor: E,
-    ) -> Result<(), AppError>
-    where
-        E: Executor<'e, Database = Sqlite>,
-    {
-        sqlx::query!(
-            r#"
-            UPDATE workouts
-            SET last_activity_time = ?
-            WHERE id = (
-                SELECT workout_id
-                FROM exercises
-                WHERE id = ? AND user_id = ?
-            )
-              AND user_id = ?
-            "#,
-            at,
-            exercise_id,
-            user_id,
-            user_id
-        )
-        .execute(executor)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to touch workout activity (exercise): {}", e);
-            AppError::DatabaseError(e)
-        })?;
-        Ok(())
-    }
-
     pub async fn create_workout(
         &self,
         user_id: i64,
@@ -102,6 +38,11 @@ impl Database {
         Ok(result.id)
     }
 
+    /// "End session". The end is the one given when it comes after the start
+    /// and within the inactivity limit of the last thing logged. Otherwise a
+    /// session that has no end yet ends at the last thing logged, and one that
+    /// has keeps its end (`session_activity::hand_end`, whose answer this
+    /// returns). The notes and the feedback are stored either way.
     pub async fn update_workout_end_time(
         &self,
         user_id: i64,
@@ -109,36 +50,31 @@ impl Database {
         end_time: DateTime<Utc>,
         notes: Option<String>,
         feedback: Option<String>,
-    ) -> Result<(), AppError> {
-        debug!(target: "database", "Updating workout #{} end time to {} with feedback", id, end_time);
+    ) -> Result<HandEnd, AppError> {
+        debug!(target: "database", "Ending workout #{} at {}", id, end_time);
 
+        let now = Utc::now();
+        // An end far ahead of the server's clock is brought back to it. One a
+        // little ahead is let through, as it is for a set.
+        let end_time = if end_time > now + Duration::minutes(CLOCK_TOLERANCE_MINUTES) {
+            now
+        } else {
+            end_time
+        };
         let pool = self.pool().await;
-        let res = sqlx::query!(
-            r#"
-            UPDATE workouts
-            SET end_time = ?, notes = ?, feedback = ?, last_activity_time = ?, auto_closed_at = NULL
-            WHERE id = ? AND user_id = ?
-            "#,
-            end_time,
-            notes,
-            feedback,
-            end_time,
-            id,
-            user_id,
-        )
-        .execute(&pool)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to update workout end time: {}", e);
-            AppError::DatabaseError(e)
-        })?;
+        let mut tx = pool
+            .begin_with(activity::WRITING)
+            .await
+            .map_err(AppError::DatabaseError)?;
+        let session = activity::session(&mut tx, user_id, id)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("Workout #{} not found", id)))?;
+        let decision =
+            activity::end_by_hand(&mut tx, &session, end_time, notes, feedback, now).await?;
+        tx.commit().await.map_err(AppError::DatabaseError)?;
 
-        if res.rows_affected() == 0 {
-            return Err(AppError::NotFound(format!("Workout #{} not found", id)));
-        }
-
-        info!(target: "database", "Updated workout #{} end time and feedback", id);
-        Ok(())
+        info!(target: "database", "Ended workout #{}", id);
+        Ok(decision)
     }
 
     pub async fn update_workout_times(
@@ -158,11 +94,13 @@ impl Database {
             end_time
         );
 
-        let now = Utc::now();
         // Times typed by hand replace the app's guess, so the "Auto-closed" mark
         // goes. An edit that leaves the end at the start types no end: the mark
         // stays, or the session the app closed would look like it runs again.
         let keeps_auto_closed_mark = end_time <= start_time;
+        // The last activity follows the typed end, never the moment of the
+        // edit. Without a typed end it stays, unless the new start is later.
+        let types_an_end = !keeps_auto_closed_mark;
         let update_notes = notes.is_some();
         let notes_value = notes.unwrap_or(None);
         let update_feedback = feedback.is_some();
@@ -175,7 +113,11 @@ impl Database {
             SET date = ?,
                 start_time = ?,
                 end_time = ?,
-                last_activity_time = ?,
+                last_activity_time = CASE
+                    WHEN ? THEN ?
+                    WHEN last_activity_time > ? THEN last_activity_time
+                    ELSE ?
+                END,
                 auto_closed_at = CASE WHEN ? THEN auto_closed_at ELSE NULL END,
                 notes = CASE WHEN ? THEN ? ELSE notes END,
                 feedback = CASE WHEN ? THEN ? ELSE feedback END
@@ -184,7 +126,10 @@ impl Database {
             start_time,
             start_time,
             end_time,
-            now,
+            types_an_end,
+            end_time,
+            start_time,
+            start_time,
             keeps_auto_closed_mark,
             update_notes,
             notes_value,
@@ -344,28 +289,6 @@ impl Database {
 
         info!(target: "database", "Deleted workout #{} and all its exercises and sets", id);
         Ok(())
-    }
-
-    pub async fn touch_workout_activity(
-        &self,
-        user_id: i64,
-        workout_id: i64,
-    ) -> Result<(), AppError> {
-        let now = Utc::now();
-        let pool = self.pool().await;
-        self.touch_workout_activity_at(user_id, workout_id, now, &pool)
-            .await
-    }
-
-    pub async fn touch_workout_activity_for_exercise(
-        &self,
-        user_id: i64,
-        exercise_id: i64,
-    ) -> Result<(), AppError> {
-        let now = Utc::now();
-        let pool = self.pool().await;
-        self.touch_workout_activity_for_exercise_at(user_id, exercise_id, now, &pool)
-            .await
     }
 
     /// Closes every running session whose last activity is at least

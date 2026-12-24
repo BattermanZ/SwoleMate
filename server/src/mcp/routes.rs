@@ -9,6 +9,7 @@ use crate::models::{
     UpdateWorkoutRequest, UpdateWorkoutTemplateRequest, UpdateWorkoutTimesRequest,
 };
 use crate::services::{authz, exercises, progress, templates, workouts};
+use crate::session_activity::HandEnd;
 use actix_web::http::header;
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
 use chrono::Utc;
@@ -249,7 +250,7 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "date": { "type": "string", "format": "date-time", "description": "Workout date/time as ISO 8601." },
-                    "start_time": { "type": "string", "format": "date-time", "description": "Workout start time as ISO 8601." },
+                    "start_time": { "type": "string", "format": "date-time", "description": "Workout start time as ISO 8601. A time in the future is refused." },
                     "notes": { "type": "string", "description": "Optional user-visible workout notes." },
                     "timezone_offset_minutes": { "type": "integer", "description": "Optional local offset from UTC in minutes, such as -300 or 60." }
                 },
@@ -395,7 +396,7 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "workout_id": { "type": "integer", "description": "Workout ID owned by the authenticated user." },
                     "exercise_type": { "type": "string", "description": "Exercise name, such as Squat or Bench Press." },
-                    "start_time": { "type": "string", "format": "date-time", "description": "Exercise start time as ISO 8601." },
+                    "start_time": { "type": "string", "format": "date-time", "description": "Exercise start time as ISO 8601: the time it was added during the workout, which counts as something logged in it. For a past workout give a time inside it, not the current time. A time in the future is refused." },
                     "notes": { "type": "string" },
                     "per_side_weight": { "type": "boolean" },
                     "split_weight": { "type": "boolean" },
@@ -418,7 +419,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "replace_sets",
-            "description": "Destructively replace all sets for an exercise with exactly the provided sets array. Existing sets not included here are deleted. Fetch the workout first to confirm the exercise_id. Requires workouts.write scope.",
+            "description": "Destructively replace all sets for an exercise with exactly the provided sets array. Existing sets not included here are deleted. Fetch the workout first to confirm the exercise_id. Each set has the time it was logged (`logged_at`). A set sent without one keeps the time of the set that stood in its place; a set in a new place gets the current time while the workout is being logged (it runs, or the app closed it less than two hours after the last thing logged), and none in an older workout or one that was ended by hand. A workout's end follows the time of what is logged in it, never the time of this call. Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -435,7 +436,8 @@ fn tool_definitions() -> Value {
                                 "duration_seconds": { "type": "integer", "description": "Optional timed-set duration in seconds." },
                                 "notes": { "type": "string", "description": "Optional set note." },
                                 "weight_left": { "type": "number", "description": "Left-side weight in kilograms; provide together with weight_right." },
-                                "weight_right": { "type": "number", "description": "Right-side weight in kilograms; provide together with weight_left." }
+                                "weight_right": { "type": "number", "description": "Right-side weight in kilograms; provide together with weight_left." },
+                                "logged_at": { "type": "string", "format": "date-time", "description": "Optional: when the set was logged, as ISO 8601. Give it when you log a past workout. A time in the future is refused." }
                             },
                             "required": ["reps", "weight"],
                             "additionalProperties": false
@@ -476,7 +478,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "end_workout",
-            "description": "End a workout and optionally update notes and feedback. feedback must be one of 😊, 😐, or 😞. Requires workouts.write scope.",
+            "description": "End a workout and optionally update notes and feedback. feedback must be one of 😊, 😐, or 😞. The end_time is kept when it is after the start and no more than the inactivity limit (30 minutes unless the server is set otherwise) after the last thing logged in the workout. Otherwise the workout ends at the last thing logged and is marked auto-closed, or keeps the end it already has; the answer says which, and the notes and the feedback are stored either way. An end_time more than five minutes in the future is replaced by the current time. To state the times of a past workout, use update_workout_times. Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -504,7 +506,7 @@ fn tool_definitions() -> Value {
         }));
         entries.push(json!({
             "name": "update_workout_times",
-            "description": "Edit an existing workout's start_time and end_time, with optional notes and feedback. Requires the workout id. Use ISO 8601 date-time strings; UTC is safest. end_time must be greater than or equal to start_time. feedback must be one of 😊, 😐, or 😞. Requires workouts.write scope.",
+            "description": "Edit an existing workout's start_time and end_time, with optional notes and feedback. Requires the workout id. Use ISO 8601 date-time strings; UTC is safest. end_time must be greater than or equal to start_time, and neither may lie in the future. The times given here are taken as stated. feedback must be one of 😊, 😐, or 😞. Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1188,12 +1190,17 @@ async fn call_tool(
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;
             let request: EndWorkoutToolArgs = parse_args(args)?;
             request.request.validate().map_err(invalid_params)?;
-            workouts::end_workout(db, principal.user_id, request.id, &request.request)
+            let ended = workouts::end_workout(db, principal.user_id, request.id, &request.request)
                 .await
                 .map_err(rpc_error_from_app_error)?;
-            Ok(tool_success(json!({
-                "message": "Workout ended successfully"
-            })))
+            // An agent that states the end of a past workout has to learn that
+            // it was not taken, and what to call in its place.
+            let message = match ended {
+                HandEnd::AtGiven => "Workout ended successfully",
+                HandEnd::AtLastLogged => "Workout ended at the last thing logged in it, not at the end_time given: that time is not after the start, or comes too long after the last thing logged. To state its times, call update_workout_times.",
+                HandEnd::Kept => "The workout keeps the end it already had: the end_time given is not after the start, or comes too long after the last thing logged. Notes and feedback were stored. To state its times, call update_workout_times.",
+            };
+            Ok(tool_success(json!({ "message": message })))
         }
         "update_workout_times" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;

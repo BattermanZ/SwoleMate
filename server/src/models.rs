@@ -1,3 +1,4 @@
+use crate::session_activity::refuse_future;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -207,6 +208,11 @@ pub struct Set {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<i64>,
     pub notes: Option<String>,
+    /// When the set was logged, on the clock of the device that logged it.
+    /// Absent for a set logged before sets had a time, and for one added to an
+    /// old session afterwards.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logged_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -263,6 +269,7 @@ impl CreateWorkoutRequest {
     pub fn validate(&self) -> Result<(), String> {
         validate_opt_len("notes", &self.notes, MAX_NOTES_LEN)?;
         validate_timezone_offset(&self.timezone_offset_minutes)?;
+        refuse_future("The start of this session", self.start_time, Utc::now())?;
         Ok(())
     }
 }
@@ -301,6 +308,9 @@ impl UpdateWorkoutTimesRequest {
         if self.end_time < self.start_time {
             return Err("end_time must be greater than or equal to start_time".to_string());
         }
+        let now = Utc::now();
+        refuse_future("start_time", self.start_time, now)?;
+        refuse_future("end_time", self.end_time, now)?;
         Ok(())
     }
 }
@@ -323,6 +333,7 @@ impl CreateExerciseRequest {
         validate_nonempty_len("exercise_type", &self.exercise_type, MAX_EXERCISE_TYPE_LEN)?;
         validate_opt_len("notes", &self.notes, MAX_NOTES_LEN)?;
         validate_exercise_settings(&self.settings)?;
+        refuse_future("The start of this exercise", self.start_time, Utc::now())?;
         Ok(())
     }
 }
@@ -432,6 +443,7 @@ pub struct StartWorkoutFromTemplateRequest {
 impl StartWorkoutFromTemplateRequest {
     pub fn validate(&self) -> Result<(), String> {
         validate_timezone_offset(&self.timezone_offset_minutes)?;
+        refuse_future("The start of this session", self.start_time, Utc::now())?;
         Ok(())
     }
 }
@@ -447,10 +459,17 @@ pub struct CreateSetRequest {
     pub weight_left: Option<f64>,
     #[serde(default)]
     pub weight_right: Option<f64>,
+    /// When the set was logged. A request may leave it out: `db/exercises.rs`
+    /// says what time the set gets then.
+    #[serde(default)]
+    pub logged_at: Option<DateTime<Utc>>,
 }
 
 impl CreateSetRequest {
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(logged_at) = self.logged_at {
+            refuse_future("The time of this set", logged_at, Utc::now())?;
+        }
         if self.reps < 0 || self.reps > MAX_REPS {
             return Err(format!("reps must be between 0 and {MAX_REPS}"));
         }

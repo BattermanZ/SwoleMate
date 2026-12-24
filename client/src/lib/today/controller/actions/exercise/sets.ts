@@ -1,5 +1,5 @@
 import { createSet, endExercise, replaceSets } from '$lib/api';
-import type { CreateSetRequest } from '$lib/types';
+import { toSetRequest, toUiSet } from '$lib/today/backend';
 import type { UiSet } from '$lib/today/types';
 import type { TodayState } from '../../state';
 import { get } from 'svelte/store';
@@ -24,26 +24,8 @@ export type ExerciseSetActions = {
 export function createExerciseSetActions(args: { state: TodayState }) {
 	const { state } = args;
 
-	function toSetRequest(set: Omit<UiSet, 'id'>): CreateSetRequest {
-		return {
-			reps: set.reps,
-			weight: set.weight,
-			weight_left: set.weightLeft,
-			weight_right: set.weightRight,
-			duration_seconds: set.durationSeconds,
-			notes: undefined
-		};
-	}
-
 	function fromApiSet(set: Awaited<ReturnType<typeof replaceSets>>[number]): UiSet {
-		return {
-			id: set.id ?? makeLocalNumericId(),
-			reps: Number(set.reps),
-			weight: set.weight,
-			weightLeft: set.weight_left ?? undefined,
-			weightRight: set.weight_right ?? undefined,
-			durationSeconds: set.duration_seconds ?? undefined
-		};
+		return { ...toUiSet(set), id: set.id ?? makeLocalNumericId() };
 	}
 
 	async function replaceExerciseSets(
@@ -165,6 +147,19 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 		weightRight?: number,
 		durationSeconds?: number
 	) {
+		// The moment of the tap. A set that has to wait for a connection keeps it.
+		const loggedAt = new Date().toISOString();
+		await storeSet(exerciseId, {
+			reps,
+			weight,
+			weightLeft,
+			weightRight,
+			durationSeconds,
+			loggedAt
+		});
+	}
+
+	async function storeSet(exerciseId: number, logged: Omit<UiSet, 'id'>) {
 		const session = get(state.currentSession);
 		if (!session) return;
 		state.error.set(null);
@@ -176,20 +171,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 					...session,
 					exercises: session.exercises.map((e) => {
 						if (e.id !== exerciseId) return e;
-						return {
-							...e,
-							sets: [
-								...e.sets,
-								{
-									id: setId,
-									reps,
-									weight,
-									weightLeft,
-									weightRight,
-									durationSeconds
-								}
-							]
-						};
+						return { ...e, sets: [...e.sets, { id: setId, ...logged }] };
 					})
 				});
 				await persistInProgressSession(state);
@@ -197,14 +179,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 			}
 
 			state.loading.set(true);
-			const created = await createSet(exerciseId, {
-				reps,
-				weight,
-				weight_left: weightLeft,
-				weight_right: weightRight,
-				duration_seconds: durationSeconds,
-				notes: undefined
-			});
+			const created = await createSet(exerciseId, toSetRequest(logged));
 
 			// Merge into the live store rather than overwriting a pre-await snapshot,
 			// so a set logged on another exercise during the await survives (F-HIGH-1).
@@ -214,20 +189,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 					...current,
 					exercises: current.exercises.map((e) => {
 						if (e.id !== exerciseId) return e;
-						return {
-							...e,
-							sets: [
-								...e.sets,
-								{
-									id: created.id ?? 0,
-									reps,
-									weight,
-									weightLeft,
-									weightRight,
-									durationSeconds
-								}
-							]
-						};
+						return { ...e, sets: [...e.sets, { id: created.id ?? 0, ...logged }] };
 					})
 				};
 			});
@@ -236,7 +198,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 				setOffline(state);
 				await persistInProgressSession(state);
 				await hydrateOfflineState(state);
-				await addSet(exerciseId, reps, weight, weightLeft, weightRight, durationSeconds);
+				await storeSet(exerciseId, logged);
 			} else {
 				state.error.set(getErrorMessage(e));
 			}
@@ -246,8 +208,11 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 	}
 
 	async function updateSet(exerciseId: number, setId: number, patch: Omit<UiSet, 'id'>) {
+		// A set that is corrected keeps the time it was logged.
 		await replaceExerciseSets(exerciseId, (sets) =>
-			sets.map((set) => (set.id === setId ? { ...patch, id: setId } : set))
+			sets.map((set) =>
+				set.id === setId ? { ...patch, id: setId, loggedAt: patch.loggedAt ?? set.loggedAt } : set
+			)
 		);
 	}
 

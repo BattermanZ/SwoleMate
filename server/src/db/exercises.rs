@@ -1,4 +1,4 @@
-use super::Database;
+use super::{activity, Database};
 use crate::{errors::AppError, models::*};
 use chrono::{DateTime, Utc};
 use log::{debug, error, info};
@@ -19,22 +19,14 @@ impl Database {
         );
 
         let pool = self.pool().await;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
+        let mut tx = pool
+            .begin_with(activity::WRITING)
+            .await
+            .map_err(AppError::DatabaseError)?;
 
-        let workout_exists = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) as "count!: i64" FROM workouts WHERE id = ? AND user_id = ?"#,
-            workout_id,
-            user_id
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(AppError::DatabaseError)?;
-        if workout_exists == 0 {
-            return Err(AppError::NotFound(format!(
-                "Workout #{} not found",
-                workout_id
-            )));
-        }
+        let session = activity::session(&mut tx, user_id, workout_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("Workout #{} not found", workout_id)))?;
 
         let split_weight = req.split_weight.unwrap_or(false);
         let per_side_weight = req.per_side_weight.unwrap_or(false) || split_weight;
@@ -84,9 +76,9 @@ impl Database {
             }
         }
 
-        let now = Utc::now();
-        self.touch_workout_activity_at(user_id, workout_id, now, &mut *tx)
-            .await?;
+        // An exercise that is added is something logged, at the time the
+        // device gave it.
+        activity::something_logged(&mut tx, user_id, &session, Utc::now()).await?;
 
         tx.commit().await.map_err(AppError::DatabaseError)?;
 
@@ -209,16 +201,15 @@ impl Database {
             }
         }
 
-        let now = Utc::now();
-        self.touch_workout_activity_for_exercise_at(user_id, id, now, &mut *tx)
-            .await?;
-
+        // Ending an exercise, a note and a setting are not something logged:
+        // the session's last activity stays (`session_activity.rs`).
         tx.commit().await.map_err(AppError::DatabaseError)?;
 
         info!(target: "database", "Updated exercise #{}", id);
         Ok(())
     }
 
+    /// Stores one set with the time it was logged, and tells the session.
     pub async fn create_set(
         &self,
         user_id: i64,
@@ -235,64 +226,33 @@ impl Database {
         );
 
         let pool = self.pool().await;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
-
-        let exercise_exists = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) as "count!: i64" FROM exercises WHERE id = ? AND user_id = ?"#,
-            exercise_id,
-            user_id
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(AppError::DatabaseError)?;
-        if exercise_exists == 0 {
-            return Err(AppError::NotFound(format!(
-                "Exercise #{} not found",
-                exercise_id
-            )));
-        }
-
-        let result = sqlx::query!(
-            r#"
-            INSERT INTO sets (user_id, exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            RETURNING id as "id!: i64"
-            "#,
-            user_id,
-            exercise_id,
-            req.reps,
-            req.weight,
-            req.weight_left,
-            req.weight_right,
-            req.duration_seconds,
-            req.notes,
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to create set: {}", e);
-            AppError::DatabaseError(e)
-        })?;
+        let mut tx = pool
+            .begin_with(activity::WRITING)
+            .await
+            .map_err(AppError::DatabaseError)?;
+        let session = activity::session_of_exercise(&mut tx, user_id, exercise_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("Exercise #{} not found", exercise_id)))?;
 
         let now = Utc::now();
-        self.touch_workout_activity_for_exercise_at(user_id, exercise_id, now, &mut *tx)
-            .await?;
+        let logged_at = req
+            .logged_at
+            .or_else(|| session.times.time_of_a_set_sent_without(now));
+        let set = insert_set(&mut tx, user_id, exercise_id, req, logged_at).await?;
+        if logged_at.is_some() {
+            activity::something_logged(&mut tx, user_id, &session, now).await?;
+        }
 
         tx.commit().await.map_err(AppError::DatabaseError)?;
 
-        debug!(target: "database", "Created set #{}", result.id);
-        Ok(Set {
-            id: Some(result.id),
-            exercise_id,
-            reps: req.reps,
-            weight: req.weight,
-            weight_left: req.weight_left,
-            weight_right: req.weight_right,
-            duration_seconds: req.duration_seconds,
-            notes: req.notes.clone(),
-        })
+        debug!(target: "database", "Created set #{:?}", set.id);
+        Ok(set)
     }
 
+    /// Replaces every set of an exercise. A set keeps the time the request
+    /// gives it. One the request gives no time keeps the time of the set that
+    /// stood in its place, and a set in a new place gets the server's clock
+    /// while the session is being logged, and none in an old session.
     pub async fn replace_sets_for_exercise(
         &self,
         user_id: i64,
@@ -307,22 +267,25 @@ impl Database {
         );
 
         let pool = self.pool().await;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
+        let mut tx = pool
+            .begin_with(activity::WRITING)
+            .await
+            .map_err(AppError::DatabaseError)?;
+        let session = activity::session_of_exercise(&mut tx, user_id, exercise_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("Exercise #{} not found", exercise_id)))?;
 
-        let exercise_exists = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) as "count!: i64" FROM exercises WHERE id = ? AND user_id = ?"#,
-            exercise_id,
-            user_id
+        let times_before: Vec<Option<DateTime<Utc>>> = sqlx::query_scalar(
+            "SELECT logged_at FROM sets WHERE exercise_id = ? AND user_id = ? ORDER BY id",
         )
-        .fetch_one(&mut *tx)
+        .bind(exercise_id)
+        .bind(user_id)
+        .fetch_all(&mut *tx)
         .await
-        .map_err(AppError::DatabaseError)?;
-        if exercise_exists == 0 {
-            return Err(AppError::NotFound(format!(
-                "Exercise #{} not found",
-                exercise_id
-            )));
-        }
+        .map_err(|e| {
+            error!(target: "database", "Failed to read the times of the sets: {}", e);
+            AppError::DatabaseError(e)
+        })?;
 
         sqlx::query!(
             r#"
@@ -339,45 +302,19 @@ impl Database {
             AppError::DatabaseError(e)
         })?;
 
+        let now = Utc::now();
         let mut created = Vec::with_capacity(sets.len());
-        for req in sets {
-            let result = sqlx::query!(
-                r#"
-                INSERT INTO sets (user_id, exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id as "id!: i64"
-                "#,
-                user_id,
-                exercise_id,
-                req.reps,
-                req.weight,
-                req.weight_left,
-                req.weight_right,
-                req.duration_seconds,
-                req.notes,
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| {
-                error!(target: "database", "Failed to create set during replace: {}", e);
-                AppError::DatabaseError(e)
-            })?;
-
-            created.push(Set {
-                id: Some(result.id),
-                exercise_id,
-                reps: req.reps,
-                weight: req.weight,
-                weight_left: req.weight_left,
-                weight_right: req.weight_right,
-                duration_seconds: req.duration_seconds,
-                notes: req.notes.clone(),
+        for (place, req) in sets.iter().enumerate() {
+            let logged_at = req.logged_at.or_else(|| match times_before.get(place) {
+                Some(before) => *before,
+                None => session.times.time_of_a_set_sent_without(now),
             });
+            created.push(insert_set(&mut tx, user_id, exercise_id, req, logged_at).await?);
         }
 
-        let now = Utc::now();
-        self.touch_workout_activity_for_exercise_at(user_id, exercise_id, now, &mut *tx)
-            .await?;
+        if created.iter().any(|set| set.logged_at.is_some()) {
+            activity::something_logged(&mut tx, user_id, &session, now).await?;
+        }
 
         tx.commit().await.map_err(AppError::DatabaseError)?;
 
@@ -462,9 +399,11 @@ impl Database {
         let sets = sqlx::query_as!(
             Set,
             r#"
-            SELECT id as "id?", exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes
+            SELECT id as "id?", exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes,
+                   logged_at as "logged_at: DateTime<Utc>"
             FROM sets
             WHERE exercise_id = ? AND user_id = ?
+            ORDER BY id
             "#,
             exercise_id,
             user_id
@@ -615,7 +554,7 @@ impl Database {
             .collect::<Vec<_>>()
             .join(", ");
         let sql = format!(
-            "SELECT id, exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes \
+            "SELECT id, exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes, logged_at \
              FROM sets \
              WHERE user_id = ? AND exercise_id IN ({placeholders}) \
              ORDER BY id ASC"
@@ -708,4 +647,48 @@ impl Database {
         info!(target: "database", "Deleted exercise #{} and its sets", id);
         Ok(())
     }
+}
+
+/// Writes one set, on the caller's transaction.
+async fn insert_set(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: i64,
+    exercise_id: i64,
+    req: &CreateSetRequest,
+    logged_at: Option<DateTime<Utc>>,
+) -> Result<Set, AppError> {
+    let id: i64 = sqlx::query_scalar(
+        r#"
+        INSERT INTO sets (user_id, exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes, logged_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id
+        "#,
+    )
+    .bind(user_id)
+    .bind(exercise_id)
+    .bind(req.reps)
+    .bind(req.weight)
+    .bind(req.weight_left)
+    .bind(req.weight_right)
+    .bind(req.duration_seconds)
+    .bind(&req.notes)
+    .bind(logged_at)
+    .fetch_one(conn)
+    .await
+    .map_err(|e| {
+        error!(target: "database", "Failed to create set: {}", e);
+        AppError::DatabaseError(e)
+    })?;
+
+    Ok(Set {
+        id: Some(id),
+        exercise_id,
+        reps: req.reps,
+        weight: req.weight,
+        weight_left: req.weight_left,
+        weight_right: req.weight_right,
+        duration_seconds: req.duration_seconds,
+        notes: req.notes.clone(),
+        logged_at,
+    })
 }

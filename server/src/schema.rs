@@ -193,6 +193,15 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
         SELECT 1;
         "#,
     ),
+    (
+        17,
+        r#"
+        -- A set gets the time it was logged, and the sessions ended by hand long
+        -- after the last thing logged in them end there.
+        -- Applied by `session_activity::migrate_logged_times` (kept as a placeholder for versioning).
+        SELECT 1;
+        "#,
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"
@@ -356,6 +365,12 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
             if *version == 16 {
                 // Records its own version, inside its transaction.
                 crate::session_rules::migrate_session_times(pool).await?;
+                continue;
+            }
+
+            if *version == 17 {
+                // Records its own version, inside its transaction.
+                crate::session_activity::migrate_logged_times(pool).await?;
                 continue;
             }
 

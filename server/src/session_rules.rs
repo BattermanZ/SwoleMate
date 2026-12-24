@@ -49,6 +49,22 @@ pub fn inactivity_limit_minutes() -> i64 {
         .unwrap_or(30)
 }
 
+/// The inactivity limit as a length of time, and 30 minutes when the
+/// auto-close is turned off: what "too long with nothing logged" means where
+/// the auto-close itself does not decide.
+pub fn inactivity_limit_or_default() -> Duration {
+    Duration::minutes(match inactivity_limit_minutes() {
+        minutes if minutes > 0 => minutes,
+        _ => 30,
+    })
+}
+
+/// The instant a stored time names, written in RFC 3339 or the way
+/// `datetime()` writes one. `None` for a text that is neither.
+pub fn instant_of(text: &str) -> Option<DateTime<Utc>> {
+    StoredTime::read(text).map(|time| time.at)
+}
+
 /// The time columns of the sessions table.
 const TIME_COLUMNS: [&str; 5] = [
     "date",
@@ -273,10 +289,7 @@ pub async fn migrate_session_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
     // The limit the old auto-close ran with is the one in force now, as far as
     // anyone can tell. It only matters for a session whose last activity moved
     // after the app closed it.
-    let old_limit = Duration::minutes(match inactivity_limit_minutes() {
-        minutes if minutes > 0 => minutes,
-        _ => 30,
-    });
+    let old_limit = inactivity_limit_or_default();
     let plan = plan_session_times(pool, old_limit).await?;
     if plan.unreadable > 0 {
         return Err(sqlx::Error::Protocol(format!(

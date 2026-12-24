@@ -3,6 +3,7 @@ use sqlx::{Pool, Sqlite};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
+mod activity;
 mod auth;
 mod exercises;
 pub mod idempotency;

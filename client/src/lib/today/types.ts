@@ -7,6 +7,8 @@ export type UiSet = {
 	weightLeft?: number;
 	weightRight?: number;
 	durationSeconds?: number;
+	/** When the set was logged, on this device's clock. Absent for a set from before sets had a time. */
+	loggedAt?: string;
 };
 
 export type UiExerciseSetting = {
