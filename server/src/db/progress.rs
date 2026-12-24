@@ -474,18 +474,18 @@ impl Database {
             r#"
             WITH workout_times AS (
                 SELECT
-                    strftime('%H', start_time) as hour,
-                    ROUND((julianday(end_time) - julianday(start_time)) * 24 * 60) as duration,
-                    date(start_time) as workout_date,
-                    strftime('%Y-%W', start_time) as week,
-                    feedback
-                FROM workouts
-                -- Only completed workouts. A freshly-created or abandoned workout has
-                -- end_time == start_time (zero duration); counting those deflated the
-                -- average duration and inflated the 0-30min bucket, and disagreed with
-                -- the other series here that already filter end_time > start_time
-                -- (B-MED-11).
-                WHERE user_id = ? AND end_time > start_time
+                    strftime('%H', w.start_time) as hour,
+                    f.duration_minutes as duration,
+                    date(w.start_time) as workout_date,
+                    strftime('%Y-%W', w.start_time) as week,
+                    w.feedback as feedback
+                FROM workouts w
+                JOIN workout_facts f ON f.workout_id = w.id
+                -- Only the sessions that count (`session_rules`): ended, with a
+                -- length above zero. A running session, or one the app closed with
+                -- nothing logged, would deflate the average length and inflate the
+                -- 0-30min bucket (B-MED-11).
+                WHERE w.user_id = ? AND f.counts = 1
             ),
             feedback_counts AS (
                 SELECT 
@@ -559,7 +559,9 @@ impl Database {
             )
             SELECT 
                 COUNT(*) as total_workouts,
-                COALESCE(ROUND(AVG(duration), 1), 0) as avg_duration,
+                -- Whole minutes, as the screens show it: History rounds the same
+                -- sum over the same count, so the two cannot differ by a rounding.
+                CAST(COALESCE(ROUND(AVG(duration)), 0) AS INTEGER) as avg_duration,
                 (SELECT good_workouts FROM feedback_counts) as good_workouts,
                 (SELECT neutral_workouts FROM feedback_counts) as neutral_workouts,
                 (SELECT bad_workouts FROM feedback_counts) as bad_workouts,
@@ -649,20 +651,22 @@ impl Database {
                 FROM months
                 WHERE month_start < date('now', 'start of month')
             ),
-            counts AS (
+            month_counts AS (
                 SELECT
-                    strftime('%Y-%m', start_time) as month,
+                    strftime('%Y-%m', w.start_time) as month,
                     COUNT(*) as count
-                FROM workouts
-                WHERE user_id = ?
-                  AND date(start_time) >= date('now', 'start of month', '-11 months')
-                GROUP BY strftime('%Y-%m', start_time)
+                FROM workouts w
+                JOIN workout_facts f ON f.workout_id = w.id
+                WHERE w.user_id = ?
+                  AND f.counts = 1
+                  AND date(w.start_time) >= date('now', 'start of month', '-11 months')
+                GROUP BY strftime('%Y-%m', w.start_time)
             )
             SELECT
                 strftime('%Y-%m', months.month_start) as month,
-                COALESCE(counts.count, 0) as count
+                COALESCE(month_counts.count, 0) as count
             FROM months
-            LEFT JOIN counts ON counts.month = strftime('%Y-%m', months.month_start)
+            LEFT JOIN month_counts ON month_counts.month = strftime('%Y-%m', months.month_start)
             ORDER BY months.month_start ASC
             "#,
         )
@@ -692,7 +696,7 @@ impl Database {
                 SELECT
                     workouts.start_time as start_time,
                     workouts.end_time as end_time,
-                    CAST(ROUND((julianday(workouts.end_time) - julianday(workouts.start_time)) * 24 * 60) AS INTEGER) as duration_minutes,
+                    f.duration_minutes as duration_minutes,
                     (
                         SELECT COUNT(*)
                         FROM exercises e
@@ -700,9 +704,10 @@ impl Database {
                           AND e.user_id = workouts.user_id
                     ) as exercise_count
                 FROM workouts
-                WHERE user_id = ?
-                  AND end_time > start_time
-                ORDER BY start_time DESC
+                JOIN workout_facts f ON f.workout_id = workouts.id
+                WHERE workouts.user_id = ?
+                  AND f.counts = 1
+                ORDER BY workouts.start_time DESC
                 LIMIT 60
             )
             SELECT
@@ -714,8 +719,7 @@ impl Database {
             FROM recent
             WHERE exercise_count > 0
             ORDER BY start_time ASC
-            "#
-            ,
+            "#,
             user_id
         )
         .fetch_all(&pool)
@@ -755,10 +759,11 @@ impl Database {
                       AND e.user_id = workouts.user_id
                 ) as "exercise_count!: i64"
             FROM workouts
-            WHERE end_time > start_time
-              AND user_id = ?
-              AND date(start_time) >= date('now', 'start of month', '-11 months')
-            ORDER BY start_time ASC
+            JOIN workout_facts f ON f.workout_id = workouts.id
+            WHERE f.counts = 1
+              AND workouts.user_id = ?
+              AND date(workouts.start_time) >= date('now', 'start of month', '-11 months')
+            ORDER BY workouts.start_time ASC
             "#,
             user_id
         )
@@ -967,11 +972,12 @@ impl Database {
         let row = sqlx::query(
             r#"
             WITH period_workouts AS (
-                SELECT id, start_time, end_time
-                FROM workouts
-                WHERE user_id = ?
-                  AND start_time >= ?
-                  AND start_time < ?
+                SELECT w.id, f.counts, f.duration_minutes
+                FROM workouts w
+                JOIN workout_facts f ON f.workout_id = w.id
+                WHERE w.user_id = ?
+                  AND w.start_time >= ?
+                  AND w.start_time < ?
             ),
             period_exercises AS (
                 SELECT e.id, e.per_side_weight, e.split_weight
@@ -999,11 +1005,13 @@ impl Database {
                 WHERE s.user_id = ?
             )
             SELECT
-                (SELECT COUNT(*) FROM period_workouts) as workouts,
+                -- The sessions that count (`session_rules`). What was logged in the
+                -- period is summed below whatever the session, the running one included.
+                (SELECT COUNT(*) FROM period_workouts WHERE counts = 1) as workouts,
                 COALESCE((
-                    SELECT CAST(ROUND(SUM((julianday(end_time) - julianday(start_time)) * 24 * 60)) AS INTEGER)
+                    SELECT SUM(duration_minutes)
                     FROM period_workouts
-                    WHERE end_time > start_time
+                    WHERE counts = 1
                 ), 0) as total_training_minutes,
                 (SELECT COUNT(*) FROM period_exercises) as exercises,
                 (SELECT COUNT(*) FROM period_sets) as sets,

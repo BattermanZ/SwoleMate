@@ -4,6 +4,7 @@
 	import { logger } from '$lib/logger';
 	import { formatDateRelative } from '$lib/utils/date';
 	import { isWithinRange, resolveDateRange, type DateRangePreset } from '$lib/history/dateRange';
+	import { sessionMinutes, summariseSessions } from '$lib/sessions/facts';
 	import { Btn, Card, Badge, PageHero, MetricTile, Notice } from '$lib/components/ui';
 	import HistoryDesktop from '$lib/components/history/HistoryDesktop.svelte';
 	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
@@ -31,13 +32,6 @@
 	let pageIndex = $state(0);
 	const PAGE_SIZE = 20;
 
-	function workoutDurationMinutes(w: Workout): number | null {
-		const s = new Date(w.start_time).getTime();
-		const e = new Date(w.end_time).getTime();
-		if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
-		return Math.round((e - s) / 60_000);
-	}
-
 	let dateRange = $derived(resolveDateRange(rangePreset, customFrom, customTo));
 
 	function matchesQuery(w: Workout, q: string): boolean {
@@ -50,8 +44,8 @@
 	let sortedWorkouts = $derived(
 		[...workouts].sort((a, b) => {
 			if (sort === 'longest' || sort === 'shortest') {
-				const ad = workoutDurationMinutes(a);
-				const bd = workoutDurationMinutes(b);
+				const ad = sessionMinutes(a);
+				const bd = sessionMinutes(b);
 				const aV = ad ?? Number.POSITIVE_INFINITY;
 				const bV = bd ?? Number.POSITIVE_INFINITY;
 				return sort === 'shortest' ? aV - bV : bV - aV;
@@ -91,20 +85,9 @@
 		if (pageIndex > pageCount - 1) pageIndex = Math.max(0, pageCount - 1);
 	});
 
-	let summary = $derived.by(() => {
-		const total = filteredWorkouts.length;
-		const durations = filteredWorkouts
-			.map(workoutDurationMinutes)
-			.filter((d): d is number => d !== null);
-		const avg = durations.length
-			? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
-			: null;
-		const last30 = filteredWorkouts.filter((w) => {
-			const t = new Date(w.start_time).getTime();
-			return Number.isFinite(t) && t >= Date.now() - 30 * 24 * 60 * 60 * 1000;
-		}).length;
-		return { total, avg, last30 };
-	});
+	// Over the sessions that count, as Progress does. The list below still shows
+	// every session.
+	let summary = $derived(summariseSessions(filteredWorkouts, Date.now()));
 
 	let pageStart = $derived(filteredWorkouts.length ? pageIndex * PAGE_SIZE + 1 : 0);
 	let pageEnd = $derived(Math.min(filteredWorkouts.length, (pageIndex + 1) * PAGE_SIZE));
@@ -138,7 +121,7 @@
 		<MetricTile label="Last 30d" value={String(summary.last30)} rail="warn" />
 		<MetricTile
 			label="Avg duration"
-			value={summary.avg !== null ? `${summary.avg}` : '—'}
+			value={summary.averageMinutes !== null ? `${summary.averageMinutes}` : '—'}
 			unit="m"
 			rail="sage"
 		/>
@@ -240,7 +223,7 @@
 								{#if w.feedback}<span class="mood">{w.feedback}</span>{/if}
 							</div>
 							<div class="meta">
-								<span>{workoutDurationMinutes(w) ?? '—'}m</span>
+								<span>{sessionMinutes(w) ?? '—'}m</span>
 								{#if w.exercise_count}<span>· {w.exercise_count} exercises</span>{/if}
 								{#if w.auto_closed_at}<Badge tone="warn">Auto-closed</Badge>{/if}
 							</div>

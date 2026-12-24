@@ -33,7 +33,16 @@ function workout(
 	const start = `${day}T10:00:00.000Z`;
 	const end = set ? `${day}T11:00:00.000Z` : start;
 	return {
-		workout: { id, date: start, start_time: start, end_time: end, notes: '' },
+		workout: {
+			id,
+			date: start,
+			start_time: start,
+			end_time: end,
+			notes: '',
+			running: !set,
+			counts: !!set,
+			duration_minutes: set ? 60 : null
+		},
 		exercises: [
 			{
 				exercise: {

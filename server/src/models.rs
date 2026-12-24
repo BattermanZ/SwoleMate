@@ -150,6 +150,16 @@ pub struct Workout {
     pub timezone_offset_minutes: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_closed_at: Option<DateTime<Utc>>,
+    /// The three facts of `session_rules`, read from the view `workout_facts`.
+    /// Not ended, and not closed by the app.
+    #[serde(default)]
+    pub running: bool,
+    /// Ended with a length above zero: it enters session counts and averages.
+    #[serde(default)]
+    pub counts: bool,
+    /// Whole minutes, and `null` unless the session counts.
+    #[serde(default)]
+    pub duration_minutes: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow, Clone)]

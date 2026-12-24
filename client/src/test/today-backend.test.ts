@@ -2,15 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { toUiSession, workoutIsActive } from '$lib/today/backend';
 
 describe('today/backend mapping', () => {
-	it('detects active workouts (end_time == start_time)', () => {
+	it("takes the server's word on whether a workout is active", () => {
+		const sameStartAndEnd = {
+			id: 1,
+			date: '2026-01-07T10:00:00.000Z',
+			start_time: '2026-01-07T10:00:00.000Z',
+			end_time: '2026-01-07T10:00:00.000Z',
+			counts: false,
+			duration_minutes: null
+		};
+		expect(workoutIsActive({ ...sameStartAndEnd, running: true })).toBe(true);
+		// Closed by the app with nothing logged: the same times, and not active.
 		expect(
 			workoutIsActive({
-				id: 1,
-				date: '2026-01-07T10:00:00.000Z',
-				start_time: '2026-01-07T10:00:00.000Z',
-				end_time: '2026-01-07T10:00:00.000Z'
+				...sameStartAndEnd,
+				auto_closed_at: '2026-01-07T10:30:10.000Z',
+				running: false
 			})
-		).toBe(true);
+		).toBe(false);
 	});
 
 	it('maps workout+exercises to UiSession with settings and split weights', () => {
@@ -21,7 +30,10 @@ describe('today/backend mapping', () => {
 				start_time: '2026-01-07T10:00:00.000Z',
 				end_time: '2026-01-07T11:00:00.000Z',
 				notes: 'session note',
-				feedback: '😊'
+				feedback: '😊',
+				running: false,
+				counts: true,
+				duration_minutes: 60
 			},
 			[
 				{

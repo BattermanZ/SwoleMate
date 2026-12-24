@@ -209,17 +209,21 @@ impl Database {
         let pool = self.pool().await;
         let result = sqlx::query!(
             r#"
-            SELECT 
-                id,
-                date as "date: DateTime<Utc>",
-                start_time as "start_time: DateTime<Utc>",
-                end_time as "end_time: DateTime<Utc>",
-                notes,
-                feedback,
-                timezone_offset_minutes,
-                auto_closed_at as "auto_closed_at: DateTime<Utc>"
-            FROM workouts
-            WHERE id = ? AND user_id = ?
+            SELECT
+                w.id as "id!",
+                w.date as "date: DateTime<Utc>",
+                w.start_time as "start_time: DateTime<Utc>",
+                w.end_time as "end_time: DateTime<Utc>",
+                w.notes,
+                w.feedback,
+                w.timezone_offset_minutes,
+                w.auto_closed_at as "auto_closed_at: DateTime<Utc>",
+                f.running as "running!: bool",
+                f.counts as "counts!: bool",
+                f.duration_minutes as "duration_minutes: i64"
+            FROM workouts w
+            JOIN workout_facts f ON f.workout_id = w.id
+            WHERE w.id = ? AND w.user_id = ?
             "#,
             id,
             user_id
@@ -242,6 +246,9 @@ impl Database {
             exercise_count: None,
             timezone_offset_minutes: result.timezone_offset_minutes,
             auto_closed_at: result.auto_closed_at,
+            running: result.running,
+            counts: result.counts,
+            duration_minutes: result.duration_minutes,
         })
     }
 
@@ -251,24 +258,28 @@ impl Database {
         let pool = self.pool().await;
         let rows = sqlx::query!(
             r#"
-            SELECT 
-                id as "id!",
-                date as "date: DateTime<Utc>",
-                start_time as "start_time: DateTime<Utc>",
-                end_time as "end_time: DateTime<Utc>",
-                notes,
-                feedback,
-                timezone_offset_minutes,
-                auto_closed_at as "auto_closed_at: DateTime<Utc>",
+            SELECT
+                w.id as "id!",
+                w.date as "date: DateTime<Utc>",
+                w.start_time as "start_time: DateTime<Utc>",
+                w.end_time as "end_time: DateTime<Utc>",
+                w.notes,
+                w.feedback,
+                w.timezone_offset_minutes,
+                w.auto_closed_at as "auto_closed_at: DateTime<Utc>",
+                f.running as "running!: bool",
+                f.counts as "counts!: bool",
+                f.duration_minutes as "duration_minutes: i64",
                 (
                     SELECT COUNT(*)
                     FROM exercises e
-                    WHERE e.workout_id = workouts.id
-                      AND e.user_id = workouts.user_id
+                    WHERE e.workout_id = w.id
+                      AND e.user_id = w.user_id
                 ) as "exercise_count!: i64"
-            FROM workouts
-            WHERE user_id = ?
-            ORDER BY date DESC
+            FROM workouts w
+            JOIN workout_facts f ON f.workout_id = w.id
+            WHERE w.user_id = ?
+            ORDER BY w.date DESC
             "#,
             user_id
         )
@@ -291,6 +302,9 @@ impl Database {
                 exercise_count: Some(row.exercise_count),
                 timezone_offset_minutes: row.timezone_offset_minutes,
                 auto_closed_at: row.auto_closed_at,
+                running: row.running,
+                counts: row.counts,
+                duration_minutes: row.duration_minutes,
             })
             .collect();
 
@@ -349,6 +363,11 @@ impl Database {
             .await
     }
 
+    /// Closes every running session whose last activity is at least
+    /// `inactivity_minutes` old. The session ends at that last activity, not at
+    /// the moment the limit ran out, and never before its own start. The end is
+    /// the stored text of one of the two, so it stays in the format every other
+    /// time has.
     pub async fn auto_close_stale_workouts(
         &self,
         inactivity_minutes: i64,
@@ -358,13 +377,14 @@ impl Database {
         let res = sqlx::query!(
             r#"
             UPDATE workouts
-            SET end_time = datetime(COALESCE(last_activity_time, start_time), '+' || ? || ' minutes'),
+            SET end_time = CASE
+                    WHEN last_activity_time > start_time THEN last_activity_time
+                    ELSE start_time
+                END,
                 auto_closed_at = ?
-            WHERE auto_closed_at IS NULL
-              AND end_time <= start_time
+            WHERE id IN (SELECT workout_id FROM workout_facts WHERE running = 1)
               AND (julianday(?) - julianday(COALESCE(last_activity_time, start_time))) * 24 * 60 >= ?
             "#,
-            inactivity_minutes,
             now,
             now,
             inactivity_minutes

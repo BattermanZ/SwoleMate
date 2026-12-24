@@ -493,7 +493,20 @@ pub async fn restore_backup(
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
     match rebuild_sqlite_pool(&db_url).await {
-        Ok(new_pool) => db.replace_pool(new_pool).await,
+        Ok(new_pool) => {
+            // A backup made by an older version lacks what the migrations since
+            // then added, such as the `workout_facts` view every session query
+            // reads. Bring it up to date now, not at the next restart. On a
+            // database that is already current this changes nothing.
+            let migrated = crate::schema::setup_schema(&new_pool).await;
+            db.replace_pool(new_pool).await;
+            if let Err(e) = migrated {
+                error!("Failed to bring the restored database up to date: {}", e);
+                return Err(AppError::InternalError(format!(
+                    "The backup was restored, but bringing it up to the current version failed: {e}"
+                )));
+            }
+        }
         Err(e) => {
             // Genuinely unrecoverable (the database file itself is gone/unopenable).
             error!(

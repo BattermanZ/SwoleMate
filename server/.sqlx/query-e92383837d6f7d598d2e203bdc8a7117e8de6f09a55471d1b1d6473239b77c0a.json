@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT COUNT(*) as \"count!: i64\" FROM workouts WHERE user_id = ? AND end_time <= start_time",
+  "query": "SELECT COUNT(*) as \"count!: i64\" FROM workout_facts WHERE user_id = ? AND running = 1",
   "describe": {
     "columns": [
       {
@@ -16,5 +16,5 @@
       false
     ]
   },
-  "hash": "c98b98e54d7f419db7ff4499fa078d8a53dd30cf1549390f123192254e5cfc12"
+  "hash": "e92383837d6f7d598d2e203bdc8a7117e8de6f09a55471d1b1d6473239b77c0a"
 }

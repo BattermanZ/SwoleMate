@@ -1,5 +1,6 @@
 import type { Exercise, Set, Workout } from '$lib/types';
 import type { UiExercise, UiExerciseSetting, UiSession, UiSet } from '$lib/today/types';
+import { sessionIsRunning } from '$lib/sessions/facts';
 import {
 	decodeTrackingFields,
 	isTrackingFieldsSetting,
@@ -11,7 +12,7 @@ function ms(iso: string): number {
 }
 
 export function workoutIsActive(workout: Workout): boolean {
-	return ms(workout.end_time) <= ms(workout.start_time);
+	return sessionIsRunning(workout);
 }
 
 export function exerciseIsDone(exercise: Exercise): boolean {

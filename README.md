@@ -68,7 +68,7 @@ SwoleMate is built for the gym floor, not for filling in a spreadsheet afterward
 - You sign in with a username and password (cookie session, no third-party auth).
 - You start a session, add exercises, then add sets and notes as you go.
 - Marking an exercise done locks its inputs until you explicitly reopen it, so you can't accidentally edit a finished set mid-workout.
-- If you forget to end a session, the server closes it automatically after 30 minutes of inactivity by default (configurable, see [Configuration](#configuration)). Auto-closed sessions are flagged so you can fix the times later.
+- If you forget to end a session, the server closes it automatically after 30 minutes of inactivity by default (configurable, see [Configuration](#configuration)). An auto-closed session ends at the last thing you logged, and is flagged so you can fix the times later.
 - Everything lives in a SQLite file on your server. Backups are `.tar.gz` snapshots you can download or restore from the UI.
 
 ## Quick start
@@ -213,7 +213,7 @@ Usually a Secure-cookie mismatch: `APP_ENV=production` marks the session cookie 
 The distroless server image runs as a fixed non-root user and cannot `chown` volumes itself. If `./database` or `./backups` on the host are owned by a different UID, either `chown` them to match, or set `user: "1000:1000"` (or your host UID) in the compose file.
 
 **A session I forgot to end shows a strange duration**
-That's expected: the server auto-closes inactive sessions after `AUTO_CLOSE_INACTIVITY_MINUTES` (default 30). Auto-closed sessions are flagged in History so you can edit the start/end times manually.
+The server auto-closes inactive sessions after `AUTO_CLOSE_INACTIVITY_MINUTES` (default 30). It ends the session at the last thing you logged, so a session you walked away from early looks shorter than the time you spent at the gym. Auto-closed sessions are flagged in History so you can edit the start/end times manually. A session closed with nothing logged has no length, and is left out of the session count and the average length.
 
 ## Project structure
 

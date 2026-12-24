@@ -29,11 +29,12 @@ impl Database {
         let pool = self.pool().await;
         let rows = sqlx::query(
             r#"
-            SELECT start_time
-            FROM workouts
-            WHERE user_id = ?
-              AND end_time > start_time
-            ORDER BY start_time ASC
+            SELECT w.start_time
+            FROM workouts w
+            JOIN workout_facts f ON f.workout_id = w.id
+            WHERE w.user_id = ?
+              AND f.counts = 1
+            ORDER BY w.start_time ASC
             "#,
         )
         .bind(user_id)

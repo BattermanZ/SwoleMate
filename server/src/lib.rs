@@ -9,3 +9,4 @@ pub mod oauth;
 pub mod routes;
 pub mod schema;
 pub mod services;
+pub mod session_rules;

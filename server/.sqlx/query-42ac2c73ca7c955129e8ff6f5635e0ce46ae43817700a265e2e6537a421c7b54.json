@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT\n                w.id as \"id!\",\n                w.date as \"date: DateTime<Utc>\",\n                w.start_time as \"start_time: DateTime<Utc>\",\n                w.end_time as \"end_time: DateTime<Utc>\",\n                w.notes,\n                w.feedback,\n                w.timezone_offset_minutes,\n                w.auto_closed_at as \"auto_closed_at: DateTime<Utc>\",\n                f.running as \"running!: bool\",\n                f.counts as \"counts!: bool\",\n                f.duration_minutes as \"duration_minutes: i64\",\n                (\n                    SELECT COUNT(*)\n                    FROM exercises e\n                    WHERE e.workout_id = w.id\n                      AND e.user_id = w.user_id\n                ) as \"exercise_count!: i64\"\n            FROM workouts w\n            JOIN workout_facts f ON f.workout_id = w.id\n            WHERE w.user_id = ?\n            ORDER BY w.date DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "date: DateTime<Utc>",
+        "ordinal": 1,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "start_time: DateTime<Utc>",
+        "ordinal": 2,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "end_time: DateTime<Utc>",
+        "ordinal": 3,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "notes",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "feedback",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "timezone_offset_minutes",
+        "ordinal": 6,
+        "type_info": "Integer"
+      },
+      {
+        "name": "auto_closed_at: DateTime<Utc>",
+        "ordinal": 7,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "running!: bool",
+        "ordinal": 8,
+        "type_info": "Integer"
+      },
+      {
+        "name": "counts!: bool",
+        "ordinal": 9,
+        "type_info": "Integer"
+      },
+      {
+        "name": "duration_minutes: i64",
+        "ordinal": 10,
+        "type_info": "Integer"
+      },
+      {
+        "name": "exercise_count!: i64",
+        "ordinal": 11,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "42ac2c73ca7c955129e8ff6f5635e0ce46ae43817700a265e2e6537a421c7b54"
+}

@@ -148,7 +148,7 @@ fn tool_definitions() -> Value {
     let mut defs = json!([
         {
             "name": "list_workouts",
-            "description": "List the authenticated user's workouts. Use this first when you need workout IDs before fetching details or editing a workout.",
+            "description": "List the authenticated user's workouts. Use this first when you need workout IDs before fetching details or editing a workout. Each workout says whether it is still running (`running`), whether it counts in the statistics (`counts`: it has ended with a length above zero) and its length in whole minutes (`duration_minutes`, null unless it counts). A workout with `auto_closed_at` was closed by the app after inactivity and ends at its last activity.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -202,7 +202,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_workout_stats",
-            "description": "Fetch aggregate workout statistics for the authenticated user. Requires progress.read scope.",
+            "description": "Fetch aggregate workout statistics for the authenticated user. Only workouts that count enter them: ended, with a length above zero, the ones the app closed by itself included. average_duration_minutes is in whole minutes. Requires progress.read scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},

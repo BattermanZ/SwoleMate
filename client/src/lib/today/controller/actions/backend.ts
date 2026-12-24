@@ -1,5 +1,6 @@
 import { getWorkout, getWorkouts } from '$lib/api';
 import { kvSet } from '$lib/offline/storage';
+import { sessionCounts } from '$lib/sessions/facts';
 import { toUiSession, workoutIsActive } from '$lib/today/backend';
 import { get } from 'svelte/store';
 import {
@@ -91,7 +92,9 @@ export async function refreshFromBackend(state: TodayState) {
 			}
 		}
 
-		const completed = workouts.filter((w) => w.id != null && !workoutIsActive(w)).slice(0, 2);
+		// The past sessions are the ones that count: one the app closed with
+		// nothing logged has nothing to recall.
+		const completed = workouts.filter((w) => w.id != null && sessionCounts(w)).slice(0, 2);
 		const recent = await Promise.all(completed.map((w) => getWorkout(w.id!)));
 		const nextRecent = recent.map((d) => toUiSession(d.workout, d.exercises));
 		state.recentSessions.set(nextRecent);

@@ -10,6 +10,10 @@ export interface Workout {
 	auto_closed_at?: string | null;
 	exercise_count?: number;
 	timezone_offset_minutes?: number | null;
+	// The server's three facts of a session. Read them through $lib/sessions/facts.
+	running: boolean; // not ended, and not closed by the app
+	counts: boolean; // ended with a length above zero
+	duration_minutes: number | null; // whole minutes, null unless it counts
 }
 
 export interface Exercise {
@@ -160,7 +164,7 @@ export interface StartWorkoutFromTemplateRequest {
 
 export interface WorkoutStats {
 	total_workouts: number;
-	average_duration_minutes: number;
+	average_duration_minutes: number; // whole minutes, over the sessions that count
 	feedback_distribution: {
 		good: number;
 		neutral: number;

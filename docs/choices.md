@@ -26,3 +26,17 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** a correction never moves the fields under your fingers, and nothing but the logged sets is kept for a reload.
 - **Other option:** move the fields to the corrected values at once, so that a reload never changes them.
 - **Ticket:** #25.
+
+## A session with nothing logged does not count
+
+- **What you see:** Progress and History show the same number of sessions and the same average length. A session the app closed by itself with nothing logged after its start, and the session that is still running, are in neither figure. History still lists them, the closed one with its "Auto-closed" label and "—m" for its length. So History's "Total" can be lower than the number of rows under it. Today's "Past 2 sessions" skips them too.
+- **Chosen:** a session counts once it has ended with a length above zero. A session closed with nothing logged ends when it started, so it has no length. On the copy of 24 December 2026 that is 2 of the 27 auto-closed sessions, and no session was running. Before, History counted every session and Progress left out those with no length.
+- **Other option:** count every ended session, the empty ones as sessions of 0 minutes, which pulls the average length down.
+- **Ticket:** #22.
+
+## An auto-closed session from before the app kept a last activity ends at its last exercise
+
+- **What you see:** one old session with the "Auto-closed" label now lasts 39 minutes. It showed 30.
+- **Chosen:** the app closed that session before it kept the time of the last thing logged, and filled that time with the session's start. Ending it there would give it no length and take its 8 exercises and 26 sets out of the session count. It ends at the latest time one of its exercises carries. On the copy of 24 December 2026 this is 1 session of the 27.
+- **Other option:** end it at its start like a session with nothing logged, so that it does not count.
+- **Ticket:** #22.
