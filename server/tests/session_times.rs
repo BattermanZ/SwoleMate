@@ -32,6 +32,8 @@ impl ScratchEnv {
         std::env::set_current_dir(temp_dir.path()).expect("set_current_dir");
         std::env::set_var("DATABASE_URL", "sqlite:database/swolemate.db");
         std::env::set_var("APP_ENV", "test");
+        // The limit is the default unless a test sets another.
+        std::env::remove_var("AUTO_CLOSE_INACTIVITY_MINUTES");
         // The first setup creates the admin account. Its password is put together
         // here and used nowhere.
         std::env::set_var("BOOTSTRAP_ADMIN_USERNAME", "admin");
@@ -49,6 +51,7 @@ impl ScratchEnv {
 
 impl Drop for ScratchEnv {
     fn drop(&mut self) {
+        std::env::remove_var("AUTO_CLOSE_INACTIVITY_MINUTES");
         let _ = std::env::set_current_dir(&self.prev_dir);
     }
 }
@@ -210,9 +213,9 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
         },
     )
     .await;
-    // Something touched the session weeks after it was closed, so the stored last
-    // activity is no longer what the end was made from: the old end less the
-    // 30 minutes is the earlier of the two.
+    // Something was logged in the session weeks after it was closed, so the stored
+    // last activity is no longer what the end was made from: the end is the old
+    // end less the limit, 30 minutes.
     let touched_later = insert_session(
         &pool,
         user,
@@ -237,7 +240,7 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
     )
     .await;
     // Older than the last-activity time: version 7 filled it with the start, yet
-    // the session holds exercises, and the last of them ended at 17:39:40.
+    // the session holds exercises, and the last of them ended at 17:52:10.
     let before_last_activity_existed = insert_session(
         &pool,
         user,
@@ -262,7 +265,7 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
         user,
         before_last_activity_existed,
         "2025-09-01T17:21:00.000+00:00",
-        "2025-09-01T17:39:40.000+00:00",
+        "2025-09-01T17:52:10.000+00:00",
     )
     .await;
 
@@ -318,7 +321,7 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
     );
     assert_eq!(
         stored_end(&pool, before_last_activity_existed).await,
-        "2025-09-01T17:39:40.000+00:00"
+        "2025-09-01T17:52:10.000+00:00"
     );
 
     // Still marked as closed by the app, with the mark untouched.
@@ -382,10 +385,86 @@ async fn version_16_ends_auto_closed_sessions_at_their_last_activity() {
     );
     assert_eq!(
         facts(&pool, before_last_activity_existed).await,
-        (false, true, Some(40))
+        (false, true, Some(52))
     );
     assert_eq!(facts(&pool, ended_by_hand).await, (false, true, Some(45)));
     assert_eq!(facts(&pool, running).await, (true, false, None));
+}
+
+#[actix_web::test]
+async fn version_16_does_not_need_to_know_the_limit_the_app_closed_with() {
+    let _env = ScratchEnv::new();
+    let (pool, user) = version_15_database().await;
+
+    // Closed under a limit of 10 minutes: the old end is the last activity plus
+    // 10 minutes, cut to the second.
+    let closed_after_10 = insert_session(
+        &pool,
+        user,
+        SessionRow {
+            start: "2026-08-03T17:00:00.000+00:00",
+            end: "2026-08-03 17:50:12",
+            last_activity: Some("2026-08-03T17:40:12.750+00:00"),
+            auto_closed_at: Some(CLOSED_AT),
+        },
+    )
+    .await;
+    // Closed under a limit of two hours.
+    let closed_after_120 = insert_session(
+        &pool,
+        user,
+        SessionRow {
+            start: "2026-08-04T17:00:00.000+00:00",
+            end: "2026-08-04 19:25:00",
+            last_activity: Some("2026-08-04T17:25:00.250+00:00"),
+            auto_closed_at: Some(CLOSED_AT),
+        },
+    )
+    .await;
+
+    schema::setup_schema(&pool)
+        .await
+        .expect("setup_schema applies version 16");
+
+    // Each ends at its stored last activity, which lies before the old end.
+    assert_eq!(
+        stored_end(&pool, closed_after_10).await,
+        "2026-08-03T17:40:12.750+00:00"
+    );
+    assert_eq!(
+        stored_end(&pool, closed_after_120).await,
+        "2026-08-04T17:25:00.250+00:00"
+    );
+}
+
+#[actix_web::test]
+async fn version_16_takes_the_limit_in_force_when_the_last_activity_moved_later() {
+    let _env = ScratchEnv::new();
+    std::env::set_var("AUTO_CLOSE_INACTIVITY_MINUTES", "10");
+    let (pool, user) = version_15_database().await;
+
+    // Closed under the limit of 10 minutes, then logged into weeks later: only
+    // the old end says where the session ended.
+    let touched_later = insert_session(
+        &pool,
+        user,
+        SessionRow {
+            start: "2026-08-05T17:00:00.000+00:00",
+            end: "2026-08-05 17:50:00",
+            last_activity: Some("2026-09-01T09:00:00.000+00:00"),
+            auto_closed_at: Some(CLOSED_AT),
+        },
+    )
+    .await;
+
+    schema::setup_schema(&pool)
+        .await
+        .expect("setup_schema applies version 16");
+
+    assert_eq!(
+        stored_end(&pool, touched_later).await,
+        "2026-08-05T17:40:00+00:00"
+    );
 }
 
 #[actix_web::test]
@@ -406,6 +485,34 @@ async fn version_16_rewrites_a_stray_time_without_moving_it() {
     )
     .await;
 
+    // Still running, with only its end written another way. Rewritten with a
+    // fraction the start does not have, the end would sort after the start and
+    // the session would pass for an ended one.
+    let running = insert_session(
+        &pool,
+        user,
+        SessionRow {
+            start: "2026-07-02T10:00:00+00:00",
+            end: "2026-07-02T10:00:00Z",
+            last_activity: Some("2026-07-02T10:20:00.123456789Z"),
+            auto_closed_at: None,
+        },
+    )
+    .await;
+    // Marked as closed by the app, but its end is not one the old auto-close
+    // wrote: it keeps its instant like any other time.
+    let closed_elsewhere = insert_session(
+        &pool,
+        user,
+        SessionRow {
+            start: "2026-07-03T10:00:00.000+00:00",
+            end: "2026-07-03T10:50:00Z",
+            last_activity: Some("2026-07-03T10:20:00.000+00:00"),
+            auto_closed_at: Some(CLOSED_AT),
+        },
+    )
+    .await;
+
     schema::setup_schema(&pool)
         .await
         .expect("setup_schema applies version 16");
@@ -413,14 +520,31 @@ async fn version_16_rewrites_a_stray_time_without_moving_it() {
     assert_eq!(
         stored_times(&pool, stray).await,
         [
-            Some("2026-07-01T10:00:00.000+00:00".to_string()),
-            Some("2026-07-01T10:00:00.000+00:00".to_string()),
+            Some("2026-07-01T10:00:00+00:00".to_string()),
+            Some("2026-07-01T10:00:00+00:00".to_string()),
             Some("2026-07-01T10:45:40.250+00:00".to_string()),
             None,
             None,
         ]
     );
     assert_eq!(facts(&pool, stray).await, (false, true, Some(46)));
+
+    assert_eq!(
+        stored_times(&pool, running).await,
+        [
+            Some("2026-07-02T10:00:00+00:00".to_string()),
+            Some("2026-07-02T10:00:00+00:00".to_string()),
+            Some("2026-07-02T10:00:00+00:00".to_string()),
+            Some("2026-07-02T10:20:00.123456789+00:00".to_string()),
+            None,
+        ]
+    );
+    assert_eq!(facts(&pool, running).await, (true, false, None));
+
+    assert_eq!(
+        stored_end(&pool, closed_elsewhere).await,
+        "2026-07-03T10:50:00+00:00"
+    );
 }
 
 #[actix_web::test]
@@ -459,7 +583,12 @@ async fn version_16_refuses_a_time_it_cannot_read_and_changes_nothing() {
         "the error says how many values are wrong: {err}"
     );
 
-    // Nothing was applied: no marker, and the auto-closed session is as it was.
+    // Nothing was applied: no backup was taken, there is no marker, and the
+    // auto-closed session is as it was.
+    let backups = std::fs::read_dir("backups")
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(backups, 0, "a refused migration leaves no backup behind");
     let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_version WHERE version = 16")
         .fetch_one(&pool)
         .await

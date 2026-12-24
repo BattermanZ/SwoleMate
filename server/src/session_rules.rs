@@ -23,7 +23,7 @@
 
 use crate::backup;
 use chrono::{DateTime, Duration, NaiveDateTime, SecondsFormat, Utc};
-use sqlx::{Pool, Row, Sqlite, SqliteConnection};
+use sqlx::{Pool, Row, Sqlite};
 
 pub const WORKOUT_FACTS_VIEW: &str = r#"
 CREATE VIEW workout_facts AS
@@ -39,10 +39,15 @@ SELECT
 FROM workouts
 "#;
 
-/// The inactivity limit the auto-close ran with before version 16. Every
-/// auto-closed session of the data of 24 December 2026 ended 30 minutes after
-/// its last activity.
-const OLD_INACTIVITY_LIMIT_MINUTES: i64 = 30;
+/// The inactivity limit the auto-close runs with: the setting
+/// `AUTO_CLOSE_INACTIVITY_MINUTES`, 30 when it is not set. 0 turns the
+/// auto-close off.
+pub fn inactivity_limit_minutes() -> i64 {
+    std::env::var("AUTO_CLOSE_INACTIVITY_MINUTES")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(30)
+}
 
 /// The time columns of the sessions table.
 const TIME_COLUMNS: [&str; 5] = [
@@ -52,85 +57,234 @@ const TIME_COLUMNS: [&str; 5] = [
     "last_activity_time",
     "auto_closed_at",
 ];
+const START_TIME: usize = 1;
+const END_TIME: usize = 2;
+const LAST_ACTIVITY_TIME: usize = 3;
+const AUTO_CLOSED_AT: usize = 4;
 
-/// SQL that is true when `column` holds a time in the common format.
-fn is_common_format(column: &str) -> String {
-    const DATE_TIME: &str =
-        "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]";
-    format!(
-        "({column} GLOB '{DATE_TIME}+00:00' \
-         OR ({column} GLOB '{DATE_TIME}.[0-9]*+00:00' \
-             AND substr({column}, 21, length({column}) - 26) NOT GLOB '*[^0-9]*'))"
-    )
+/// How SQLite's `datetime()` writes a time, in UTC. The auto-close wrote the
+/// end of a session that way before version 16, and nothing else did.
+const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
+
+/// True when `text` is a time in the common format.
+fn is_common_format(text: &str) -> bool {
+    let Some(date_time) = text.strip_suffix("+00:00") else {
+        return false;
+    };
+    let (seconds, fraction) = match date_time.split_once('.') {
+        Some((seconds, fraction)) => (seconds, Some(fraction)),
+        None => (date_time, None),
+    };
+    let whole_fraction = match fraction {
+        Some(digits) => !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()),
+        None => true,
+    };
+    seconds.len() == 19
+        && seconds.as_bytes()[10] == b'T'
+        && whole_fraction
+        && DateTime::parse_from_rfc3339(text).is_ok()
 }
 
-fn in_common_format(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::AutoSi, false)
+/// A time of the database: the text to store, and the instant it names.
+#[derive(Clone)]
+struct StoredTime {
+    text: String,
+    at: DateTime<Utc>,
 }
 
-/// The stored text when it is already in the common format, else the instant
-/// written in it.
-fn text_in_common_format(text: &str, at: DateTime<Utc>) -> String {
-    let common = text.as_bytes().get(10) == Some(&b'T')
-        && text.ends_with("+00:00")
-        && DateTime::parse_from_rfc3339(text).is_ok();
-    if common {
-        text.to_string()
-    } else {
-        in_common_format(at)
+impl StoredTime {
+    /// The instant as sqlx writes one, so with no fraction when it has none.
+    fn of(at: DateTime<Utc>) -> Self {
+        Self {
+            text: at.to_rfc3339_opts(SecondsFormat::AutoSi, false),
+            at,
+        }
     }
-}
 
-/// Reads a stored time: the common format, or the `YYYY-MM-DD HH:MM:SS` in UTC
-/// that SQLite's `datetime()` writes.
-fn read_time(text: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(text)
-        .map(|at| at.with_timezone(&Utc))
-        .or_else(|_| {
-            NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S").map(|at| at.and_utc())
+    /// Reads a stored time, written in RFC 3339 or the way `datetime()` writes
+    /// one. A text already in the common format is kept to the letter, and any
+    /// other becomes the same instant in that format.
+    fn read(text: &str) -> Option<Self> {
+        let at = DateTime::parse_from_rfc3339(text)
+            .map(|at| at.with_timezone(&Utc))
+            .or_else(|_| {
+                NaiveDateTime::parse_from_str(text, DATETIME_FORMAT).map(|at| at.and_utc())
+            })
+            .ok()?;
+        Some(if is_common_format(text) {
+            Self {
+                text: text.to_string(),
+                at,
+            }
+        } else {
+            Self::of(at)
         })
-        .ok()
+    }
 }
 
 /// Where a session the app closed before version 16 really ended.
 ///
 /// The old auto-close wrote the last activity plus the inactivity limit, cut to
-/// the second. So the end is the stored last activity, unless something moved
-/// that time after the session was closed: then it is the old end less the
-/// limit. A session from before the last-activity time existed has its start
-/// there, and ends at its latest exercise instead. No session ends before it
-/// starts.
-///
-/// Each time is given as the stored text and its instant, and the text of the
-/// one chosen is returned, so that the end is that same text.
+/// the second. A stored last activity that lies before that old end is the one
+/// the end was made from, whatever the limit was, and the session ends there.
+/// One that lies after it was moved by something logged after the close: then
+/// the end is the old end less `old_limit`. When that leaves the session no
+/// length, it ends at the latest time one of its exercises carries, which is
+/// the case of a session from before the last-activity time existed. No session
+/// ends before it starts.
 fn corrected_end(
-    start: (&str, DateTime<Utc>),
+    start: &StoredTime,
     old_end: DateTime<Utc>,
-    last_activity: Option<(&str, DateTime<Utc>)>,
-    latest_exercise: Option<(&str, DateTime<Utc>)>,
+    last_activity: Option<&StoredTime>,
+    latest_exercise: Option<&StoredTime>,
+    old_limit: Duration,
 ) -> String {
-    let old_end_less_limit = old_end - Duration::minutes(OLD_INACTIVITY_LIMIT_MINUTES);
-    let (text, at) = match last_activity {
-        // Within the second the old end was cut to: the stored value is the one.
-        Some((text, at)) if at < old_end_less_limit + Duration::seconds(1) => {
-            (text.to_string(), at)
-        }
-        _ => (in_common_format(old_end_less_limit), old_end_less_limit),
+    let by_activity = match last_activity {
+        Some(last_activity) if last_activity.at < old_end => last_activity.clone(),
+        _ => StoredTime::of(old_end - old_limit),
     };
-    if at > start.1 {
-        return text;
+    if by_activity.at > start.at {
+        return by_activity.text;
     }
     match latest_exercise {
-        Some((text, at)) if at > start.1 => text.to_string(),
-        _ => start.0.to_string(),
+        Some(exercise) if exercise.at > start.at => exercise.text.clone(),
+        _ => start.text.clone(),
     }
 }
 
-/// Schema version 16. In one transaction: every time of the sessions table gets
-/// the common format, the sessions the app closed by itself end at their last
-/// activity, and the view is created. It fails, and changes nothing, when a
-/// time cannot be read.
+/// One time to write: the session, the column and the new text.
+struct TimeChange {
+    id: i64,
+    column: &'static str,
+    text: String,
+}
+
+/// What version 16 will write, worked out before anything is changed.
+struct TimePlan {
+    changes: Vec<TimeChange>,
+    corrected_ends: u64,
+    unreadable: u64,
+}
+
+async fn all_session_times(
+    executor: impl sqlx::Executor<'_, Database = Sqlite>,
+) -> Result<Vec<(i64, [Option<String>; 5])>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT id, date, start_time, end_time, last_activity_time, auto_closed_at FROM workouts",
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| (row.get("id"), TIME_COLUMNS.map(|column| row.get(column))))
+        .collect())
+}
+
+/// Reads every time of the sessions table and says what to write: a time
+/// written another way becomes the same instant in the common format, and the
+/// end the old auto-close wrote becomes `corrected_end`.
+async fn plan_session_times(
+    pool: &Pool<Sqlite>,
+    old_limit: Duration,
+) -> Result<TimePlan, sqlx::Error> {
+    let mut plan = TimePlan {
+        changes: Vec::new(),
+        corrected_ends: 0,
+        unreadable: 0,
+    };
+
+    for (id, texts) in all_session_times(pool).await? {
+        if texts.iter().flatten().all(|text| is_common_format(text)) {
+            continue;
+        }
+        let times = texts
+            .each_ref()
+            .map(|text| text.as_deref().and_then(StoredTime::read));
+
+        let end_by_old_auto_close = match &texts[END_TIME] {
+            Some(end) if texts[AUTO_CLOSED_AT].is_some() => {
+                NaiveDateTime::parse_from_str(end, DATETIME_FORMAT).is_ok()
+            }
+            _ => false,
+        };
+
+        for (index, column) in TIME_COLUMNS.into_iter().enumerate() {
+            let Some(text) = &texts[index] else {
+                continue;
+            };
+            let Some(time) = &times[index] else {
+                plan.unreadable += 1;
+                continue;
+            };
+            if index == END_TIME && end_by_old_auto_close {
+                // Without a start there is nothing to correct the end against,
+                // and the start was counted as unreadable.
+                let Some(start) = &times[START_TIME] else {
+                    continue;
+                };
+                let exercise_times: Vec<String> = sqlx::query_scalar(
+                    "SELECT start_time FROM exercises WHERE workout_id = ?1 \
+                     UNION ALL SELECT end_time FROM exercises WHERE workout_id = ?1",
+                )
+                .bind(id)
+                .fetch_all(pool)
+                .await?;
+                let latest_exercise = exercise_times
+                    .iter()
+                    .filter_map(|text| StoredTime::read(text))
+                    .max_by_key(|exercise| exercise.at);
+                plan.changes.push(TimeChange {
+                    id,
+                    column,
+                    text: corrected_end(
+                        start,
+                        time.at,
+                        times[LAST_ACTIVITY_TIME].as_ref(),
+                        latest_exercise.as_ref(),
+                        old_limit,
+                    ),
+                });
+                plan.corrected_ends += 1;
+            } else if time.text != *text {
+                plan.changes.push(TimeChange {
+                    id,
+                    column,
+                    text: time.text.clone(),
+                });
+            }
+        }
+    }
+    Ok(plan)
+}
+
+fn values(count: u64) -> String {
+    format!("{count} time value{}", if count == 1 { "" } else { "s" })
+}
+
+/// Schema version 16: every time of the sessions table gets the common format,
+/// the sessions the app closed by itself end at their last activity, and the
+/// view is created.
+///
+/// It reads everything first, and refuses before the backup and before any
+/// write when a time cannot be read. The writes, the view and the version
+/// marker are one transaction, which ends with a check that every time now has
+/// the common format.
 pub async fn migrate_session_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+    // The limit the old auto-close ran with is the one in force now, as far as
+    // anyone can tell. It only matters for a session whose last activity moved
+    // after the app closed it.
+    let old_limit = Duration::minutes(match inactivity_limit_minutes() {
+        minutes if minutes > 0 => minutes,
+        _ => 30,
+    });
+    let plan = plan_session_times(pool, old_limit).await?;
+    if plan.unreadable > 0 {
+        return Err(sqlx::Error::Protocol(format!(
+            "schema v16: {} of the sessions table cannot be read as a time. Nothing was changed.",
+            values(plan.unreadable)
+        )));
+    }
+
     let session_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workouts")
         .fetch_one(pool)
         .await?;
@@ -141,29 +295,29 @@ pub async fn migrate_session_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
     }
 
     let mut tx = pool.begin().await?;
-
-    rewrite_stray_times(&mut tx).await?;
-    let corrected = correct_auto_closed_ends(&mut tx).await?;
-
-    let not_common = TIME_COLUMNS
-        .iter()
-        .map(|column| {
-            format!(
-                "SUM({column} IS NOT NULL AND NOT {})",
-                is_common_format(column)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" + ");
-    let wrong: i64 = sqlx::query_scalar(&format!("SELECT COALESCE({not_common}, 0) FROM workouts"))
-        .fetch_one(&mut *tx)
+    for change in &plan.changes {
+        // The column is one of TIME_COLUMNS, never text from outside.
+        sqlx::query(&format!(
+            "UPDATE workouts SET {} = ? WHERE id = ?",
+            change.column
+        ))
+        .bind(&change.text)
+        .bind(change.id)
+        .execute(&mut *tx)
         .await?;
-    if wrong > 0 {
+    }
+
+    let not_common = all_session_times(&mut *tx)
+        .await?
+        .iter()
+        .flat_map(|(_, texts)| texts.iter().flatten())
+        .filter(|text| !is_common_format(text))
+        .count() as u64;
+    if not_common > 0 {
         return Err(sqlx::Error::Protocol(format!(
-            "schema v16: {wrong} time value{} of the sessions table {} not in the common format \
-             (RFC 3339 with T and +00:00) and cannot be read",
-            if wrong == 1 { "" } else { "s" },
-            if wrong == 1 { "is" } else { "are" },
+            "schema v16: {} of the sessions table would not be in the common format \
+             (RFC 3339 with T and +00:00). Nothing was changed.",
+            values(not_common)
         )));
     }
 
@@ -176,91 +330,11 @@ pub async fn migrate_session_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
         .await?;
     tx.commit().await?;
 
-    if corrected > 0 {
-        log::info!("schema v16: {corrected} auto-closed session(s) now end at their last activity");
-    }
-    Ok(())
-}
-
-/// A time SQLite can read but that is written another way, such as with `Z` or
-/// another offset, becomes the same instant in the common format. The end of a
-/// session the app closed is left to `correct_auto_closed_ends`.
-async fn rewrite_stray_times(tx: &mut SqliteConnection) -> Result<(), sqlx::Error> {
-    const REWRITTEN: &str = "strftime('%Y-%m-%dT%H:%M:%f+00:00', {column})";
-    for column in TIME_COLUMNS {
-        let rewritten = REWRITTEN.replace("{column}", column);
-        let only = if column == "end_time" {
-            "AND auto_closed_at IS NULL"
-        } else {
-            ""
-        };
-        sqlx::query(&format!(
-            "UPDATE workouts SET {column} = {rewritten} \
-             WHERE {column} IS NOT NULL AND NOT {} AND {rewritten} IS NOT NULL {only}",
-            is_common_format(column)
-        ))
-        .execute(&mut *tx)
-        .await?;
-    }
-    Ok(())
-}
-
-/// Rewrites the end of every session the old auto-close closed, which are the
-/// auto-closed ones whose end is not in the common format. Returns how many.
-async fn correct_auto_closed_ends(tx: &mut SqliteConnection) -> Result<u64, sqlx::Error> {
-    let rows = sqlx::query(&format!(
-        "SELECT id, start_time, end_time, last_activity_time FROM workouts \
-         WHERE auto_closed_at IS NOT NULL AND NOT {}",
-        is_common_format("end_time")
-    ))
-    .fetch_all(&mut *tx)
-    .await?;
-
-    let mut corrected = 0;
-    for row in rows {
-        let id: i64 = row.get("id");
-        let start_text: String = row.get("start_time");
-        let end_text: String = row.get("end_time");
-        let last_activity_text: Option<String> = row.get("last_activity_time");
-
-        // A time that cannot be read stays as it is, and the check that follows
-        // refuses the migration.
-        let (Some(start), Some(old_end)) = (read_time(&start_text), read_time(&end_text)) else {
-            continue;
-        };
-        let last_activity = last_activity_text
-            .as_deref()
-            .and_then(|text| read_time(text).map(|at| (text, at)));
-
-        let exercise_times: Vec<String> = sqlx::query_scalar(
-            "SELECT start_time FROM exercises WHERE workout_id = ?1 \
-             UNION ALL SELECT end_time FROM exercises WHERE workout_id = ?1",
-        )
-        .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
-        // An exercise's time keeps its own text, as the last activity does.
-        let latest_exercise = exercise_times
-            .iter()
-            .filter_map(|text| read_time(text).map(|at| (text.as_str(), at)))
-            .max_by_key(|(_, at)| *at)
-            .map(|(text, at)| (text_in_common_format(text, at), at));
-        let latest_exercise = latest_exercise
-            .as_ref()
-            .map(|(text, at)| (text.as_str(), *at));
-
-        let end = corrected_end(
-            (&start_text, start),
-            old_end,
-            last_activity,
-            latest_exercise,
+    if plan.corrected_ends > 0 {
+        log::info!(
+            "schema v16: {} auto-closed session(s) now end at their last activity",
+            plan.corrected_ends
         );
-        sqlx::query("UPDATE workouts SET end_time = ? WHERE id = ?")
-            .bind(end)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        corrected += 1;
     }
-    Ok(corrected)
+    Ok(())
 }

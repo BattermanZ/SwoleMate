@@ -438,17 +438,7 @@ async fn create_workout_with_times(
     start_time: chrono::DateTime<chrono::Utc>,
     end_time: chrono::DateTime<chrono::Utc>,
 ) -> i64 {
-    let req = with_cookie(test::TestRequest::post(), cookie)
-        .uri("/api/workouts")
-        .set_json(json!({
-            "date": start_time,
-            "start_time": start_time,
-            "timezone_offset_minutes": 0
-        }))
-        .to_request();
-    let workout_id = json_body(test::call_service(app, req).await).await["id"]
-        .as_i64()
-        .expect("workout id");
+    let workout_id = create_running_workout(app, cookie, start_time).await;
 
     let req = with_cookie(test::TestRequest::put(), cookie)
         .uri(&format!("/api/workouts/{workout_id}/end"))
@@ -481,6 +471,23 @@ async fn create_running_workout(
     let resp = test::call_service(app, req).await;
     assert_eq!(resp.status(), 201);
     json_body(resp).await["id"].as_i64().expect("workout id")
+}
+
+/// A password for an account of one test, put together here and kept nowhere.
+fn a_test_password() -> String {
+    ["only", "for", "this", "test"].join("-")
+}
+
+/// Puts a session's last activity at a moment of the test's choosing, as if the
+/// last thing logged in it had been logged then.
+async fn set_last_activity(db: &Database, workout_id: i64, at: chrono::DateTime<chrono::Utc>) {
+    let done = sqlx::query("UPDATE workouts SET last_activity_time = ? WHERE id = ?")
+        .bind(at)
+        .bind(workout_id)
+        .execute(&db.pool().await)
+        .await
+        .expect("set the last activity");
+    assert_eq!(done.rows_affected(), 1);
 }
 
 /// Adds an exercise and leaves it open, which moves the session's last activity
@@ -900,13 +907,15 @@ async fn workout_stats_exclude_in_progress_zero_duration_workouts() {
     let end = start + chrono::Duration::minutes(40);
     create_workout_with_times(&app, &cookie, start, end).await;
 
-    // One session the app closes by itself, 50 minutes after it started: its last
-    // activity is the exercise added now.
-    let stale_start = chrono::Utc::now() - chrono::Duration::minutes(50);
+    // One session the app closes by itself. The last thing logged in it came 50
+    // minutes after its start, on the same day, so that the test does not depend
+    // on the hour it runs at.
+    let stale_start = start + chrono::Duration::days(1);
     let stale_id = create_running_workout(&app, &cookie, stale_start).await;
-    add_exercise_to_workout(&app, &cookie, stale_id, "Squat", chrono::Utc::now()).await;
+    add_exercise_to_workout(&app, &cookie, stale_id, "Squat", stale_start).await;
+    set_last_activity(&db, stale_id, stale_start + chrono::Duration::minutes(50)).await;
     assert_eq!(
-        db.auto_close_stale_workouts(0).await.expect("auto close"),
+        db.auto_close_stale_workouts(30).await.expect("auto close"),
         1
     );
 
@@ -929,19 +938,21 @@ async fn the_agent_door_reports_the_session_figures_of_the_api() {
     let _env = TestEnv::new();
     let (db, admin_cookie, app) = setup_test_app().await;
 
-    create_user_as_admin(&app, &admin_cookie, "figures", "passwordpassword").await;
-    let cookie = login_cookie_active(&app, "figures", "passwordpassword").await;
+    let password = a_test_password();
+    create_user_as_admin(&app, &admin_cookie, "figures", &password).await;
+    let cookie = login_cookie_active(&app, "figures", &password).await;
 
     // Ended by hand after 40 minutes; closed by the app 50 minutes in; closed by
     // the app with nothing logged; and one still running.
     let start: chrono::DateTime<chrono::Utc> = "2026-03-02T10:00:00Z".parse().unwrap();
     create_workout_with_times(&app, &cookie, start, start + chrono::Duration::minutes(40)).await;
-    let stale_start = chrono::Utc::now() - chrono::Duration::minutes(50);
+    let stale_start = start + chrono::Duration::days(1);
     let stale_id = create_running_workout(&app, &cookie, stale_start).await;
-    add_exercise_to_workout(&app, &cookie, stale_id, "Squat", chrono::Utc::now()).await;
-    create_running_workout(&app, &cookie, start + chrono::Duration::days(1)).await;
+    add_exercise_to_workout(&app, &cookie, stale_id, "Squat", stale_start).await;
+    set_last_activity(&db, stale_id, stale_start + chrono::Duration::minutes(50)).await;
+    create_running_workout(&app, &cookie, start + chrono::Duration::days(2)).await;
     assert_eq!(
-        db.auto_close_stale_workouts(0).await.expect("auto close"),
+        db.auto_close_stale_workouts(30).await.expect("auto close"),
         2
     );
     create_running_workout(&app, &cookie, chrono::Utc::now()).await;
@@ -999,6 +1010,17 @@ async fn the_agent_door_reports_the_session_figures_of_the_api() {
     let lengths: Vec<Option<i64>> = api_facts.iter().map(|row| row.3).collect();
     assert_eq!(lengths, vec![Some(40), Some(50), None, None]);
     assert_eq!(api_facts.iter().filter(|row| row.1).count(), 1);
+
+    // The count and the average of Progress are those of the listed sessions
+    // that count, which is how History works its own out.
+    let counted: Vec<i64> = api_facts
+        .iter()
+        .filter(|row| row.2)
+        .filter_map(|row| row.3)
+        .collect();
+    assert_eq!(api_stats["total_workouts"], counted.len());
+    let mean = counted.iter().sum::<i64>() as f64 / counted.len() as f64;
+    assert_eq!(api_stats["average_duration_minutes"], mean.round() as i64);
 }
 
 #[actix_web::test]
@@ -1766,21 +1788,22 @@ async fn workouts_are_auto_closed_after_inactivity_and_marked() {
     let _user_id = create_user_as_admin(&app, &admin_cookie, "u6", "passwordpassword").await;
     let cookie = login_cookie_active(&app, "u6", "passwordpassword").await;
 
-    // Started two hours ago, and something was logged just now.
+    // Started two hours ago. The last thing logged in it came 75 minutes in,
+    // which is 45 minutes ago.
     let start = chrono::Utc::now() - chrono::Duration::hours(2);
+    let last_logged = start + chrono::Duration::minutes(75);
     let workout_id = create_running_workout(&app, &cookie, start).await;
-    let before_activity = chrono::Utc::now();
-    add_exercise_to_workout(&app, &cookie, workout_id, "Row", before_activity).await;
-    let after_activity = chrono::Utc::now();
+    add_exercise_to_workout(&app, &cookie, workout_id, "Row", last_logged).await;
+    set_last_activity(&db, workout_id, last_logged).await;
 
     // Active within the limit: left alone.
     assert_eq!(
-        db.auto_close_stale_workouts(30).await.expect("auto close"),
+        db.auto_close_stale_workouts(60).await.expect("auto close"),
         0
     );
     // Past the limit: closed.
     assert_eq!(
-        db.auto_close_stale_workouts(0).await.expect("auto close"),
+        db.auto_close_stale_workouts(30).await.expect("auto close"),
         1
     );
 
@@ -1799,13 +1822,13 @@ async fn workouts_are_auto_closed_after_inactivity_and_marked() {
     let end_time = chrono::DateTime::parse_from_rfc3339(workout["end_time"].as_str().unwrap())
         .unwrap()
         .with_timezone(&chrono::Utc);
-    assert!(
-        before_activity <= end_time && end_time <= after_activity,
-        "expected the end at the last activity; {before_activity} <= {end_time} <= {after_activity}"
+    assert_eq!(
+        end_time, last_logged,
+        "the end is the last activity, with no limit added and not the moment of closing"
     );
     assert_eq!(workout["running"], false);
     assert_eq!(workout["counts"], true);
-    assert_eq!(workout["duration_minutes"], 120);
+    assert_eq!(workout["duration_minutes"], 75);
 
     let new_end = start_time + chrono::Duration::minutes(45);
     let req = with_cookie(test::TestRequest::put(), &cookie)
@@ -1831,8 +1854,9 @@ async fn a_session_auto_closed_with_nothing_logged_is_not_running_and_does_not_c
     let _env = TestEnv::new();
     let (db, admin_cookie, app) = setup_test_app().await;
 
-    create_user_as_admin(&app, &admin_cookie, "u7", "passwordpassword").await;
-    let cookie = login_cookie_active(&app, "u7", "passwordpassword").await;
+    let password = a_test_password();
+    create_user_as_admin(&app, &admin_cookie, "u7", &password).await;
+    let cookie = login_cookie_active(&app, "u7", &password).await;
 
     let req = with_cookie(test::TestRequest::post(), &cookie)
         .uri("/api/templates")
@@ -1891,6 +1915,25 @@ async fn a_session_auto_closed_with_nothing_logged_is_not_running_and_does_not_c
         .to_request();
     let stats = json_body(test::call_service(&app, req).await).await;
     assert_eq!(stats["total_workouts"], 0);
+
+    // Saving its times back as they are, as an agent adding a note does, types no
+    // end: the session keeps its mark and does not start running again.
+    let req = with_cookie(test::TestRequest::put(), &cookie)
+        .uri(&format!("/api/workouts/{stale_id}/times"))
+        .set_json(json!({
+            "start_time": listed["start_time"],
+            "end_time": listed["end_time"],
+            "notes": "Left early"
+        }))
+        .to_request();
+    assert!(test::call_service(&app, req).await.status().is_success());
+    let req = with_cookie(test::TestRequest::get(), &cookie)
+        .uri(&format!("/api/workouts/{stale_id}"))
+        .to_request();
+    let saved = json_body(test::call_service(&app, req).await).await;
+    assert_eq!(saved["workout"]["notes"], "Left early");
+    assert!(saved["workout"]["auto_closed_at"].is_string());
+    assert_eq!(saved["workout"]["running"], false);
 
     // A new session starts, and it is the running one.
     let req = with_cookie(test::TestRequest::post(), &cookie)

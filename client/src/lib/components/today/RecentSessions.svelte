@@ -20,14 +20,6 @@
 		onAddExercise?: (payload: AddPayload) => void;
 	}
 	let { sessions, canAdd = false, disabled = false, onAddExercise }: Props = $props();
-
-	function durationMinutes(session: UiSession): number | null {
-		if (!session.endedAt) return null;
-		const start = new Date(session.startedAt).getTime();
-		const end = new Date(session.endedAt).getTime();
-		const diff = Math.max(0, end - start);
-		return Math.round(diff / 60_000);
-	}
 </script>
 
 <section class="rs">
@@ -47,8 +39,8 @@
 					<span class="time">
 						{formatTime(session.startedAt)}
 						{#if session.endedAt}– {formatTime(session.endedAt)}{/if}
-						{#if durationMinutes(session) !== null}
-							· {durationMinutes(session)}m
+						{#if session.minutes != null}
+							· {session.minutes}m
 						{/if}
 					</span>
 				</div>

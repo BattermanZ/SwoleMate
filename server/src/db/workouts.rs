@@ -159,6 +159,10 @@ impl Database {
         );
 
         let now = Utc::now();
+        // Times typed by hand replace the app's guess, so the "Auto-closed" mark
+        // goes. An edit that leaves the end at the start types no end: the mark
+        // stays, or the session the app closed would look like it runs again.
+        let keeps_auto_closed_mark = end_time <= start_time;
         let update_notes = notes.is_some();
         let notes_value = notes.unwrap_or(None);
         let update_feedback = feedback.is_some();
@@ -172,7 +176,7 @@ impl Database {
                 start_time = ?,
                 end_time = ?,
                 last_activity_time = ?,
-                auto_closed_at = NULL,
+                auto_closed_at = CASE WHEN ? THEN auto_closed_at ELSE NULL END,
                 notes = CASE WHEN ? THEN ? ELSE notes END,
                 feedback = CASE WHEN ? THEN ? ELSE feedback END
             WHERE id = ? AND user_id = ?
@@ -181,6 +185,7 @@ impl Database {
             start_time,
             end_time,
             now,
+            keeps_auto_closed_mark,
             update_notes,
             notes_value,
             update_feedback,

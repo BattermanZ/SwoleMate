@@ -1,6 +1,6 @@
 import type { Exercise, Set, Workout } from '$lib/types';
 import type { UiExercise, UiExerciseSetting, UiSession, UiSet } from '$lib/today/types';
-import { sessionIsRunning } from '$lib/sessions/facts';
+import { sessionIsRunning, sessionMinutes } from '$lib/sessions/facts';
 import {
 	decodeTrackingFields,
 	isTrackingFieldsSetting,
@@ -75,6 +75,7 @@ export function toUiSession(
 		id,
 		startedAt: workout.start_time,
 		endedAt,
+		minutes: sessionMinutes(workout),
 		notes: workout.notes ?? '',
 		mood: (workout.feedback as UiSession['mood']) ?? undefined,
 		exercises: exercises.map((e) => toUiExercise(e.exercise, e.sets))

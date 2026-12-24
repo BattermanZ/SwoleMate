@@ -31,11 +31,21 @@ export interface SessionSummary {
 	total: number;
 	/** Their average length in whole minutes, null when none counts. */
 	averageMinutes: number | null;
-	/** How many of them started in the 30 days before `now`. */
+	/** How many of them started in the last 30 days, today included. */
 	last30: number;
 }
 
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Where the last 30 days start: at this device's midnight, 29 days before
+ * today. Progress counts its "Last 30 days" from the same moment.
+ */
+function startOfLast30Days(now: number): number {
+	const today = new Date(now);
+	today.setHours(0, 0, 0, 0);
+	return today.getTime() - 29 * DAY_MS;
+}
 
 /**
  * The figures History shows over a list of sessions. Progress shows the same
@@ -45,13 +55,29 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 export function summariseSessions(sessions: Workout[], now: number): SessionSummary {
 	const counted = sessions.filter(sessionCounts);
 	const minutes = counted.reduce((sum, session) => sum + (session.duration_minutes ?? 0), 0);
+	const from = startOfLast30Days(now);
 	const last30 = counted.filter((session) => {
 		const start = new Date(session.start_time).getTime();
-		return Number.isFinite(start) && start >= now - THIRTY_DAYS_MS;
+		return Number.isFinite(start) && start >= from && start < now;
 	}).length;
 	return {
 		total: counted.length,
 		averageMinutes: counted.length ? Math.round(minutes / counted.length) : null,
 		last30
+	};
+}
+
+/**
+ * Orders sessions by length. A session with no length has nothing to compare,
+ * and goes last whichever way the list is sorted.
+ */
+export function byMinutes(order: 'longest' | 'shortest') {
+	return (a: SessionFacts, b: SessionFacts): number => {
+		const aMinutes = sessionMinutes(a);
+		const bMinutes = sessionMinutes(b);
+		if (aMinutes === null || bMinutes === null) {
+			return (aMinutes === null ? 1 : 0) - (bMinutes === null ? 1 : 0);
+		}
+		return order === 'shortest' ? aMinutes - bMinutes : bMinutes - aMinutes;
 	};
 }

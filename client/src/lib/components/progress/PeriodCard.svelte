@@ -81,7 +81,7 @@
 		{/if}
 	</div>
 
-	{#if period.workouts === 0}
+	{#if period.workouts === 0 && period.sets === 0}
 		<div class="empty">No workouts in this period yet.</div>
 	{/if}
 </article>

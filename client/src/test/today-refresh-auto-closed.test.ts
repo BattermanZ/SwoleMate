@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiMocks = vi.hoisted(() => ({
 	getWorkouts: vi.fn(),
-	getWorkout: vi.fn()
+	getWorkout: vi.fn(),
+	createWorkout: vi.fn()
 }));
 
 vi.mock('$lib/api', () => apiMocks);
@@ -12,12 +13,16 @@ vi.mock('$lib/today/controller/offline', () => ({
 	findInProgressOffline: vi.fn(async () => null as unknown),
 	getRecentSessionsStorageKey: vi.fn(() => 'recent'),
 	hydrateOfflineState: vi.fn(async () => undefined),
+	persistInProgressSession: vi.fn(async () => undefined),
 	refreshPendingSyncCount: vi.fn(async () => 0),
 	setOffline: vi.fn()
 }));
 vi.mock('$lib/offline/storage', () => ({ kvSet: vi.fn(async () => undefined) }));
 vi.mock('$lib/offline/todaySessions', () => ({
-	deleteOfflineSession: vi.fn(async () => undefined)
+	deleteOfflineSession: vi.fn(async () => undefined),
+	loadOfflineSession: vi.fn(async () => null),
+	saveOfflineSession: vi.fn(async () => undefined),
+	sessionKeyForId: vi.fn((id: number) => `session:${id}`)
 }));
 vi.mock('$lib/today/controller/actions/plannedTemplate', () => ({
 	clearPlannedTemplate: vi.fn(async () => undefined),
@@ -25,6 +30,7 @@ vi.mock('$lib/today/controller/actions/plannedTemplate', () => ({
 }));
 
 import { refreshFromBackend } from '$lib/today/controller/actions/backend';
+import { createSessionActions } from '$lib/today/controller/actions/session';
 import { createTodayState } from '$lib/today/controller/state';
 import type { Workout } from '$lib/types';
 
@@ -67,11 +73,29 @@ describe('refreshFromBackend and a session the app closed with nothing logged', 
 		expect(get(state.currentSession)).toBeNull();
 	});
 
+	it('lets a new session start afterwards', async () => {
+		apiMocks.createWorkout.mockResolvedValueOnce({ id: 12 });
+		const state = createTodayState();
+		await refreshFromBackend(state);
+
+		const actions = createSessionActions({
+			state,
+			addExercise: vi.fn(async () => undefined),
+			refreshFromBackend: vi.fn(async () => undefined)
+		});
+		await actions.startSession('empty');
+
+		expect(apiMocks.createWorkout).toHaveBeenCalledTimes(1);
+		expect(get(state.currentSession)?.id).toBe(12);
+	});
+
 	it('leaves it out of the past sessions, which are the ones that count', async () => {
 		const state = createTodayState();
 		await refreshFromBackend(state);
 
 		expect(get(state.recentSessions).map((s) => s.id)).toEqual([ENDED.id]);
+		// Its length is the server's figure, not one worked out on this device.
+		expect(get(state.recentSessions)[0].minutes).toBe(45);
 		expect(apiMocks.getWorkout).toHaveBeenCalledTimes(1);
 		expect(apiMocks.getWorkout).toHaveBeenCalledWith(ENDED.id);
 	});

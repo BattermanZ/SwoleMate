@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	byMinutes,
 	sessionCounts,
 	sessionIsRunning,
 	sessionMinutes,
@@ -80,6 +81,29 @@ describe('session facts', () => {
 			averageMinutes: 46,
 			last30: 1
 		});
+	});
+
+	it('starts the last 30 days where Progress does: at midnight, 29 days before today', () => {
+		// Times of this device, as the page reads them.
+		const now = new Date(2026, 5, 10, 12, 0).getTime();
+		const startingAt = (...at: [number, number, number, number, number]): Workout => ({
+			...endedByHand,
+			start_time: new Date(...at).toISOString()
+		});
+		const justInside = startingAt(2026, 4, 12, 0, 30);
+		// Less than 30 times 24 hours before now, yet on the day before the window.
+		const justOutside = startingAt(2026, 4, 11, 23, 30);
+
+		expect(summariseSessions([justInside, justOutside], now).last30).toBe(1);
+	});
+
+	it('sorts by length with the sessions that have none last, either way', () => {
+		const sessions = [autoClosedEmpty, endedByHand, running, autoClosed];
+		const ids = (order: 'longest' | 'shortest') =>
+			[...sessions].sort(byMinutes(order)).map((session) => session.id);
+
+		expect(ids('longest')).toEqual([2, 1, 3, 4]);
+		expect(ids('shortest')).toEqual([1, 2, 3, 4]);
 	});
 
 	it('has no average when no session counts', () => {

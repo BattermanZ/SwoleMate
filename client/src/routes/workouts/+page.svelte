@@ -4,7 +4,7 @@
 	import { logger } from '$lib/logger';
 	import { formatDateRelative } from '$lib/utils/date';
 	import { isWithinRange, resolveDateRange, type DateRangePreset } from '$lib/history/dateRange';
-	import { sessionMinutes, summariseSessions } from '$lib/sessions/facts';
+	import { byMinutes, sessionMinutes, summariseSessions } from '$lib/sessions/facts';
 	import { Btn, Card, Badge, PageHero, MetricTile, Notice } from '$lib/components/ui';
 	import HistoryDesktop from '$lib/components/history/HistoryDesktop.svelte';
 	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
@@ -43,13 +43,7 @@
 
 	let sortedWorkouts = $derived(
 		[...workouts].sort((a, b) => {
-			if (sort === 'longest' || sort === 'shortest') {
-				const ad = sessionMinutes(a);
-				const bd = sessionMinutes(b);
-				const aV = ad ?? Number.POSITIVE_INFINITY;
-				const bV = bd ?? Number.POSITIVE_INFINITY;
-				return sort === 'shortest' ? aV - bV : bV - aV;
-			}
+			if (sort === 'longest' || sort === 'shortest') return byMinutes(sort)(a, b);
 			const at = new Date(a.start_time).getTime();
 			const bt = new Date(b.start_time).getTime();
 			if (sort === 'oldest') return (Number.isFinite(at) ? at : 0) - (Number.isFinite(bt) ? bt : 0);
