@@ -1,11 +1,16 @@
 /**
- * User-facing release notes, newest first. Hand-edited at release time. Keep
- * the wording plain and friendly — these are read by people, not developers.
+ * User-facing release notes, newest first. The entry of the next version is
+ * written as its changes land; the app shows no entry above its own version.
+ * Keep the wording plain and friendly — these are read by people, not
+ * developers.
  */
 export interface ChangelogEntry {
 	/** semver, e.g. "3.2.0" */
 	version: string;
-	/** ISO date, e.g. "2026-06-25" */
+	/**
+	 * ISO date, e.g. "2026-06-25". Empty until `just release-prepare` sets it;
+	 * a test fails a release that leaves it empty.
+	 */
 	date: string;
 	/** short headline */
 	title: string;
@@ -18,9 +23,6 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
 	{
 		version: '3.4.0',
-		// Not released yet: the release sets the date and the final headline. The
-		// app shows no entry above its own version, and a test fails a release
-		// that leaves the date empty.
 		date: '',
 		title: 'Fonts that come with the app',
 		fixes: [

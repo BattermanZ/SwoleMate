@@ -55,6 +55,7 @@ Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards
 | Sign a test browser in to the copy | `just dev-session <label> [account]`, `just dev-session-end <label>` |
 | Photograph screens | `just screens <folder> <path>…`, `just screens-same <before> <after>` |
 | Serve the prototype | `just proto-serve [port]` |
+| Release ("Releasing" below) | `just release-prepare <version>`, `just release-publish <version>` |
 
 - `just dev-start` needs the checkout's own `server.env`. `just check`, `just test` and `just build` need neither that file nor the network, once the dependencies of both halves have been downloaded. A recipe that needs them runs `npm ci` by itself when the lockfile is newer than the last install.
 - The development pair and the pair on the data copy use the same two ports, 2469 and 2470. Starting one stops the other.
@@ -94,10 +95,15 @@ just copy-stop
 
 The live app is public and other people use it. A ticket of the December 2026 round ends at its merged pull request. One gated ticket releases everything on the owner's word (`docs/decisions.md`, "Going live"). Do not build an image, bump a version, merge into `main` or tag unless your ticket is that one.
 
-A release is a squash merge of `development` into `main`, a tag `v<version>`, then `development` realigned to `main`:
+A release is two commands and no step by hand. They are the only thing that writes a version number, merges into `main` or tags.
 
-1. Confirm the squash merge is on the remote `main`.
-2. Stop if the working tree is dirty.
-3. Make a dated backup branch from `development` and push it to every remote.
-4. Reset `development` to `origin/main` and push it with `--force-with-lease` to every remote.
-5. Check the remote `development` and `main`.
+```sh
+just release-prepare <version>   # set the version, check it, push it and open the release pull request
+just release-publish <version>   # only on the owner's word: merge, tag, back up, realign, run the hook
+```
+
+- **`release-prepare`** needs a clean `development`, level with `origin`, and a "What's new" entry for the version with at least one line. It sets the version in the server's and the client's manifest and lock file, dates the entry, and runs `just check` and `just test` on that commit. When one fails it takes the version back and pushes nothing. From its pull request until the release is out, nothing else merges into `development`. A fix that must go in lands on `development` after that pull request is closed, and `release-prepare` runs again.
+- **`release-publish`** runs only after the owner has said, for this version, that it may go out. No script can check that. It squash-merges the pull request, tags `v<version>`, keeps `development` as `backup/development-pre-v<version>-<date>`, puts `development` level with `main` on every remote and reads each remote back. It refuses a commit that `release-prepare` did not check in the same checkout. It never moves a tag, and it never drops a commit from `development` that the backup branch does not hold.
+- **The hook.** When `SWOLEMATE_RELEASE_HOOK` names a program, `release-publish` runs it last, as `<program> <version>`. Building the images and switching the live app belong to it, and it lives outside this repo. Without it the live app stays as it is. A hook that fails fails the release.
+- **Both resume.** After a failure, run the same command again: it carries on at the first step not done. Never finish a step by hand in its place.
+- The scripts are `client/tools/release-*.mjs`. Their tests, and any trial of them, use a scratch copy with local bare repositories as its remotes, never this checkout.

@@ -248,6 +248,28 @@ proto-serve port="2471":
     @echo "http://localhost:{{ port }}/index.html"
     @python3 prototype/serve.py {{ quote(port) }}
 
+# ── Releasing ─────────────────────────────────────────────────────────────────
+
+# A release is made by these two and by nothing else. AGENTS.md, "Releasing",
+# says when. Each one run again after a failure carries on where it stopped.
+
+# Needs a clean `development` and a "What's new" entry for the version. When
+# the checks or the tests fail, the version is taken back and nothing is pushed.
+#
+# Set the version, check it, and open the release pull request. Merges nothing.
+[positional-arguments]
+release-prepare version:
+    @{{ node }} client/tools/release-prepare.mjs "$@"
+
+# Merges the release pull request as one commit, tags it, keeps a backup of
+# `development`, puts `development` level with `main` on every remote, then
+# runs the program SWOLEMATE_RELEASE_HOOK names, if any, with the version.
+#
+# Only on the owner's word: merge, tag and realign what release-prepare opened.
+[positional-arguments]
+release-publish version:
+    @{{ node }} client/tools/release-publish.mjs "$@"
+
 # ── Behind the recipes ────────────────────────────────────────────────────────
 
 # Start one half in the background, in a folder of its choice, as a process
