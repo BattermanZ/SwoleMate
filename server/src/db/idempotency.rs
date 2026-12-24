@@ -38,6 +38,54 @@ impl Database {
         Ok(existing)
     }
 
+    /// The session made for this key, when it still exists. A key whose session
+    /// was cancelled since is forgotten: the next start under it makes a new
+    /// session. Without this, a phone that sends its session later under the
+    /// key of a start whose answer it never got would be given the id of a
+    /// session that is gone, and could never send what was logged.
+    pub async fn lookup_idempotent_workout(
+        &self,
+        user_id: i64,
+        key: &str,
+    ) -> Result<Option<i64>, AppError> {
+        let Some(workout_id) = self.lookup_idempotent(user_id, KIND_WORKOUT, key).await? else {
+            return Ok(None);
+        };
+        let pool = self.pool().await;
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM workouts WHERE id = ? AND user_id = ?)",
+        )
+        .bind(workout_id)
+        .bind(user_id)
+        .fetch_one(&pool)
+        .await
+        .map_err(|e| {
+            error!(target: "database", "Failed to check the session of an idempotency key: {}", e);
+            AppError::DatabaseError(e)
+        })?;
+        if exists {
+            return Ok(Some(workout_id));
+        }
+
+        sqlx::query(
+            r#"
+            DELETE FROM idempotency_keys
+            WHERE user_id = ? AND request_kind = ? AND idempotency_key = ? AND resource_id = ?
+            "#,
+        )
+        .bind(user_id)
+        .bind(KIND_WORKOUT)
+        .bind(key)
+        .bind(workout_id)
+        .execute(&pool)
+        .await
+        .map_err(|e| {
+            error!(target: "database", "Failed to forget an idempotency key: {}", e);
+            AppError::DatabaseError(e)
+        })?;
+        Ok(None)
+    }
+
     /// Record that `resource_id` was created for this (user, kind, key). Returns the
     /// authoritative resource id: `resource_id` when we won, or the id stored by a
     /// concurrent request that inserted first (so the caller can drop its duplicate).

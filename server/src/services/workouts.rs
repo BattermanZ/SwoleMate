@@ -1,9 +1,9 @@
 use crate::{
-    db::Database,
+    db::{Database, WhenOneRuns},
     errors::AppError,
     models::{
-        CreateWorkoutRequest, Exercise, Set, UpdateWorkoutRequest, UpdateWorkoutTimesRequest,
-        Workout,
+        CreateWorkoutRequest, Exercise, SessionPlan, Set, UpdateWorkoutRequest,
+        UpdateWorkoutTimesRequest, Workout,
     },
     session_activity::HandEnd,
 };
@@ -19,37 +19,64 @@ pub struct WorkoutWithSets {
 pub struct WorkoutDetail {
     pub workout: Workout,
     pub exercises: Vec<WorkoutWithSets>,
+    /// The plan the session was started from. Left out for a session that was
+    /// not started from one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<SessionPlan>,
 }
 
+/// Creates a session once for a key: `create` runs unless the key already made
+/// a session that still exists. A start sent again with the same key, after its
+/// answer was lost, gives back the session the first one made instead of a
+/// second one (F-HIGH-3). Without a key `create` just runs.
+pub(crate) async fn create_workout_once<F, Fut>(
+    db: &Database,
+    user_id: i64,
+    idempotency_key: Option<&str>,
+    create: F,
+) -> Result<i64, AppError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<i64, AppError>>,
+{
+    use crate::db::idempotency::KIND_WORKOUT;
+
+    let Some(key) = idempotency_key else {
+        return create().await;
+    };
+    if let Some(existing) = db.lookup_idempotent_workout(user_id, key).await? {
+        return Ok(existing);
+    }
+
+    let id = create().await?;
+
+    let authoritative = db.record_idempotent(user_id, KIND_WORKOUT, key, id).await?;
+    if authoritative != id {
+        // A concurrent request with the same key won the race — drop our
+        // duplicate and return the winner.
+        let _ = db.delete_workout(user_id, id).await;
+    }
+    Ok(authoritative)
+}
+
+/// Starts a session. One that comes with a plan, as a session started with no
+/// connection does, keeps that plan (`db/session_plans.rs`).
 pub async fn create_workout(
     db: &Database,
     user_id: i64,
     request: &CreateWorkoutRequest,
     idempotency_key: Option<&str>,
 ) -> Result<i64, AppError> {
-    use crate::db::idempotency::KIND_WORKOUT;
-
-    // A retried offline-sync create (same key) returns the original workout rather
-    // than creating a duplicate (F-HIGH-3).
-    if let Some(key) = idempotency_key {
-        if let Some(existing) = db.lookup_idempotent(user_id, KIND_WORKOUT, key).await? {
-            return Ok(existing);
+    create_workout_once(db, user_id, idempotency_key, || async {
+        match request.plan.as_ref() {
+            Some(plan) => {
+                db.create_workout_from_plan(user_id, request, plan, WhenOneRuns::StartAnyway)
+                    .await
+            }
+            None => db.create_workout(user_id, request).await,
         }
-    }
-
-    let id = db.create_workout(user_id, request).await?;
-
-    if let Some(key) = idempotency_key {
-        let authoritative = db.record_idempotent(user_id, KIND_WORKOUT, key, id).await?;
-        if authoritative != id {
-            // A concurrent request with the same key won the race — drop our
-            // duplicate and return the winner.
-            let _ = db.delete_workout(user_id, id).await;
-            return Ok(authoritative);
-        }
-    }
-
-    Ok(id)
+    })
+    .await
 }
 
 pub async fn end_workout(
@@ -102,9 +129,12 @@ pub async fn get_workout_detail(
         exercise_details.push(WorkoutWithSets { exercise, sets });
     }
 
+    let plan = db.get_session_plan(user_id, workout_id).await?;
+
     Ok(WorkoutDetail {
         workout,
         exercises: exercise_details,
+        plan,
     })
 }
 

@@ -8,7 +8,7 @@ const apiMocks = vi.hoisted(() => ({
 	cancelWorkout: vi.fn(),
 	endExercise: vi.fn(),
 	endWorkout: vi.fn(),
-	getWorkoutTemplate: vi.fn()
+	startWorkoutFromTemplate: vi.fn()
 }));
 
 vi.mock('$lib/api', () => ({
@@ -16,7 +16,15 @@ vi.mock('$lib/api', () => ({
 	cancelWorkout: apiMocks.cancelWorkout,
 	endExercise: apiMocks.endExercise,
 	endWorkout: apiMocks.endWorkout,
-	getWorkoutTemplate: apiMocks.getWorkoutTemplate
+	startWorkoutFromTemplate: apiMocks.startWorkoutFromTemplate
+}));
+
+const heldPlanMocks = vi.hoisted(() => ({
+	heldPlan: vi.fn()
+}));
+
+vi.mock('$lib/offline/plans', () => ({
+	heldPlan: heldPlanMocks.heldPlan
 }));
 
 const demoMocks = vi.hoisted(() => ({
@@ -280,45 +288,188 @@ describe('today controller session actions', () => {
 		expect(refreshFromBackend).toHaveBeenCalledTimes(1);
 	});
 
-	it('starts an empty session from a template and queues planned exercises with their notes', async () => {
-		apiMocks.getWorkoutTemplate.mockResolvedValueOnce({
-			template: {
-				id: 12,
-				name: 'Push A',
-				exercise_count: 2,
-				created_at: '2026-01-01T00:00:00.000Z',
-				updated_at: '2026-01-01T00:00:00.000Z'
+	const pushA = {
+		template: {
+			id: 12,
+			name: 'Push A',
+			exercise_count: 2,
+			created_at: '2026-01-01T00:00:00.000Z',
+			updated_at: '2026-01-01T00:00:00.000Z'
+		},
+		exercises: [
+			{
+				id: 31,
+				template_id: 12,
+				position: 2,
+				exercise_type: 'Overhead Press',
+				notes: null,
+				per_side_weight: false,
+				split_weight: false,
+				settings: []
 			},
+			{
+				id: 30,
+				template_id: 12,
+				position: 1,
+				exercise_type: 'Bench Press',
+				notes: 'pause reps',
+				per_side_weight: true,
+				split_weight: true,
+				settings: [
+					{ id: 1, template_exercise_id: 30, key: 'Bench angle', value: '30' },
+					{ id: 2, template_exercise_id: 30, key: '_tracking_fields', value: 'reps,weight' }
+				]
+			}
+		]
+	};
+
+	it('asks the server to start from a plan, and shows the session the server holds', async () => {
+		apiMocks.startWorkoutFromTemplate.mockResolvedValueOnce({ id: 77 });
+		heldPlanMocks.heldPlan.mockResolvedValueOnce(null);
+
+		const state = createTodayState();
+		const refreshFromBackend = vi.fn(async () => undefined);
+		const addExercise = vi.fn(async () => undefined);
+		const actions = createSessionActions({ state, addExercise, refreshFromBackend });
+
+		await actions.startSessionFromTemplate(12);
+
+		expect(apiMocks.startWorkoutFromTemplate).toHaveBeenCalledTimes(1);
+		const [planId, payload, , key] = apiMocks.startWorkoutFromTemplate.mock.calls[0];
+		expect(planId).toBe(12);
+		expect(payload).toEqual({
+			date: expect.any(String),
+			start_time: payload.date,
+			timezone_offset_minutes: new Date(payload.date).getTimezoneOffset()
+		});
+		expect(key).toMatch(/^w:-\d+$/);
+		// The session and its plan come from the server, as in any other browser.
+		expect(refreshFromBackend).toHaveBeenCalledTimes(1);
+		expect(get(state.currentSession)).toMatchObject({ id: 77, exercises: [] });
+		// Nothing is created on the side: no session of the device's own, no exercise.
+		expect(apiMocks.createWorkout).not.toHaveBeenCalled();
+		expect(addExercise).not.toHaveBeenCalled();
+		expect(offlineActionMocks.setOffline).not.toHaveBeenCalled();
+		expect(get(state.error)).toBeNull();
+	});
+
+	it('shows the session at once when the connection drops right after the start', async () => {
+		apiMocks.startWorkoutFromTemplate.mockResolvedValueOnce({ id: 77 });
+		heldPlanMocks.heldPlan.mockResolvedValueOnce(pushA);
+
+		const state = createTodayState();
+		const actions = createSessionActions({
+			state,
+			addExercise: vi.fn(async () => undefined),
+			// The read that follows the start finds no connection and changes nothing.
+			refreshFromBackend: vi.fn(async () => undefined)
+		});
+
+		await actions.startSessionFromTemplate(12);
+
+		// The session the server started, with the plan this device holds for now.
+		expect(get(state.currentSession)?.id).toBe(77);
+		expect(get(state.plannedTemplateExercises).map((exercise) => exercise.name)).toEqual([
+			'Bench Press',
+			'Overhead Press'
+		]);
+	});
+
+	it('with no connection, starts on the device from the plan it holds', async () => {
+		apiMocks.startWorkoutFromTemplate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		heldPlanMocks.heldPlan.mockResolvedValueOnce(pushA);
+
+		const state = createTodayState();
+		const addExercise = vi.fn(async () => undefined);
+		const actions = createSessionActions({
+			state,
+			addExercise,
+			refreshFromBackend: vi.fn(async () => undefined)
+		});
+
+		await actions.startSessionFromTemplate(12);
+
+		expect(heldPlanMocks.heldPlan).toHaveBeenCalledWith(12);
+		const session = get(state.currentSession);
+		expect(session!.id).toBeLessThan(0);
+		expect(session!.exercises).toEqual([]);
+		expect(session!.plan).toEqual({
+			id: 12,
+			name: 'Push A',
 			exercises: [
 				{
-					id: 31,
-					template_id: 12,
-					position: 2,
-					exercise_type: 'Overhead Press',
-					notes: null,
-					per_side_weight: false,
-					split_weight: false,
-					settings: []
-				},
-				{
-					id: 30,
-					template_id: 12,
-					position: 1,
+					position: 0,
 					exercise_type: 'Bench Press',
 					notes: 'pause reps',
 					per_side_weight: true,
 					split_weight: true,
 					settings: [
-						{ id: 1, template_exercise_id: 30, key: 'Bench angle', value: '30' },
-						{ id: 2, template_exercise_id: 30, key: '_tracking_fields', value: 'reps,weight' }
+						{ key: 'Bench angle', value: '30' },
+						{ key: '_tracking_fields', value: 'reps,weight' }
 					]
+				},
+				{
+					position: 1,
+					exercise_type: 'Overhead Press',
+					notes: null,
+					per_side_weight: false,
+					split_weight: false,
+					settings: []
 				}
 			]
 		});
-		apiMocks.createWorkout.mockResolvedValueOnce({ id: 77 });
+		expect(get(state.plannedTemplateExercises).map((exercise) => exercise.name)).toEqual([
+			'Bench Press',
+			'Overhead Press'
+		]);
+		expect(get(state.plannedTemplateExercises)[0]).toEqual({
+			position: 0,
+			name: 'Bench Press',
+			notes: 'pause reps',
+			perSideWeight: true,
+			splitWeight: true,
+			tracksReps: true,
+			tracksTime: false,
+			tracksWeight: true,
+			settings: [{ key: 'Bench angle', value: '30' }]
+		});
+		// The session goes to the server later under the key the lost start carried,
+		// so a start that did reach the server is not made a second time.
+		expect(apiMocks.startWorkoutFromTemplate.mock.calls[0][3]).toBe(`w:${session!.id}`);
+		expect(offlineActionMocks.setOffline).toHaveBeenCalledTimes(1);
+		expect(offlineActionMocks.persistInProgressSession).toHaveBeenCalledTimes(1);
+		expect(addExercise).not.toHaveBeenCalled();
+		expect(get(state.error)).toBeNull();
+	});
+
+	it('with no connection and a plan this device does not hold, starts nothing and says why', async () => {
+		apiMocks.startWorkoutFromTemplate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		heldPlanMocks.heldPlan.mockResolvedValueOnce(null);
 
 		const state = createTodayState();
-		const refreshFromBackend = vi.fn(async () => undefined);
+		const actions = createSessionActions({
+			state,
+			addExercise: vi.fn(async () => undefined),
+			refreshFromBackend: vi.fn(async () => undefined)
+		});
+
+		await actions.startSessionFromTemplate(12);
+
+		expect(get(state.currentSession)).toBeNull();
+		expect(get(state.error)).toBe(
+			'This template is not on this device yet. Connect to start from it.'
+		);
+		expect(offlineActionMocks.persistInProgressSession).not.toHaveBeenCalled();
+	});
+
+	it('shows a refusal of the server and starts nothing on the device', async () => {
+		apiMocks.startWorkoutFromTemplate.mockRejectedValueOnce(
+			new Error('You already have an active session.')
+		);
+
+		const state = createTodayState();
+		// As the real one does, the read clears the error it finds.
+		const refreshFromBackend = vi.fn(async () => state.error.set(null));
 		const actions = createSessionActions({
 			state,
 			addExercise: vi.fn(async () => undefined),
@@ -327,33 +478,11 @@ describe('today controller session actions', () => {
 
 		await actions.startSessionFromTemplate(12);
 
-		expect(apiMocks.getWorkoutTemplate).toHaveBeenCalledWith(12);
-		expect(apiMocks.createWorkout).toHaveBeenCalledWith(
-			expect.objectContaining({
-				start_time: expect.any(String),
-				date: expect.any(String)
-			})
-		);
-		expect(get(state.currentSession)?.id).toBe(77);
-		expect(get(state.currentSession)?.exercises).toEqual([]);
-		expect(get(state.plannedTemplateExercises)).toEqual([
-			expect.objectContaining({
-				id: 30,
-				name: 'Bench Press',
-				notes: 'pause reps',
-				perSideWeight: true,
-				splitWeight: true,
-				tracksReps: true,
-				tracksTime: false,
-				tracksWeight: true,
-				settings: [{ key: 'Bench angle', value: '30' }]
-			}),
-			expect.objectContaining({ id: 31, name: 'Overhead Press' })
-		]);
-		expect(get(state.plannedTemplateExercises).find((exercise) => exercise.id === 30)?.notes).toBe(
-			'pause reps'
-		);
+		// Today reads the server again, so the session that is in the way shows,
+		// and the refusal is still on screen after that read.
 		expect(refreshFromBackend).toHaveBeenCalledTimes(1);
+		expect(get(state.error)).toBe('You already have an active session.');
+		expect(heldPlanMocks.heldPlan).not.toHaveBeenCalled();
 		expect(offlineActionMocks.setOffline).not.toHaveBeenCalled();
 	});
 });

@@ -7,19 +7,17 @@ function jsonResponse(body: unknown, status = 200): Response {
 	});
 }
 
-describe('logout clears planned-template residue (audit #6)', () => {
+describe('logout clears what the device kept of the plans (audit #6)', () => {
 	beforeEach(() => {
 		localStorage.clear();
 		vi.resetModules();
 	});
 
-	it('removes the scoped today.plannedTemplate key on logout', async () => {
+	it("removes the device's copy of the plans, and the list an older version kept", async () => {
 		vi.stubGlobal('indexedDB', undefined);
 		vi.doMock('$app/environment', () => ({ browser: true }));
 		const { auth } = await import('$lib/auth');
-		const { persistPlannedTemplate } =
-			await import('$lib/today/controller/actions/plannedTemplate');
-		const { kvGet } = await import('$lib/offline/storage');
+		const { kvGet, kvSet } = await import('$lib/offline/storage');
 
 		const loginFetch = vi.fn(async () =>
 			jsonResponse({
@@ -29,12 +27,13 @@ describe('logout clears planned-template residue (audit #6)', () => {
 		);
 		await auth.login('alice', 'pw', loginFetch as unknown as typeof fetch);
 
-		await persistPlannedTemplate(99, [{ name: 'Bench', notes: '' } as never]);
-		expect(await kvGet('u1:today.plannedTemplate')).toBeTruthy();
+		await kvSet('u1:offline.today.plans', [{ template: { id: 4, name: 'Push day' } }]);
+		await kvSet('u1:today.plannedTemplate', { sessionId: 99, exercises: [{ name: 'Bench' }] });
 
 		await auth.logout(vi.fn(async () => jsonResponse({ status: 'ok' })) as unknown as typeof fetch);
 
-		await vi.waitFor(async () => expect(await kvGet('u1:today.plannedTemplate')).toBeNull());
+		await vi.waitFor(async () => expect(await kvGet('u1:offline.today.plans')).toBeNull());
+		expect(await kvGet('u1:today.plannedTemplate')).toBeNull();
 		vi.doUnmock('$app/environment');
 		vi.unstubAllGlobals();
 	});

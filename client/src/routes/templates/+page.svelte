@@ -8,8 +8,7 @@
 		deleteWorkoutTemplate,
 		duplicateWorkoutTemplate,
 		getWorkoutTemplate,
-		updateWorkoutTemplate,
-		startWorkoutFromTemplate
+		updateWorkoutTemplate
 	} from '$lib/api';
 	import type {
 		WorkoutTemplate,
@@ -25,6 +24,8 @@
 	import { Btn, Card, Chk, PageHero, Notice } from '$lib/components/ui';
 	import TemplatesDesktop from '$lib/components/templates/TemplatesDesktop.svelte';
 	import { openConfirm } from '$lib/stores/confirm';
+	import { isNetworkFailure } from '$lib/today/controller/utils';
+	import { planStartFor, startPlanSession, type PlanStart } from '$lib/today/planStart';
 	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
 
 	interface Props {
@@ -59,6 +60,8 @@
 	let loadingDetail = $state(false);
 	let saving = $state(false);
 	let starting = $state(false);
+	// A start whose answer never came, kept to be sent again as the same start.
+	let unansweredStart: PlanStart | null = null;
 	let deleting = $state(false);
 	let draft = $state<DraftTemplate>(createBlankDraft());
 
@@ -269,15 +272,15 @@
 		starting = true;
 		pageError = pageNotice = null;
 		try {
-			const startIso = new Date().toISOString();
-			const tzOffsetMinutes = new Date(startIso).getTimezoneOffset();
-			await startWorkoutFromTemplate(selectedId, {
-				date: startIso,
-				start_time: startIso,
-				timezone_offset_minutes: tzOffsetMinutes
-			});
+			// The same start as Today's picker. Today then shows the session with
+			// the plan's next exercises.
+			const start = planStartFor(selectedId, unansweredStart);
+			unansweredStart = start;
+			await startPlanSession(start.planId, start.startIso, start.key);
+			unansweredStart = null;
 			await goto('/');
 		} catch (e) {
+			if (!isNetworkFailure(e)) unansweredStart = null;
 			pageError = e instanceof Error ? e.message : 'Failed to start from template';
 		} finally {
 			starting = false;

@@ -24,10 +24,6 @@ vi.mock('$lib/offline/todaySessions', () => ({
 	saveOfflineSession: vi.fn(async () => undefined),
 	sessionKeyForId: vi.fn((id: number) => `session:${id}`)
 }));
-vi.mock('$lib/today/controller/actions/plannedTemplate', () => ({
-	clearPlannedTemplate: vi.fn(async () => undefined),
-	loadPlannedTemplate: vi.fn(async () => [])
-}));
 
 import { refreshFromBackend } from '$lib/today/controller/actions/backend';
 import { createSessionActions } from '$lib/today/controller/actions/session';

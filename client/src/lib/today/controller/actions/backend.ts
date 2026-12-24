@@ -1,7 +1,9 @@
 import { getWorkout, getWorkouts } from '$lib/api';
 import { kvSet } from '$lib/offline/storage';
+import { saveOfflineSession } from '$lib/offline/todaySessions';
 import { sessionCounts } from '$lib/sessions/facts';
 import { toUiSession, workoutIsActive } from '$lib/today/backend';
+import { serverMadeThisSession } from '$lib/today/planStart';
 import { get } from 'svelte/store';
 import {
 	findInProgressOffline,
@@ -13,7 +15,6 @@ import {
 import type { TodayState } from '../state';
 import { getErrorMessage, isNetworkFailure } from '../utils';
 import { resetLocalSessionUi } from './shared';
-import { clearPlannedTemplate, loadPlannedTemplate } from './plannedTemplate';
 
 export async function refreshFromBackend(state: TodayState) {
 	state.loading.set(true);
@@ -25,18 +26,34 @@ export async function refreshFromBackend(state: TodayState) {
 
 		if (active?.id != null) {
 			const data = await getWorkout(active.id);
-			let next = toUiSession(data.workout, data.exercises);
+			let next = toUiSession(data.workout, data.exercises, data.plan);
 			// If there are unsynced offline edits to this server-started session,
 			// prefer them: the offline copy is the server session plus local edits,
 			// so a refresh (e.g. a tab remount) must not overwrite it and silently
 			// discard the edits. syncOne deletes the offline record once pushed, so
 			// this only fires while edits are genuinely pending.
 			const offlineEdited = await findInProgressOffline();
+			// A start from a plan whose answer never came: the server made this
+			// session and the device began the same one itself. Showing the
+			// server's empty one would hide what was logged since. The device now
+			// notes which session of the server it is, so that what it logged goes
+			// into that one.
+			const startedHere = offlineEdited?.session && serverMadeThisSession(offlineEdited, data);
+			if (offlineEdited && startedHere) {
+				await saveOfflineSession({
+					...offlineEdited,
+					server_workout_id: active.id,
+					updated_at: new Date().toISOString()
+				});
+			}
 			if (
 				offlineEdited?.session &&
-				(offlineEdited.server_workout_id ?? offlineEdited.session.id) === active.id
+				(startedHere || (offlineEdited.server_workout_id ?? offlineEdited.session.id) === active.id)
 			) {
-				next = offlineEdited.session;
+				// The plan is the server's once it holds the session: the device's
+				// edits never change it, and its own copy may be an older one.
+				const plan = data.plan ?? offlineEdited.session.plan;
+				next = { ...offlineEdited.session, ...(plan ? { plan } : {}) };
 				state.notice.set('Local changes pending sync.');
 			}
 			state.currentSession.set(next);
@@ -46,12 +63,6 @@ export async function refreshFromBackend(state: TodayState) {
 					.filter((exercise) => exercise.status !== 'done')
 					.map((exercise) => exercise.id)
 			);
-			if (get(state.plannedTemplateExercises).length === 0) {
-				const restored = await loadPlannedTemplate(next.id);
-				if (restored && restored.length > 0) {
-					state.plannedTemplateExercises.set(restored);
-				}
-			}
 		} else {
 			const offlineInProgress = await findInProgressOffline();
 			if (offlineInProgress?.session) {
@@ -72,12 +83,6 @@ export async function refreshFromBackend(state: TodayState) {
 						.filter((exercise) => exercise.status !== 'done')
 						.map((exercise) => exercise.id)
 				);
-				if (get(state.plannedTemplateExercises).length === 0) {
-					const restored = await loadPlannedTemplate(offlineInProgress.session.id);
-					if (restored && restored.length > 0) {
-						state.plannedTemplateExercises.set(restored);
-					}
-				}
 				state.notice.set(
 					completedElsewhere
 						? 'This workout was completed on another device. Your unsynced changes are kept and will sync.'
@@ -87,8 +92,6 @@ export async function refreshFromBackend(state: TodayState) {
 				state.currentSession.set(null);
 				state.sessionNotes.set('');
 				state.openExerciseIds.set([]);
-				state.plannedTemplateExercises.set([]);
-				void clearPlannedTemplate();
 			}
 		}
 

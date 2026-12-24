@@ -75,3 +75,31 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** the ticket asked for a set's time in the future to be refused. The start of a session and of an exercise are refused too, so that the person hears of it at "Start session" and not after starting a session whose sets are all refused. The 5 minutes allow for a clock that runs a little ahead. "End session" with a clock ahead is not refused: its end is brought back to the server's clock.
 - **Other option:** accept every time as before, or refuse only the sets.
 - **Ticket:** #23.
+
+## Starting from a plan with no connection
+
+- **What you see:** "Use template" on Today works with no connection. It lists the plans your phone loaded the last time Today was open with a connection, and a session started from one shows its next exercises as usual. When the phone holds no plan, the list says "No templates on this device yet. They load the next time Today opens with a connection." A plan saved on another device since then, and one the phone never loaded, give "This template is not on this device yet. Connect to start from it." The session goes to the server with the plan as the phone held it at the start, even if the plan was changed or deleted meanwhile. One thing differs for a plan deleted before the session is sent: the session keeps the plan's name and exercises but no longer its link to the plan. "Use" on the Plans page stays switched off with no connection, like the page's other buttons.
+- **Chosen:** the ticket said that starting from a plan with no connection "keeps working as it does today". It did not exist: the button was switched off in offline mode, and the list and the plan were both fetched from the server. Its acceptance box asks for it, so it is built. Today takes a copy of every plan of the account each time it opens with a connection, fetches again only the plans saved since, and drops the copy at sign-out.
+- **Other option:** leave "Use template" switched off with no connection, as before, and start an empty session instead.
+- **Ticket:** #26.
+
+## What counts as an exercise of the plan being done
+
+- **What you see:** the list "Template plan" on Today holds the exercises of the plan that are not in the session yet, in the plan's order. An exercise you add by hand, through the search or "Past 2 sessions", counts when it has the name of a planned one: that one leaves the list. Before, only a tap in the list itself took it out. Remove the exercise from the session and it is back in the list. A plan that holds the same exercise twice shows it until it is in the session twice. A session that was running when this version arrived loses its list once: the list used to live in the phone's storage and is no longer read.
+- **Chosen:** nothing is stored about what is left. It is worked out from the copy of the plan the session keeps and from the exercises in the session, so a reload and another device show the same. Names are compared exactly, as Today compares them now, until #27 brings the one rule for names.
+- **Other option:** remember each tap in the list on the server, so that only a tap takes an exercise out and a removed one stays out.
+- **Ticket:** #26.
+
+## A session an agent starts from a plan
+
+- **What you see:** you ask an agent to start a session from a plan. Today then shows the session with the plan's exercises as next ones, none of them created yet, exactly as when you start it yourself. Before, the agent's session held every exercise of the plan at once, each with no set, and the ones you skipped stayed in History with nothing logged.
+- **Chosen:** the agent door starts a session the same way as Today and the Plans page. Its tool answers as before, the session keeps the plan, and `get_workout` shows the plan under `plan`. An agent that logs sets adds each exercise first with `add_exercise`, which the tool's description now says. The door has no tool to remove an exercise, so an exercise it created for nothing could never be taken back.
+- **Other option:** let the agent door keep creating every exercise at once, so that an agent can fill in sets without adding the exercises first.
+- **Ticket:** #26.
+
+## Starting from a plan while another session runs
+
+- **What you see:** you pick a plan on Today while a session is still running that this screen does not show, started on another device. The start is refused with "You already have an active session. End or cancel it before starting a new one.", and Today then shows that session. Before, Today's picker started a second session beside it, while the Plans page already refused. "Start session", without a plan, still starts one as before.
+- **Chosen:** Today's picker and the Plans page start a session the same way, as the ticket asks, so both answer the same when a session already runs.
+- **Other option:** keep letting Today's picker start a second running session.
+- **Ticket:** #26.

@@ -40,6 +40,28 @@ export interface CreateWorkoutRequest {
 	start_time: string; // ISO date string
 	notes?: string | null;
 	timezone_offset_minutes?: number | null;
+	/** The plan a session started with no connection came from, as this device held it. */
+	plan?: SessionPlan;
+}
+
+/**
+ * The plan a session was started from, as it was at the start: the server's
+ * copy, which nothing done to the plan afterwards changes.
+ */
+export interface SessionPlan {
+	/** The plan's id. `null` when the server did not hold that plan under this account. */
+	id: number | null;
+	name: string;
+	exercises: SessionPlanExercise[];
+}
+
+export interface SessionPlanExercise {
+	position: number;
+	exercise_type: string;
+	notes?: string | null;
+	per_side_weight?: boolean;
+	split_weight?: boolean;
+	settings?: Array<Pick<ExerciseSetting, 'key' | 'value'>>;
 }
 
 export interface UpdateWorkoutRequest {

@@ -175,14 +175,22 @@ pub async fn duplicate_template(
 
 #[post("/api/templates/{id}/start")]
 pub async fn start_workout_from_template(
+    http_req: HttpRequest,
     user: CurrentUser,
     db: web::Data<Database>,
     id: web::Path<i64>,
     req: web::Json<StartWorkoutFromTemplateRequest>,
 ) -> Result<HttpResponse, AppError> {
     req.validate().map_err(AppError::BadRequest)?;
-    let workout_id =
-        templates::start_workout_from_template(db.get_ref(), user.0.id, *id, &req.0).await?;
+    let key = idempotency_key(&http_req);
+    let workout_id = templates::start_workout_from_template(
+        db.get_ref(),
+        user.0.id,
+        *id,
+        &req.0,
+        key.as_deref(),
+    )
+    .await?;
     Ok(HttpResponse::Created().json(json!({
         "id": workout_id,
         "message": "Workout started from template"

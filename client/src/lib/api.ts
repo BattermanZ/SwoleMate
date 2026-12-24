@@ -17,6 +17,7 @@ import type {
 	UpdateWorkoutTemplateRequest,
 	VolumeStats,
 	ProgressOverview,
+	SessionPlan,
 	WorkoutTemplate,
 	WorkoutTemplateDetail
 } from './types';
@@ -183,7 +184,12 @@ export async function updateWorkoutTimes(
 export async function getWorkout(
 	id: number,
 	fetcher: Fetcher = fetch
-): Promise<{ workout: Workout; exercises: Array<{ exercise: Exercise; sets: Set[] }> }> {
+): Promise<{
+	workout: Workout;
+	exercises: Array<{ exercise: Exercise; sets: Set[] }>;
+	/** The plan the session was started from. Absent for a session started without one. */
+	plan?: SessionPlan;
+}> {
 	const response = await fetcher(`${API_BASE}/api/workouts/${id}`, withCredentials(undefined));
 	return handleResponse(response);
 }
@@ -361,18 +367,21 @@ export async function createWorkoutTemplateFromWorkout(
 	return handleResponse(response);
 }
 
+/**
+ * Starts a session from a plan. The server takes its copy of the plan and
+ * creates no exercise. With a key, a start sent again is the same session.
+ */
 export async function startWorkoutFromTemplate(
 	id: number,
 	payload: StartWorkoutFromTemplateRequest,
-	fetcher: Fetcher = fetch
+	fetcher: Fetcher = fetch,
+	idempotencyKey?: string
 ): Promise<{ id: number }> {
 	const response = await fetcher(
 		`${API_BASE}/api/templates/${id}/start`,
 		withCredentials({
 			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
+			headers: idempotencyHeaders(idempotencyKey),
 			body: JSON.stringify(payload)
 		})
 	);

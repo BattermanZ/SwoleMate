@@ -9,7 +9,7 @@
 		quickPicks?: string[];
 		disabled?: boolean;
 		onAdd?: (name: string) => void;
-		onAddTemplateExercise?: (id: number) => void;
+		onAddTemplateExercise?: (position: number) => void;
 	}
 	let {
 		query = $bindable(''),
@@ -72,11 +72,11 @@
 				<span class="count">{templatePicks.length} left</span>
 			</div>
 			<div class="picks">
-				{#each templatePicks as pick (pick.id)}
+				{#each templatePicks as pick (pick.position)}
 					<button
 						type="button"
 						class="pick"
-						onclick={() => onAddTemplateExercise?.(pick.id)}
+						onclick={() => onAddTemplateExercise?.(pick.position)}
 						{disabled}
 					>
 						{pick.name}

@@ -109,23 +109,32 @@ describe('today controller carry-over', () => {
 			id: 99,
 			startedAt: '2026-01-02T10:00:00.000Z',
 			notes: '',
-			exercises: []
-		});
-		controller.plannedTemplateExercises.set([
-			{
-				id: 7,
-				name: 'Incline Press',
-				notes: 'controlled eccentric',
-				perSideWeight: false,
-				splitWeight: false,
-				tracksReps: true,
-				tracksTime: false,
-				tracksWeight: true,
-				settings: [{ key: 'Bench angle', value: '30' }]
+			exercises: [],
+			plan: {
+				id: 5,
+				name: 'Push day',
+				exercises: [
+					{
+						position: 0,
+						exercise_type: 'Incline Press',
+						notes: 'controlled eccentric',
+						per_side_weight: false,
+						split_weight: false,
+						settings: [
+							{ key: 'Bench angle', value: '30' },
+							{ key: '_tracking_fields', value: 'reps,weight' }
+						]
+					},
+					{ position: 1, exercise_type: 'Dips', settings: [] }
+				]
 			}
+		});
+		expect(get(controller.plannedTemplateExercises).map((e) => e.name)).toEqual([
+			'Incline Press',
+			'Dips'
 		]);
 
-		await controller.startPlannedTemplateExercise(7);
+		await controller.startPlannedTemplateExercise(0);
 
 		expect(createExercise).toHaveBeenCalledWith(
 			99,
@@ -143,6 +152,9 @@ describe('today controller carry-over', () => {
 		);
 		expect(get(controller.currentSession)?.exercises[0]?.name).toBe('Incline Press');
 		expect(get(controller.currentSession)?.exercises[0]?.notes).toBe('controlled eccentric');
-		expect(get(controller.plannedTemplateExercises)).toEqual([]);
+		// It is in the session now, so only the other one is left.
+		expect(get(controller.plannedTemplateExercises).map((e) => e.name)).toEqual(['Dips']);
+		// The session still holds its whole plan.
+		expect(get(controller.currentSession)?.plan?.exercises).toHaveLength(2);
 	});
 });

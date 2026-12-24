@@ -489,6 +489,10 @@ async fn main() -> std::io::Result<()> {
                 actix_web::http::header::ACCEPT,
                 actix_web::http::header::CONTENT_TYPE,
                 actix_web::http::header::HeaderName::from_static("mcp-protocol-version"),
+                // The client sends it with every start and with what it logged
+                // with no connection. Not allowed, a client served from another
+                // address has those requests refused before they are sent.
+                actix_web::http::header::HeaderName::from_static("idempotency-key"),
             ])
             .max_age(3600);
 

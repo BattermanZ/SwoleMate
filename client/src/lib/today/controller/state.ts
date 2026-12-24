@@ -1,5 +1,6 @@
 import { EXERCISE_LIBRARY } from '$lib/mocks/today';
-import type { PlannedTemplateExercise, UiMood, UiSession } from '$lib/today/types';
+import { nextPlanExercises } from '$lib/today/plan';
+import type { UiMood, UiSession } from '$lib/today/types';
 import { derived, writable } from 'svelte/store';
 import type { LastTime } from './actions/types';
 import {
@@ -16,7 +17,6 @@ export function createTodayState() {
 	const currentSession = writable<UiSession | null>(null);
 	const recentSessions = writable<UiSession[]>([]);
 	const openExerciseIds = writable<number[]>([]);
-	const plannedTemplateExercises = writable<PlannedTemplateExercise[]>([]);
 	const estimated1RmBaselines = writable<Record<string, number | null>>({});
 	// Last-session context for exercises that are not in the recent-sessions cache.
 	// `null` means "fetched, no prior history".
@@ -51,6 +51,12 @@ export function createTodayState() {
 		calculateTotalDurationSeconds($currentSession)
 	);
 
+	// What is left of the session's plan. Never stored: it follows the plan the
+	// session holds and the exercises in it.
+	const plannedTemplateExercises = derived(currentSession, ($currentSession) =>
+		nextPlanExercises($currentSession?.plan, $currentSession?.exercises ?? [])
+	);
+
 	const quickPicks = derived(recentSessions, ($recentSessions) => getQuickPicks($recentSessions));
 
 	const suggestions = derived(
@@ -67,7 +73,6 @@ export function createTodayState() {
 		currentSession,
 		recentSessions,
 		openExerciseIds,
-		plannedTemplateExercises,
 		estimated1RmBaselines,
 		lastTimeByExercise,
 		exerciseQuery,
@@ -87,6 +92,7 @@ export function createTodayState() {
 		totalSets,
 		totalVolumeKg,
 		totalDurationSeconds,
+		plannedTemplateExercises,
 		quickPicks,
 		suggestions
 	};

@@ -1,10 +1,4 @@
-import {
-	cancelWorkout,
-	createWorkout,
-	endExercise,
-	endWorkout,
-	getWorkoutTemplate
-} from '$lib/api';
+import { cancelWorkout, createWorkout, endExercise, endWorkout } from '$lib/api';
 import { createDemoSession } from '$lib/mocks/today';
 import {
 	deleteOfflineSession,
@@ -12,7 +6,11 @@ import {
 	saveOfflineSession,
 	sessionKeyForId
 } from '$lib/offline/todaySessions';
-import type { PlannedTemplateExercise, UiSession } from '$lib/today/types';
+import { heldPlan } from '$lib/offline/plans';
+import { planOfTemplate } from '$lib/today/plan';
+import { startPlanSession } from '$lib/today/planStart';
+import type { SessionPlan } from '$lib/types';
+import type { UiSession } from '$lib/today/types';
 import { get } from 'svelte/store';
 import {
 	hydrateOfflineState,
@@ -24,13 +22,7 @@ import type { TodayState } from '../state';
 import { getErrorMessage, isNetworkFailure, makeLocalNumericId } from '../utils';
 import type { ExerciseSeedOptions, SeedSet } from './types';
 import { resetLocalSessionUi } from './shared';
-import { clearPlannedTemplate, persistPlannedTemplate } from './plannedTemplate';
-import {
-	decodeTrackingFields,
-	isTrackingFieldsSetting,
-	TRACKING_FIELDS_SETTING_KEY,
-	trackingFieldsSetting
-} from '$lib/today/tracking';
+import { trackingFieldsSetting } from '$lib/today/tracking';
 
 export type SessionActions = {
 	startSession: (mode: 'empty' | 'demo') => Promise<void>;
@@ -47,48 +39,24 @@ export function createSessionActions(args: {
 }) {
 	const { state, addExercise, refreshFromBackend } = args;
 
-	function beginLocalSession(sessionId: number, startIso: string, notes: string) {
+	function beginLocalSession(
+		sessionId: number,
+		startIso: string,
+		notes: string,
+		plan?: SessionPlan
+	) {
 		const timezoneOffsetMinutes = new Date(startIso).getTimezoneOffset();
 		state.currentSession.set({
 			id: sessionId,
 			startedAt: startIso,
 			timezoneOffsetMinutes,
 			notes,
-			exercises: []
+			exercises: [],
+			...(plan ? { plan } : {})
 		});
 		state.sessionNotes.set(notes);
 		state.openExerciseIds.set([]);
-		state.plannedTemplateExercises.set([]);
-		void clearPlannedTemplate();
 		resetLocalSessionUi(state);
-	}
-
-	function toPlannedTemplateExercises(
-		exercises: Awaited<ReturnType<typeof getWorkoutTemplate>>['exercises']
-	) {
-		return exercises
-			.slice()
-			.sort((a, b) => a.position - b.position)
-			.map((exercise): PlannedTemplateExercise => {
-				const settings = exercise.settings ?? [];
-				const tracking = decodeTrackingFields(
-					settings.find((setting) => setting.key === TRACKING_FIELDS_SETTING_KEY)?.value
-				);
-
-				return {
-					id: exercise.id,
-					name: exercise.exercise_type,
-					notes: exercise.notes ?? undefined,
-					perSideWeight: exercise.per_side_weight ?? false,
-					splitWeight: exercise.split_weight ?? false,
-					tracksReps: tracking.reps,
-					tracksTime: tracking.time,
-					tracksWeight: tracking.weight,
-					settings: settings
-						.filter((setting) => !isTrackingFieldsSetting(setting))
-						.map((setting) => ({ key: setting.key, value: setting.value }))
-				};
-			});
 	}
 
 	async function startSession(mode: 'empty' | 'demo') {
@@ -177,27 +145,49 @@ export function createSessionActions(args: {
 		}
 	}
 
+	/**
+	 * Starts a session from a plan. The server takes the copy of the plan and
+	 * the session is read back from it, so this browser shows what any other
+	 * shows. With no connection the session starts on this device, from the copy
+	 * of the plan it holds, and brings that copy to the server when it is sent.
+	 */
 	async function startSessionFromTemplate(templateId: number) {
 		if (get(state.currentSession)) return;
 		state.error.set(null);
 		state.loading.set(true);
 
+		const startIso = new Date().toISOString();
+		// The id the session gets if it has to start on this device. The start
+		// carries it as its key: when only the answer is lost, the session sent
+		// later is the one the server already made.
+		const localId = makeLocalNumericId();
+
 		try {
-			const template = await getWorkoutTemplate(templateId);
-			const startIso = new Date().toISOString();
-			const timezoneOffsetMinutes = new Date(startIso).getTimezoneOffset();
-			const created = await createWorkout({
-				date: startIso,
-				start_time: startIso,
-				timezone_offset_minutes: timezoneOffsetMinutes
-			});
-			beginLocalSession(created.id, startIso, '');
-			const planned = toPlannedTemplateExercises(template.exercises);
-			state.plannedTemplateExercises.set(planned);
-			await persistPlannedTemplate(created.id, planned);
+			const created = await startPlanSession(templateId, startIso, `w:${localId}`);
+			// Shown at once, so that a connection lost right now does not leave
+			// Today without the session the server just started. Until the
+			// server's copy of the plan is read, the one this device holds stands in.
+			const held = await heldPlan(templateId);
+			beginLocalSession(created.id, startIso, '', held ? planOfTemplate(held) : undefined);
 			await refreshFromBackend();
 		} catch (e) {
-			state.error.set(getErrorMessage(e));
+			if (!isNetworkFailure(e)) {
+				// Refused, most often because a session already runs, started on
+				// another device. Today reads the server again so that session
+				// shows, then says why nothing started.
+				const refusal = getErrorMessage(e);
+				await refreshFromBackend();
+				state.error.set(refusal);
+				return;
+			}
+			const held = await heldPlan(templateId);
+			if (!held) {
+				state.error.set('This template is not on this device yet. Connect to start from it.');
+				return;
+			}
+			setOffline(state, 'Offline mode: started a local session (will sync when back online).');
+			beginLocalSession(localId, startIso, '', planOfTemplate(held));
+			await persistInProgressSession(state);
 		} finally {
 			state.loading.set(false);
 		}
@@ -225,8 +215,6 @@ export function createSessionActions(args: {
 				state.currentSession.set(null);
 				state.sessionNotes.set('');
 				state.openExerciseIds.set([]);
-				state.plannedTemplateExercises.set([]);
-				void clearPlannedTemplate();
 				resetLocalSessionUi(state);
 				await refreshPendingSyncCount(state);
 				state.notice.set('Session canceled locally.');
@@ -240,8 +228,6 @@ export function createSessionActions(args: {
 			state.currentSession.set(null);
 			state.sessionNotes.set('');
 			state.openExerciseIds.set([]);
-			state.plannedTemplateExercises.set([]);
-			void clearPlannedTemplate();
 			resetLocalSessionUi(state);
 			await refreshFromBackend();
 		} catch (e) {
@@ -285,8 +271,6 @@ export function createSessionActions(args: {
 			state.currentSession.set(null);
 			state.sessionNotes.set('');
 			state.openExerciseIds.set([]);
-			state.plannedTemplateExercises.set([]);
-			void clearPlannedTemplate();
 			resetLocalSessionUi(state);
 
 			const key = sessionKeyForId(session!.id);
@@ -351,8 +335,6 @@ export function createSessionActions(args: {
 			state.currentSession.set(null);
 			state.sessionNotes.set('');
 			state.openExerciseIds.set([]);
-			state.plannedTemplateExercises.set([]);
-			void clearPlannedTemplate();
 			resetLocalSessionUi(state);
 			await refreshFromBackend();
 		} catch (e) {

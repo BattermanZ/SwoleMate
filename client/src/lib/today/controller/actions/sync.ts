@@ -7,6 +7,7 @@ import {
 	endWorkout,
 	replaceSets
 } from '$lib/api';
+import { refreshHeldPlans } from '$lib/offline/plans';
 import { listOfflineSessions } from '$lib/offline/todaySessions';
 import { get } from 'svelte/store';
 import {
@@ -103,9 +104,12 @@ export function createSyncActions(args: {
 		void hydrateOfflineState(state);
 		void refreshFromBackend();
 		void hydrateExerciseLibrary();
+		// So that a session can start from a plan when the connection is gone.
+		void refreshHeldPlans();
 
 		const onOnline = () => {
 			if (get(state.pendingSyncCount)) void syncPendingSessions();
+			void refreshHeldPlans();
 		};
 		const onOffline = () => {
 			setOffline(state);

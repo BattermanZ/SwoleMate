@@ -158,7 +158,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_workout",
-            "description": "Fetch one workout with nested exercises and sets. Use this to find exercise IDs before calling replace_sets or end_exercise.",
+            "description": "Fetch one workout with nested exercises and sets. Use this to find exercise IDs before calling replace_sets or end_exercise. A workout started from a template also carries `plan`: the template's id, name and ordered exercises as they were at the start.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -375,7 +375,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "start_workout_from_template",
-            "description": "Create a new workout from a template. The new workout receives exercises from the template, usually without sets. Requires workouts.write scope.",
+            "description": "Start a new workout from a template. The workout keeps a copy of the template as it is now (its id, name and ordered exercises with their configuration), which get_workout returns as `plan`. It starts with no exercises: add each one with add_exercise when there is something to log for it, taking its name and configuration from `plan`. Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1065,7 +1065,15 @@ async fn call_tool(
         }
         "create_workout" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;
-            let request: CreateWorkoutRequest = parse_args(args)?;
+            // The tool takes no plan: `start_workout_from_template` is the
+            // door's way to start from one. Whatever stands under `plan` is
+            // dropped before the arguments are read, as it was ignored before
+            // the field existed.
+            let mut args = args.clone();
+            if let Some(fields) = args.as_object_mut() {
+                fields.remove("plan");
+            }
+            let request: CreateWorkoutRequest = parse_args(&args)?;
             request.validate().map_err(invalid_params)?;
             let workout_id = workouts::create_workout(db, principal.user_id, &request, None)
                 .await
@@ -1137,6 +1145,7 @@ async fn call_tool(
                 principal.user_id,
                 request.template_id,
                 &request.request,
+                None,
             )
             .await
             .map_err(rpc_error_from_app_error)?;

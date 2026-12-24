@@ -202,6 +202,53 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
         SELECT 1;
         "#,
     ),
+    (
+        18,
+        r#"
+        -- A session started from a plan keeps the plan's id, its name and a copy
+        -- of its ordered exercises with their configuration, taken at the start.
+        -- A session without a row here was not started from a plan. `plan_id`
+        -- has no foreign key: it stays when the plan is deleted, and the ids of
+        -- plans are never given out twice.
+        CREATE TABLE IF NOT EXISTS workout_plans (
+            workout_id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            plan_id INTEGER,
+            plan_name TEXT NOT NULL,
+            FOREIGN KEY (workout_id) REFERENCES workouts(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS workout_plan_exercises (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            workout_id INTEGER NOT NULL,
+            position INTEGER NOT NULL,
+            exercise_type TEXT NOT NULL,
+            notes TEXT,
+            per_side_weight INTEGER NOT NULL DEFAULT 0,
+            split_weight INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (workout_id) REFERENCES workout_plans(workout_id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_workout_plan_exercises_workout
+            ON workout_plan_exercises(workout_id, position, id);
+
+        CREATE TABLE IF NOT EXISTS workout_plan_exercise_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            plan_exercise_id INTEGER NOT NULL,
+            setting_key TEXT NOT NULL,
+            setting_value TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (plan_exercise_id) REFERENCES workout_plan_exercises(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_workout_plan_exercise_settings_exercise
+            ON workout_plan_exercise_settings(plan_exercise_id, id);
+        "#,
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"
