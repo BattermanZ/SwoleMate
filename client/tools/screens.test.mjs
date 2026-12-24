@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { ROOT } from './common.mjs';
 import { runTool, standInCopy, temporaryFolder } from './stand-in.mjs';
 
@@ -21,6 +21,26 @@ const PAGES = {
 				.then((registration) => registration.scope)
 				.catch(() => console.error('[now] ERROR - pwa - sw registration failed | {}'));
 		</script>`,
+	// The app once its worker is in control. It says so in the end, through the
+	// one thing the tool repeats: an error, logged when the analytics script has
+	// been refused and an answer that takes its time has come after it. Until the
+	// worker is in control it counts, so that the tool does not see it stand still.
+	'/controlled': `
+		<p id="wait"></p>
+		<script>
+			const wait = document.getElementById('wait');
+			const counting = setInterval(() => (wait.textContent = performance.now()), 50);
+			const analytics = document.createElement('script');
+			analytics.src = 'https://analytics.battercloud.cc/script.js';
+			analytics.onerror = () => fetch('/api/slow').then(() => console.error('the slow answer came'));
+			const ask = () => {
+				if (!navigator.serviceWorker.controller) return;
+				clearInterval(counting);
+				document.head.append(analytics);
+			};
+			navigator.serviceWorker.addEventListener('controllerchange', ask);
+			navigator.serviceWorker.register('/claims.js').then(ask);
+		</script>`,
 	'/logs': `<script>console.error('the set was not saved')</script>`,
 	'/throws': `<script>null.reps</script>`,
 	'/wide': '<div style="width: 1000px">Wide</div>',
@@ -28,11 +48,14 @@ const PAGES = {
 	'/elsewhere': '<img src="https://example.com/picture.png" alt="">'
 };
 
-const browser = await chromium
-	.launch({ channel: 'chrome' })
-	.then((opened) => opened.close().then(() => true))
-	.catch(() => false);
-const skip = browser ? false : 'Google Chrome is not installed';
+/** Why a test that needs this browser is skipped, or false when it starts. */
+const missing = (engine, name, options) =>
+	engine
+		.launch(options)
+		.then((opened) => opened.close().then(() => false))
+		.catch(() => `${name} does not start here`);
+const skip = await missing(chromium, 'Google Chrome', { channel: 'chrome' });
+const skipWebkit = await missing(webkit, "Playwright's WebKit");
 
 /** A server with the pages above, which accepts any session. */
 async function standInApp(t) {
@@ -41,6 +64,14 @@ async function standInApp(t) {
 		if (request.url === '/favicon.ico') return response.writeHead(204).end();
 		if (request.url === '/worker.js') {
 			return response.writeHead(200, { 'content-type': 'text/javascript' }).end();
+		}
+		if (request.url === '/api/slow') return setTimeout(() => response.end('{}'), 3000);
+		if (request.url === '/claims.js') {
+			response.writeHead(200, { 'content-type': 'text/javascript' });
+			return response.end(`
+				addEventListener('activate', (event) => event.waitUntil(clients.claim()));
+				addEventListener('fetch', () => {});
+			`);
 		}
 		const page = PAGES[request.url];
 		response.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
@@ -106,6 +137,22 @@ test('it fails on a page that goes elsewhere, or asks another address', { skip }
 	assert.match(stderr, /\/moves at 390x844: the app went to \/login instead/);
 	assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
 });
+
+test(
+	'with the worker in control it waits for every answer, and the analytics script is no fault',
+	{ skip: skipWebkit },
+	async (t) => {
+		const pages = ['/controlled', '/elsewhere'];
+		const { code, stderr } = await screens(t, ...pages, '--webkit', '--worker');
+
+		assert.equal(code, 1);
+		for (const size of SIZES) {
+			assert.ok(stderr.includes(`/controlled at ${size}: console error: the slow answer`), stderr);
+			assert.match(stderr, new RegExp(`/elsewhere at ${size}: console error: .*example\\.com`));
+		}
+		assert.match(stderr, /^error: 8 fault\(s\)/, 'nothing else is a fault');
+	}
+);
 
 test('it takes no picture into the repo, whose folder `.dev` is ignored', async () => {
 	for (const folder of ['client/pictures', '.', path.join(ROOT, 'docs')]) {

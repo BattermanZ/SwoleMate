@@ -16,7 +16,9 @@
 // The pages' clock stands still, at the start of the run unless `--at` says
 // otherwise: a running clock would make every picture different. No request
 // leaves this machine: the app's analytics script is answered with an empty
-// one, and any other address is refused, which shows as a console error.
+// one, and any other address is refused, which shows as a console error. With
+// `--webkit --worker` the script is refused too, and that is no fault, and
+// another port of localhost is not refused.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +36,7 @@ const SIZES = [
 const USAGE =
 	'usage: just screens <folder> <path>… [--session <label>] [--webkit] [--worker] [--at <moment>]';
 
-const ANALYTICS = 'analytics.battercloud.cc';
+const isAnalytics = (url) => URL.parse(url)?.hostname === 'analytics.battercloud.cc';
 
 /** What the app logs on every page when the worker is blocked: the block itself. */
 const WORKER_REFUSED = /ERROR - pwa - sw registration failed/;
@@ -161,7 +163,7 @@ async function photographSettled(page, requests) {
 }
 
 /** Photograph one path at one size, and return the faults it showed. */
-async function takeScreen(context, { app, route, size, file, worker }) {
+async function takeScreen(context, { app, route, size, file, worker, routed }) {
 	const faults = [];
 	const fault = (what) => faults.push(`${route} at ${size}: ${what}`);
 	const page = await context.newPage();
@@ -170,6 +172,7 @@ async function takeScreen(context, { app, route, size, file, worker }) {
 		if (message.type() !== 'error') return;
 		if (!worker && WORKER_REFUSED.test(message.text())) return;
 		const { url } = message.location();
+		if (!routed && isAnalytics(url)) return;
 		fault(`console error: ${message.text()}${url ? ` (${url})` : ''}`);
 	});
 	page.on('pageerror', (error) => fault(`uncaught error: ${error.message}`));
@@ -211,7 +214,12 @@ async function takeScreen(context, { app, route, size, file, worker }) {
 }
 
 async function photographAtSize(browser, [width, height], options) {
-	const { app, token, routes, out, worker, at } = options;
+	const { app, token, routes, out, webkit, worker, at } = options;
+	// Once a worker is in control, WebKit's requests skip Playwright's routes,
+	// and with routes set Playwright does not report one until it is answered: a
+	// page still waiting would pass for a finished one. The closed proxy then
+	// does the refusing alone.
+	const routed = !(webkit && worker);
 	const context = await browser.newContext({
 		viewport: { width, height },
 		reducedMotion: 'reduce',
@@ -222,13 +230,15 @@ async function photographAtSize(browser, [width, height], options) {
 		await context.addCookies([
 			{ name: 'swolemate_session', value: token, url: app, httpOnly: true, sameSite: 'Lax' }
 		]);
-		await context.route(
-			(url) => /^https?:$/.test(url.protocol) && url.origin !== app,
-			(route) =>
-				new URL(route.request().url()).hostname === ANALYTICS
-					? route.fulfill({ contentType: 'text/javascript', body: '' })
-					: route.abort()
-		);
+		if (routed) {
+			await context.route(
+				(url) => /^https?:$/.test(url.protocol) && url.origin !== app,
+				(route) =>
+					isAnalytics(route.request().url())
+						? route.fulfill({ contentType: 'text/javascript', body: '' })
+						: route.abort()
+			);
+		}
 		const faults = [];
 		for (const route of routes) {
 			const size = `${width}x${height}`;
@@ -236,7 +246,7 @@ async function photographAtSize(browser, [width, height], options) {
 			// Before anything can fail, so an earlier run's picture never
 			// passes for this one's.
 			fs.rmSync(file, { force: true });
-			faults.push(...(await takeScreen(context, { app, route, size, file, worker })));
+			faults.push(...(await takeScreen(context, { app, route, size, file, worker, routed })));
 		}
 		return faults;
 	} finally {
@@ -253,7 +263,7 @@ await run(async (args) => {
 	const browser = await openBrowser(webkit);
 	const faults = [];
 	try {
-		const options = { app, token, routes, out, worker, at };
+		const options = { app, token, routes, out, webkit, worker, at };
 		// One size at a time: side by side they take as long, and starve each
 		// other until a page misses its limit.
 		for (const size of SIZES) faults.push(...(await photographAtSize(browser, size, options)));

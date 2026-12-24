@@ -24,7 +24,8 @@ export const CHANGELOG: ChangelogEntry[] = [
 		date: '',
 		title: 'Fonts that come with the app',
 		fixes: [
-			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.'
+			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.',
+			"A page no longer stays blank when Google's font server does not answer."
 		]
 	},
 	{
