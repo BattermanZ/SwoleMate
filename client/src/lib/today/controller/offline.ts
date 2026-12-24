@@ -7,7 +7,7 @@ import {
 	sessionKeyForId,
 	type OfflineSessionRecord
 } from '$lib/offline/todaySessions';
-import type { CreateSetRequest, Set } from '$lib/types';
+import type { CreateSetRequest, SessionPlan, Set } from '$lib/types';
 import type { UiSession } from '$lib/today/types';
 import { toSetRequest } from '$lib/today/backend';
 import { trackingFieldsSetting } from '$lib/today/tracking';
@@ -158,6 +158,7 @@ export type SyncApi = {
 			start_time: string;
 			notes?: string;
 			timezone_offset_minutes?: number;
+			plan?: SessionPlan;
 		},
 		idempotencyKey?: string
 	) => Promise<{ id: number }>;
@@ -214,7 +215,10 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 				date: record.session.startedAt,
 				start_time: record.session.startedAt,
 				notes: record.session.notes.trim() || undefined,
-				timezone_offset_minutes: record.session.timezoneOffsetMinutes
+				timezone_offset_minutes: record.session.timezoneOffsetMinutes,
+				// A session started from a plan with no connection brings the copy
+				// it took at the start.
+				...(record.session.plan ? { plan: record.session.plan } : {})
 			},
 			`w:${record.session.id}`
 		);

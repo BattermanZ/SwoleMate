@@ -3,20 +3,12 @@
 
 	interface Props {
 		showDemoAction?: boolean;
-		offlineMode?: boolean;
 		loading?: boolean;
 		onStart?: () => void;
 		onUseTemplate?: () => void;
 		onDemo?: () => void;
 	}
-	let {
-		showDemoAction = false,
-		offlineMode = false,
-		loading = false,
-		onStart,
-		onUseTemplate,
-		onDemo
-	}: Props = $props();
+	let { showDemoAction = false, loading = false, onStart, onUseTemplate, onDemo }: Props = $props();
 </script>
 
 <PageHero kicker="► No session yet">
@@ -25,7 +17,7 @@
 
 	<div class="ctas">
 		<Btn variant="primary" onclick={onStart} disabled={loading}>▶ Start session</Btn>
-		<Btn variant="soft" onclick={onUseTemplate} disabled={loading || offlineMode}>Use template</Btn>
+		<Btn variant="soft" onclick={onUseTemplate} disabled={loading}>Use template</Btn>
 		{#if showDemoAction}
 			<Btn variant="ghost" onclick={onDemo} disabled={loading}>Load demo</Btn>
 		{/if}

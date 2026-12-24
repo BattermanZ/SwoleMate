@@ -11,6 +11,8 @@ pub mod mcp_tokens;
 pub mod oauth;
 mod progress;
 mod progress_consistency;
+mod session_plans;
+pub use session_plans::WhenOneRuns;
 mod templates;
 mod workouts;
 

@@ -9,7 +9,6 @@ import { createExerciseSetActions } from './actions/exercise/sets';
 import { createExerciseSettingsActions } from './actions/exercise/settings';
 import { createExerciseWeightModeActions } from './actions/exercise/weightModes';
 import { createExercisePrActions } from './actions/exercise/prs';
-import { persistPlannedTemplate } from './actions/plannedTemplate';
 import { get } from 'svelte/store';
 
 export function createTodayActions(state: TodayState) {
@@ -35,9 +34,14 @@ export function createTodayActions(state: TodayState) {
 		refreshFromBackend: refresh
 	});
 
-	async function startPlannedTemplateExercise(plannedExerciseId: number) {
+	/**
+	 * Adds the exercise of the plan that stands at this position, with the
+	 * configuration the plan gives it. Once it is in the session it is no longer
+	 * among the next ones.
+	 */
+	async function startPlannedTemplateExercise(position: number) {
 		const planned = get(state.plannedTemplateExercises).find(
-			(exercise) => exercise.id === plannedExerciseId
+			(exercise) => exercise.position === position
 		);
 		if (!planned) return;
 
@@ -50,16 +54,6 @@ export function createTodayActions(state: TodayState) {
 			tracksWeight: planned.tracksWeight,
 			settings: planned.settings
 		});
-
-		if (!get(state.error)) {
-			state.plannedTemplateExercises.update((exercises) =>
-				exercises.filter((exercise) => exercise.id !== plannedExerciseId)
-			);
-			const session = get(state.currentSession);
-			if (session) {
-				await persistPlannedTemplate(session.id, get(state.plannedTemplateExercises));
-			}
-		}
 	}
 
 	const syncActions = createSyncActions({

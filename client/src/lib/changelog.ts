@@ -25,7 +25,12 @@ export const CHANGELOG: ChangelogEntry[] = [
 		version: '3.4.0',
 		date: '',
 		title: 'Fonts that come with the app',
+		features: [
+			'A session started from a template remembers it. The exercises still to come show after a reload, on your other devices, and for a session started from the Plans page.',
+			'You can start from a template with no connection. Your phone keeps the templates it loaded the last time Today was open with one.'
+		],
 		fixes: [
+			'Starting from the Plans page no longer creates every exercise at once. An exercise you skip leaves nothing behind in History or Progress.',
 			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.',
 			"A page no longer stays blank when Google's font server does not answer.",
 			'When the page reloads in the middle of an exercise, the next set keeps the reps and weight you just logged. It used to go back to 12 reps and 0 kg.',

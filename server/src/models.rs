@@ -91,16 +91,20 @@ fn validate_template_exercises(exercises: &[WorkoutTemplateExerciseRequest]) -> 
     }
 
     for exercise in exercises {
-        validate_nonempty_len(
-            "exercise_type",
-            &exercise.exercise_type,
-            MAX_EXERCISE_TYPE_LEN,
-        )?;
-        validate_opt_len("notes", &exercise.notes, MAX_NOTES_LEN)?;
-        validate_exercise_settings(&exercise.settings)?;
+        validate_template_exercise(exercise)?;
     }
 
     Ok(())
+}
+
+fn validate_template_exercise(exercise: &WorkoutTemplateExerciseRequest) -> Result<(), String> {
+    validate_nonempty_len(
+        "exercise_type",
+        &exercise.exercise_type,
+        MAX_EXERCISE_TYPE_LEN,
+    )?;
+    validate_opt_len("notes", &exercise.notes, MAX_NOTES_LEN)?;
+    validate_exercise_settings(&exercise.settings)
 }
 
 fn validate_exercise_settings(
@@ -255,6 +259,27 @@ pub struct WorkoutTemplateDetail {
     pub exercises: Vec<WorkoutTemplateExercise>,
 }
 
+/// The plan a session was started from, as it was at the start. Nothing done
+/// to the plan afterwards changes it.
+#[derive(Debug, Serialize, Clone)]
+pub struct SessionPlan {
+    /// The plan's id, kept after the plan is deleted. `null` when the session
+    /// came with a plan the server did not hold under this account.
+    pub id: Option<i64>,
+    pub name: String,
+    pub exercises: Vec<SessionPlanExercise>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct SessionPlanExercise {
+    pub position: i64,
+    pub exercise_type: String,
+    pub notes: Option<String>,
+    pub per_side_weight: bool,
+    pub split_weight: bool,
+    pub settings: Vec<ExerciseSettingRequest>,
+}
+
 // Request DTOs
 #[derive(Debug, Deserialize)]
 pub struct CreateWorkoutRequest {
@@ -263,6 +288,10 @@ pub struct CreateWorkoutRequest {
     pub notes: Option<String>,
     #[serde(default)]
     pub timezone_offset_minutes: Option<i64>,
+    /// The plan the session was started from, as the device held it at the
+    /// start. A session started with no connection brings it along.
+    #[serde(default)]
+    pub plan: Option<SessionPlanRequest>,
 }
 
 impl CreateWorkoutRequest {
@@ -270,7 +299,40 @@ impl CreateWorkoutRequest {
         validate_opt_len("notes", &self.notes, MAX_NOTES_LEN)?;
         validate_timezone_offset(&self.timezone_offset_minutes)?;
         refuse_future("The start of this session", self.start_time, Utc::now())?;
+        if let Some(plan) = self.plan.as_ref() {
+            plan.validate()?;
+        }
         Ok(())
+    }
+}
+
+/// The copy of a plan a session keeps: the plan's id and name, and its ordered
+/// exercises with their configuration. The exercises obey the rules of a
+/// plan's own.
+#[derive(Debug, Deserialize)]
+pub struct SessionPlanRequest {
+    #[serde(default)]
+    pub id: Option<i64>,
+    pub name: String,
+    #[serde(default)]
+    pub exercises: Vec<WorkoutTemplateExerciseRequest>,
+}
+
+impl SessionPlanRequest {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_nonempty_len("plan.name", &self.name, MAX_TEMPLATE_NAME_LEN)?;
+        validate_template_exercises(&self.exercises)?;
+        Ok(())
+    }
+
+    /// What a start from the server's own plan checks, as it always did: each
+    /// exercise is one the person can add. The name's length and the number of
+    /// exercises are rules for saving a plan, and a plan saved before or beside
+    /// them still starts a session.
+    pub fn validate_each_exercise(&self) -> Result<(), String> {
+        self.exercises
+            .iter()
+            .try_for_each(validate_template_exercise)
     }
 }
 
@@ -374,6 +436,29 @@ pub struct WorkoutTemplateExerciseRequest {
     pub split_weight: Option<bool>,
     #[serde(default)]
     pub settings: Option<Vec<ExerciseSettingRequest>>,
+}
+
+/// An exercise of a saved plan, as the request that would save it again: what
+/// "Duplicate" and the copy a session takes of its plan both start from.
+impl From<WorkoutTemplateExercise> for WorkoutTemplateExerciseRequest {
+    fn from(exercise: WorkoutTemplateExercise) -> Self {
+        Self {
+            exercise_type: exercise.exercise_type,
+            notes: exercise.notes,
+            per_side_weight: Some(exercise.per_side_weight),
+            split_weight: Some(exercise.split_weight),
+            settings: Some(
+                exercise
+                    .settings
+                    .into_iter()
+                    .map(|setting| ExerciseSettingRequest {
+                        key: setting.setting_key,
+                        value: setting.setting_value,
+                    })
+                    .collect(),
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

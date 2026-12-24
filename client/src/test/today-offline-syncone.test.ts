@@ -107,6 +107,51 @@ describe('syncOne idempotency across partial failures', () => {
 		expect(createExercise).toHaveBeenCalledWith(555, expect.anything(), 'e:-2');
 	});
 
+	it('sends the plan a session was started from with no connection', async () => {
+		const plan = {
+			id: 4,
+			name: 'Push day',
+			exercises: [
+				{
+					position: 0,
+					exercise_type: 'Bench',
+					notes: null,
+					per_side_weight: false,
+					split_weight: false,
+					settings: [{ key: 'Bench', value: 'Flat' }]
+				},
+				{ position: 1, exercise_type: 'Dips', settings: [] }
+			]
+		};
+		const record = makeRecord();
+		record.session.plan = plan;
+		const api = makeApi();
+
+		await syncOne(record, api);
+
+		expect(api.createWorkout).toHaveBeenCalledWith(
+			{
+				date: '2026-06-19T10:00:00.000Z',
+				start_time: '2026-06-19T10:00:00.000Z',
+				notes: undefined,
+				timezone_offset_minutes: 0,
+				plan
+			},
+			'w:-100'
+		);
+		// Only what was logged is created: "Dips" was never reached.
+		expect(api.createExercise).toHaveBeenCalledTimes(2);
+	});
+
+	it('sends no plan for a session started without one', async () => {
+		const api = makeApi();
+
+		await syncOne(makeRecord(), api);
+
+		const [payload] = vi.mocked(api.createWorkout).mock.calls[0];
+		expect(payload).not.toHaveProperty('plan');
+	});
+
 	it('retry after partial failure does not re-create the workout or done exercises', async () => {
 		// Simulate the persisted state after the first run created workout 555 and
 		// mapped the first exercise.

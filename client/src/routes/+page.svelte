@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { getWorkoutTemplates } from '$lib/api';
+	import { plansToPickFrom } from '$lib/today/planStart';
 	import { readDemoModePreference } from '$lib/preferences/demoMode';
 	import { createTodayController } from '$lib/today/controller';
 	import { findLastTime } from '$lib/today/lastTime';
@@ -59,6 +59,8 @@
 	let templateLoading = $state(false);
 	let templateError = $state<string | null>(null);
 	let templates = $state<WorkoutTemplate[]>([]);
+	// With no connection the picker offers the plans this device holds.
+	let templatesFromDevice = $state(false);
 
 	onMount(() => {
 		showDemoAction = readDemoModePreference();
@@ -88,7 +90,9 @@
 		templateError = null;
 		templateLoading = true;
 		try {
-			templates = await getWorkoutTemplates();
+			const offered = await plansToPickFrom();
+			templates = offered.plans;
+			templatesFromDevice = offered.fromDevice;
 		} catch (e) {
 			templateError = e instanceof Error ? e.message : 'Failed to load templates';
 		} finally {
@@ -159,7 +163,6 @@
 	{:else}
 		<NoSessionState
 			{showDemoAction}
-			offlineMode={$offlineMode}
 			loading={$loading}
 			onStart={() => c.startSession('empty')}
 			onUseTemplate={openTemplatePicker}
@@ -180,6 +183,10 @@
 				<Notice tone="error">{templateError}</Notice>
 			{:else if templateLoading}
 				<div class="muted">Loading templates…</div>
+			{:else if templates.length === 0 && templatesFromDevice}
+				<div class="muted">
+					No templates on this device yet. They load the next time Today opens with a connection.
+				</div>
 			{:else if templates.length === 0}
 				<div class="muted">No templates yet. Create one from the Plans page first.</div>
 			{:else}
@@ -271,7 +278,7 @@
 				quickPicks={$quickPicks}
 				disabled={$loading}
 				onAdd={(name) => c.addExercise(name)}
-				onAddTemplateExercise={(id) => c.startPlannedTemplateExercise(id)}
+				onAddTemplateExercise={(position) => c.startPlannedTemplateExercise(position)}
 			/>
 		</div>
 	{/if}

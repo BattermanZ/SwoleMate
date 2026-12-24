@@ -1,3 +1,4 @@
+use super::session_plans::{WhenOneRuns, ONE_SESSION_AT_A_TIME};
 use super::Database;
 use crate::{errors::AppError, models::*};
 use chrono::Utc;
@@ -405,167 +406,42 @@ impl Database {
         })?;
 
         if active_count > 0 {
-            return Err(AppError::Conflict(
-                "You already have an active session. End or cancel it before starting a new one."
-                    .to_string(),
-            ));
+            return Err(AppError::Conflict(ONE_SESSION_AT_A_TIME.to_string()));
         }
 
         let template = self.get_workout_template(user_id, template_id).await?;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
 
+        // The session holds the plan as it is now, exercises and all. It creates
+        // none of them: each is created when the person gets to it. The plan is
+        // the server's own, so it is not held to the rules for saving one:
+        // "Duplicate" can take a name past the length allowed, and such a plan
+        // still starts a session. An exercise nobody could add starts nothing.
+        let plan = SessionPlanRequest {
+            id: Some(template.template.id),
+            name: template.template.name,
+            exercises: template
+                .exercises
+                .into_iter()
+                .map(WorkoutTemplateExerciseRequest::from)
+                .collect(),
+        };
+        plan.validate_each_exercise()
+            .map_err(AppError::BadRequest)?;
         let workout = CreateWorkoutRequest {
             date: req.date,
             start_time: req.start_time,
             notes: None,
             timezone_offset_minutes: req.timezone_offset_minutes,
+            plan: None,
         };
         workout.validate().map_err(AppError::BadRequest)?;
 
-        // Insert the workout only if the user still has no active session, as a
-        // single atomic statement. The COUNT check above is a fast-path / gives
-        // the friendly precedence, but two concurrent "start" requests could both
-        // pass it (TOCTOU); the NOT EXISTS guard here holds the write lock during
-        // evaluation so at most one of them inserts, preserving the
-        // single-active-session invariant (B-LOW-13).
-        let result = sqlx::query(
-            r#"
-            INSERT INTO workouts (
-                user_id,
-                date,
-                start_time,
-                end_time,
-                notes,
-                timezone_offset_minutes,
-                last_activity_time
-            )
-            SELECT ?, ?, ?, ?, ?, ?, ?
-            WHERE NOT EXISTS (
-                SELECT 1 FROM workout_facts
-                WHERE user_id = ? AND running = 1
-            )
-            RETURNING id
-            "#,
-        )
-        .bind(user_id)
-        .bind(workout.date)
-        .bind(workout.start_time)
-        .bind(workout.start_time)
-        .bind(workout.notes)
-        .bind(workout.timezone_offset_minutes)
-        .bind(workout.start_time)
-        .bind(user_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| {
-            error!(
-                target: "database",
-                "Failed to create workout from template #{}: {}",
-                template_id,
-                e
-            );
-            AppError::DatabaseError(e)
-        })?;
-
-        let Some(result) = result else {
-            // Lost the race with a concurrent start; the transaction rolls back on
-            // drop, so no partial workout is left behind.
-            return Err(AppError::Conflict(
-                "You already have an active session. End or cancel it before starting a new one."
-                    .to_string(),
-            ));
-        };
-
-        let workout_id: i64 = result.get("id");
-
-        for exercise in template.exercises {
-            let exercise_req = CreateExerciseRequest {
-                exercise_type: exercise.exercise_type,
-                start_time: req.start_time,
-                notes: exercise.notes,
-                per_side_weight: Some(exercise.per_side_weight),
-                split_weight: Some(exercise.split_weight),
-                settings: Some(
-                    exercise
-                        .settings
-                        .into_iter()
-                        .map(|setting| ExerciseSettingRequest {
-                            key: setting.setting_key,
-                            value: setting.setting_value,
-                        })
-                        .collect(),
-                ),
-            };
-            exercise_req.validate().map_err(AppError::BadRequest)?;
-
-            let split_weight = exercise_req.split_weight.unwrap_or(false);
-            let per_side_weight = exercise_req.per_side_weight.unwrap_or(false) || split_weight;
-
-            let result = sqlx::query(
-                r#"
-                INSERT INTO exercises (
-                    user_id,
-                    workout_id,
-                    exercise_type,
-                    start_time,
-                    end_time,
-                    notes,
-                    per_side_weight,
-                    split_weight
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id
-                "#,
-            )
-            .bind(user_id)
-            .bind(workout_id)
-            .bind(&exercise_req.exercise_type)
-            .bind(exercise_req.start_time)
-            .bind(exercise_req.start_time)
-            .bind(&exercise_req.notes)
-            .bind(per_side_weight)
-            .bind(split_weight)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| {
-                error!(
-                    target: "database",
-                    "Failed to create template exercise for workout #{}: {}",
-                    workout_id,
-                    e
-                );
-                AppError::DatabaseError(e)
-            })?;
-
-            let exercise_id: i64 = result.get("id");
-            if let Some(settings) = exercise_req.settings.as_ref() {
-                for setting in settings {
-                    sqlx::query(
-                        r#"
-                        INSERT INTO exercise_settings (user_id, exercise_id, setting_key, setting_value)
-                        VALUES (?, ?, ?, ?)
-                        "#,
-                    )
-                    .bind(user_id)
-                    .bind(exercise_id)
-                    .bind(&setting.key)
-                    .bind(&setting.value)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(|e| {
-                        error!(
-                            target: "database",
-                            "Failed to create settings for template exercise #{}: {}",
-                            exercise_id,
-                            e
-                        );
-                        AppError::DatabaseError(e)
-                    })?;
-                }
-            }
-        }
-
-        tx.commit().await.map_err(AppError::DatabaseError)?;
+        // The count above gives the friendly answer first. This insert holds the
+        // check again, as part of the write, so two starts sent at once cannot
+        // both pass it (B-LOW-13).
+        let workout_id = self
+            .create_workout_from_plan(user_id, &workout, &plan, WhenOneRuns::Refuse)
+            .await?;
         info!(
             target: "database",
             "Started workout #{} from template #{}",

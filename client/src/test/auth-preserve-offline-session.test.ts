@@ -67,12 +67,11 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		vi.doMock('$app/environment', () => ({ browser: true }));
 
 		const { auth } = await import('$lib/auth');
-		const { kvGet } = await import('$lib/offline/storage');
-		const { persistPlannedTemplate } =
-			await import('$lib/today/controller/actions/plannedTemplate');
+		const { kvGet, kvSet } = await import('$lib/offline/storage');
 
 		// User 1 signs in and ends a workout offline (pending_sync, never uploaded),
-		// plus has a read-only planned-template cache.
+		// plus has two read-only caches: the device's copy of her plans, and the
+		// list of next exercises an older version of the app kept.
 		await auth.login(
 			'alice',
 			'pw',
@@ -86,8 +85,8 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		const aliceSession = await seedSession(1, 9, 'pending_sync');
 		const { setActiveUserId } = await import('$lib/auth/scope');
 		setActiveUserId(1);
-		await persistPlannedTemplate(9, [{ name: 'Bench', notes: '' } as never]);
-		expect(await kvGet('u1:today.plannedTemplate')).toBeTruthy();
+		await kvSet('u1:offline.today.plans', [{ template: { id: 4, name: 'Push day' } }]);
+		await kvSet('u1:today.plannedTemplate', { sessionId: 9, exercises: [{ name: 'Bench' }] });
 
 		// User 2 signs in on the same device.
 		await auth.login(
@@ -103,6 +102,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 
 		// Alice's unsynced workout survives; her read-only cache is cleared.
 		expect(await kvGet(aliceSession)).toBeTruthy();
+		expect(await kvGet('u1:offline.today.plans')).toBeNull();
 		expect(await kvGet('u1:today.plannedTemplate')).toBeNull();
 
 		vi.doUnmock('$app/environment');

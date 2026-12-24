@@ -1146,11 +1146,11 @@ async fn version_17_gives_sets_a_time_and_ends_old_sessions_at_the_last_thing_lo
 
     schema::setup_schema(&pool).await.expect("to version 17");
 
-    let version: i64 = sqlx::query_scalar("SELECT MAX(version) FROM schema_version")
+    let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_version WHERE version = 17")
         .fetch_one(&pool)
         .await
         .expect("version");
-    assert_eq!(version, 17);
+    assert_eq!(applied, 1);
     let with_time: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM sets WHERE logged_at IS NOT NULL")
             .fetch_one(&pool)

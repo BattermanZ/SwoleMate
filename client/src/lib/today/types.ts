@@ -1,3 +1,5 @@
+import type { SessionPlan } from '$lib/types';
+
 export type UiMood = '😊' | '😐' | '😞';
 
 export type UiSet = {
@@ -43,10 +45,14 @@ export type UiSession = {
 	notes: string;
 	mood?: UiMood;
 	exercises: UiExercise[];
+	/** The plan the session was started from. Absent for a session started without one. */
+	plan?: SessionPlan;
 };
 
+/** An exercise of the session's plan that is still to come. */
 export type PlannedTemplateExercise = {
-	id: number;
+	/** Where it stands in the plan. It names the exercise among the next ones. */
+	position: number;
 	name: string;
 	notes?: string;
 	perSideWeight?: boolean;

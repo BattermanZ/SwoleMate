@@ -1,4 +1,4 @@
-import type { CreateSetRequest, Exercise, Set, Workout } from '$lib/types';
+import type { CreateSetRequest, Exercise, SessionPlan, Set, Workout } from '$lib/types';
 import type { UiExercise, UiExerciseSetting, UiSession, UiSet } from '$lib/today/types';
 import { sessionIsRunning, sessionMinutes } from '$lib/sessions/facts';
 import {
@@ -84,7 +84,8 @@ export function toUiExercise(
 
 export function toUiSession(
 	workout: Workout,
-	exercises: Array<{ exercise: Exercise; sets: Set[] }>
+	exercises: Array<{ exercise: Exercise; sets: Set[] }>,
+	plan?: SessionPlan
 ): UiSession {
 	const id = workout.id ?? 0;
 	const endedAt = workoutIsActive(workout) ? undefined : workout.end_time;
@@ -95,6 +96,7 @@ export function toUiSession(
 		minutes: sessionMinutes(workout),
 		notes: workout.notes ?? '',
 		mood: (workout.feedback as UiSession['mood']) ?? undefined,
-		exercises: exercises.map((e) => toUiExercise(e.exercise, e.sets))
+		exercises: exercises.map((e) => toUiExercise(e.exercise, e.sets)),
+		...(plan ? { plan } : {})
 	};
 }

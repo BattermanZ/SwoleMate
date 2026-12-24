@@ -63,22 +63,7 @@ pub async fn duplicate_template(
         exercises: original
             .exercises
             .into_iter()
-            .map(|exercise| WorkoutTemplateExerciseRequest {
-                exercise_type: exercise.exercise_type,
-                notes: exercise.notes,
-                per_side_weight: Some(exercise.per_side_weight),
-                split_weight: Some(exercise.split_weight),
-                settings: Some(
-                    exercise
-                        .settings
-                        .into_iter()
-                        .map(|setting| crate::models::ExerciseSettingRequest {
-                            key: setting.setting_key,
-                            value: setting.setting_value,
-                        })
-                        .collect(),
-                ),
-            })
+            .map(WorkoutTemplateExerciseRequest::from)
             .collect(),
     };
 
@@ -120,12 +105,18 @@ pub async fn create_template_from_workout(
     db.create_workout_template(user_id, &create_req).await
 }
 
+/// Starts a session from a plan, for Today's picker, the Plans page and the
+/// agent door alike. The session keeps the plan as it is now and holds no
+/// exercise yet.
 pub async fn start_workout_from_template(
     db: &Database,
     user_id: i64,
     template_id: i64,
     req: &StartWorkoutFromTemplateRequest,
+    idempotency_key: Option<&str>,
 ) -> Result<i64, AppError> {
-    db.start_workout_from_template(user_id, template_id, req)
-        .await
+    super::workouts::create_workout_once(db, user_id, idempotency_key, || {
+        db.start_workout_from_template(user_id, template_id, req)
+    })
+    .await
 }

@@ -1265,7 +1265,7 @@ async fn user_foreign_keys_cascade_on_delete() {
 }
 
 #[actix_web::test]
-async fn can_create_template_from_workout_and_start_without_sets() {
+async fn can_create_template_from_workout_and_start_from_it() {
     let _env = TestEnv::new();
     let (_db, admin_cookie, app) = setup_test_app().await;
 
@@ -1349,22 +1349,17 @@ async fn can_create_template_from_workout_and_start_without_sets() {
         .to_request();
     let started = json_body(test::call_service(&app, req).await).await;
 
-    assert_eq!(started["exercises"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        started["exercises"][0]["exercise"]["exercise_type"],
-        "Bench Press"
-    );
-    assert_eq!(
-        started["exercises"][0]["exercise"]["notes"],
-        "Touch lower chest"
-    );
-    assert_eq!(started["exercises"][0]["exercise"]["per_side_weight"], true);
-    assert_eq!(started["exercises"][0]["exercise"]["split_weight"], true);
-    assert_eq!(
-        started["exercises"][0]["exercise"]["settings"][0]["key"],
-        "Bench"
-    );
-    assert_eq!(started["exercises"][0]["sets"].as_array().unwrap().len(), 0);
+    // The session holds the plan, and no exercise before the person gets to it.
+    assert_eq!(started["exercises"].as_array().unwrap().len(), 0);
+    assert_eq!(started["plan"]["id"], template_id);
+    assert_eq!(started["plan"]["name"], "Push A");
+    let planned = &started["plan"]["exercises"];
+    assert_eq!(planned.as_array().unwrap().len(), 1);
+    assert_eq!(planned[0]["exercise_type"], "Bench Press");
+    assert_eq!(planned[0]["notes"], "Touch lower chest");
+    assert_eq!(planned[0]["per_side_weight"], true);
+    assert_eq!(planned[0]["split_weight"], true);
+    assert_eq!(planned[0]["settings"][0]["key"], "Bench");
 }
 
 #[actix_web::test]
@@ -5215,13 +5210,10 @@ async fn oauth_token_flow_and_write_mcp_tools_work() {
         json!({ "id": started_workout_id }),
     )
     .await;
-    assert_eq!(
-        started_workout["result"]["structuredContent"]["exercises"][0]["sets"]
-            .as_array()
-            .unwrap()
-            .len(),
-        0
-    );
+    let started_workout = &started_workout["result"]["structuredContent"];
+    assert_eq!(started_workout["exercises"].as_array().unwrap().len(), 0);
+    assert_eq!(started_workout["plan"]["id"], duplicate_id);
+    assert_eq!(started_workout["plan"]["name"], "MCP Push A Copy");
 }
 
 #[actix_web::test]
