@@ -35,6 +35,13 @@ export function standInCopy(t) {
 	return { folder, db };
 }
 
+/** Why a test that needs this browser is skipped, or false when it starts. */
+export const missing = (engine, name, options) =>
+	engine
+		.launch(options)
+		.then((opened) => opened.close().then(() => false))
+		.catch(() => `${name} does not start here`);
+
 /** Run a tool, and give back how it ended and what it said. */
 export function runTool(name, args, env = {}) {
 	return new Promise((resolve, reject) => {

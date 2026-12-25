@@ -521,3 +521,10 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** as above. Without it the old page would sign you out.
 - **Other option:** keep the two old addresses for a while after the update.
 - **Ticket:** #35.
+
+## "Reload" on the offline page is a link
+
+- **What you see:** on the page that says "You're offline", "Reload" has the same letter size as "Go to Today" beside it. It was a little smaller. It still loads the page again.
+- **Chosen:** a link to the same address. The security rules that now reach the browser allow no script on that page, and the old button needed one.
+- **Other option:** keep the button and add an exception for its script to the rules of every page.
+- **Ticket:** #39.

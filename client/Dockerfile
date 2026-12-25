@@ -18,6 +18,8 @@ RUN apk upgrade --no-cache
 COPY --from=builder /app/build /usr/share/nginx/html
 # Copy nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Copy the content security policy the build wrote (csp.js)
+COPY --from=builder /app/.svelte-kit/nginx/csp.conf /etc/nginx/swolemate/csp.conf
 EXPOSE 2470
 
 CMD ["nginx", "-g", "daemon off;"] 

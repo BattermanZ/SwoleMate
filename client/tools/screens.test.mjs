@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { chromium, webkit } from 'playwright';
 import { ROOT } from './common.mjs';
-import { runTool, standInCopy, temporaryFolder } from './stand-in.mjs';
+import { missing, runTool, standInCopy, temporaryFolder } from './stand-in.mjs';
 
 const SIZES = ['390x844', '768x1024', '1280x900', '1920x1080'];
 
@@ -48,12 +48,6 @@ const PAGES = {
 	'/elsewhere': '<img src="https://example.com/picture.png" alt="">'
 };
 
-/** Why a test that needs this browser is skipped, or false when it starts. */
-const missing = (engine, name, options) =>
-	engine
-		.launch(options)
-		.then((opened) => opened.close().then(() => false))
-		.catch(() => `${name} does not start here`);
 const skip = await missing(chromium, 'Google Chrome', { channel: 'chrome' });
 const skipWebkit = await missing(webkit, "Playwright's WebKit");
 
