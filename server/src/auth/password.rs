@@ -1,3 +1,4 @@
+use crate::text_length::characters;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Argon2, Params};
 use rand::rngs::OsRng;
@@ -17,12 +18,12 @@ fn argon2() -> Argon2<'static> {
 }
 
 pub fn validate_new_password(password: &str) -> Result<(), String> {
-    if password.len() < MIN_PASSWORD_LEN {
+    if characters(password) < MIN_PASSWORD_LEN {
         return Err(format!(
             "password must be at least {MIN_PASSWORD_LEN} characters"
         ));
     }
-    if password.len() > MAX_PASSWORD_LEN {
+    if characters(password) > MAX_PASSWORD_LEN {
         return Err(format!(
             "password must be at most {MAX_PASSWORD_LEN} characters"
         ));

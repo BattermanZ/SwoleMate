@@ -528,3 +528,10 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** a link to the same address. The security rules that now reach the browser allow no script on that page, and the old button needed one.
 - **Other option:** keep the button and add an exception for its script to the rules of every page.
 - **Ticket:** #39.
+
+## The name of a copy of a plan with a long name
+
+- **What you see:** "Duplicate" on a plan whose name has more than 113 characters opens the copy with the name cut short, so that it still ends in "(copy)" and fits the 120 characters a name may have. Before, "Save plan" refused the copy until you shortened the name yourself. A copy made by an agent that gives no name is cut the same way and ends in "Copy".
+- **Chosen:** as above. The name can still be changed before you save.
+- **Other option:** let "Save plan" ask for a shorter name, as it does for a merge, whose name you see made of several.
+- **Ticket:** #58.

@@ -1684,6 +1684,51 @@ async fn the_one_step_tools_of_the_agent_door_are_held_to_the_same_rules() {
     );
 }
 
+/// A copy the caller did not name is "<name> Copy". A name with no room left
+/// for " Copy" is cut, between two characters, so that the copy's name fits.
+#[actix_web::test]
+async fn the_door_names_a_copy_so_that_it_fits() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let token = door_token!(app, cookie);
+
+    for (name, expected) in [
+        ("Push day".to_string(), "Push day Copy".to_string()),
+        ("ж".repeat(115), format!("{} Copy", "ж".repeat(115))),
+        ("ж".repeat(116), format!("{} Copy", "ж".repeat(115))),
+        ("ж".repeat(120), format!("{} Copy", "ж".repeat(115))),
+        // Cut right after a space: one space is left before "Copy".
+        (
+            format!("{} {}", "n".repeat(114), "m".repeat(5)),
+            format!("{} Copy", "n".repeat(114)),
+        ),
+    ] {
+        let mut plan = push_day();
+        plan["name"] = json!(name);
+        let original = save_plan!(app, cookie, &plan);
+
+        let answer = door!(
+            app,
+            token,
+            "duplicate_template",
+            json!({ "id": id_of(&original) })
+        );
+        let copy = answer["result"]["structuredContent"].clone();
+        assert_eq!(copy["template"]["name"], json!(expected), "{answer}");
+
+        // The copy can be saved again as it is.
+        let (status, body) = call!(
+            app,
+            cookie,
+            put,
+            format!("/api/templates/{}", id_of(&copy)),
+            as_saved_again(&copy)
+        );
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["template"]["name"], json!(expected));
+    }
+}
+
 /// The exercises of a plan as an editor sends them, without the numbers the
 /// server gave them.
 fn exercises_of(plan: &Value) -> Vec<Value> {

@@ -5,9 +5,10 @@ use crate::{
         CreateWorkoutTemplateFromWorkoutRequest, CreateWorkoutTemplateRequest,
         DuplicateWorkoutTemplateRequest, StartWorkoutFromTemplateRequest,
         UpdateWorkoutTemplateRequest, WorkoutTemplate, WorkoutTemplateDetail,
-        WorkoutTemplateExerciseRequest,
+        WorkoutTemplateExerciseRequest, MAX_TEMPLATE_NAME_LEN,
     },
     plan_rules,
+    text_length::characters,
 };
 
 pub async fn list_templates(db: &Database, user_id: i64) -> Result<Vec<WorkoutTemplate>, AppError> {
@@ -55,6 +56,18 @@ pub async fn delete_template(
     db.delete_workout_template(user_id, template_id).await
 }
 
+/// The name of a copy its caller did not name: the plan's name and " Copy". A
+/// name with no room left for it is cut to the characters that fit.
+fn copy_name(name: &str) -> String {
+    const ENDING: &str = " Copy";
+    let room = MAX_TEMPLATE_NAME_LEN - characters(ENDING);
+    if characters(name) <= room {
+        return format!("{name}{ENDING}");
+    }
+    let cut: String = name.chars().take(room).collect();
+    format!("{}{ENDING}", cut.trim_end())
+}
+
 /// Copies a plan in one step, for the agent door. The app builds its copy as a
 /// draft and saves it whole.
 pub async fn duplicate_template(
@@ -67,7 +80,7 @@ pub async fn duplicate_template(
     let name = req
         .name
         .clone()
-        .unwrap_or_else(|| format!("{} Copy", original.template.name));
+        .unwrap_or_else(|| copy_name(&original.template.name));
 
     let create_req = CreateWorkoutTemplateRequest {
         name,

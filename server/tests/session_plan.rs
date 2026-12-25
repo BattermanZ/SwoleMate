@@ -124,6 +124,8 @@ macro_rules! signed_in_app {
         let oauth_cfg = oauth::OAuthConfig::from_env();
         let app = test::init_service(
             App::new()
+                // The limit `main` sets, unless told otherwise.
+                .app_data(web::JsonConfig::default().limit(512 * 1024))
                 .wrap(swolemate_server::middleware::SessionAuth::new(
                     db.clone(),
                     session_cfg.clone(),
@@ -309,6 +311,9 @@ fn push_day_copy(plan_id: Value) -> Value {
         ]
     })
 }
+
+/// The limits on the length of a text. After the macros above, which it uses.
+mod text_limits;
 
 /// Today's picker and the Plans page send the same request. The session holds
 /// the plan, and no exercise exists before the person gets to it.

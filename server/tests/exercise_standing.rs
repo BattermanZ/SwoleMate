@@ -634,16 +634,43 @@ async fn only_sessions_that_count_are_counted_and_a_record_follows_what_is_track
     assert_eq!(without["best"]["weight"], 10.0);
 }
 
-/// A name may hold a percent sign and a slash: it is read once.
+/// A name may hold a percent sign, a slash or another mark an address gives a
+/// meaning to. Every route and every tool of the agent door that takes a name
+/// reads it once, and finds the exercise under exactly that name.
 #[actix_web::test]
 async fn a_name_with_a_percent_sign_or_a_slash_is_found() {
     let _env = ScratchEnv::new();
     let (_db, app, cookie) = signed_in_app!();
 
-    for name in ["Tempo 50%50", "Pull/push 70%80"] {
+    for name in [
+        "Tempo 50%50",
+        "Pull/push 70%80",
+        "Slow 100% down",
+        "Row %2F press",
+        "Clean & jerk + squat?",
+    ] {
         log_session!(app, cookie, 4, vec![(name, json!({}), vec![lift(20.0, 8)])]);
+        let encoded = urlencoding::encode(name);
+
         let found = standing!(app, cookie, name);
         assert_eq!(found["sessions"], 1, "{name}: {found}");
+        let last = read!(app, cookie, format!("/api/exercises/last/{encoded}"));
+        assert_eq!(last["exercise"]["exercise_type"], name, "last time: {last}");
+        let page = read!(app, cookie, format!("/api/exercises/page?name={encoded}"));
+        assert_eq!(page["name"], name, "its page: {page}");
+
+        let asked = json!({ "exercise_type": name });
+        let last = door_answer!(app, cookie, "get_last_exercise_data", asked);
+        assert_eq!(last["exercise"]["exercise_type"], name, "the door: {last}");
+        let history = door_answer!(app, cookie, "get_exercise_progress", asked);
+        assert_eq!(history[0]["exercise"]["exercise_type"], name, "{history}");
+        let volume = door_answer!(app, cookie, "get_volume_stats", asked);
+        assert_eq!(
+            volume["personal_records"]["all_time_max_weight"], 20.0,
+            "{name}: {volume}"
+        );
+        let figures = door_answer!(app, cookie, "get_exercise_figures", asked);
+        assert_eq!(figures["name"], name, "{figures}");
     }
 }
 

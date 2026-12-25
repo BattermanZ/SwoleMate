@@ -3,6 +3,7 @@ use crate::db::Database;
 use crate::errors::AppError;
 use crate::middleware::CurrentUser;
 use crate::services::authz::{all_scopes_supported, normalize_scopes};
+use crate::text_length::characters;
 use actix_web::{get, post, web, HttpResponse};
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -42,7 +43,7 @@ fn validate_name(name: &str) -> Result<String, AppError> {
     if trimmed.is_empty() {
         return Err(AppError::BadRequest("name is required".to_string()));
     }
-    if trimmed.chars().count() > 100 {
+    if characters(trimmed) > 100 {
         return Err(AppError::BadRequest(
             "name must be 100 characters or fewer".to_string(),
         ));

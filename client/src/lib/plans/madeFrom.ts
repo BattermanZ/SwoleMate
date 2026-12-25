@@ -20,9 +20,25 @@ function made(from: DraftSource, content: PlanContent): PlanDraft {
 	return { ...newDraft(), ...content, from };
 }
 
+/** How many characters the server lets the name of a plan have. */
+const LONGEST_NAME = 120;
+
+/**
+ * The plan's name and " (copy)". A name with no room left for it is cut to the
+ * characters that fit, so that nobody is asked to shorten a name they did not
+ * type. Characters are counted as the server counts them, by code point.
+ */
+function copyName(name: string): string {
+	const ending = ' (copy)';
+	const room = LONGEST_NAME - ending.length;
+	const characters = Array.from(name);
+	if (characters.length <= room) return name + ending;
+	return characters.slice(0, room).join('').trimEnd() + ending;
+}
+
 export function copyOfPlan(plan: PlanContent): PlanDraft {
 	return made('copy', {
-		name: `${plan.name} (copy)`,
+		name: copyName(plan.name),
 		exercises: plan.exercises.map(copyOfLine)
 	});
 }
