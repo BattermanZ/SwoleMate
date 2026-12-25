@@ -6,6 +6,7 @@ pub mod plan_versions;
 pub mod schema;
 pub mod session_activity;
 pub mod session_rules;
+pub mod text_length;
 
 // The rest of the server. A new module goes here, behind `app`, unless the
 // schema setup calls it.
@@ -33,6 +34,8 @@ pub mod models;
 pub mod new_bests;
 #[cfg(feature = "app")]
 pub mod oauth;
+#[cfg(feature = "app")]
+pub mod plan_body;
 #[cfg(feature = "app")]
 pub mod plan_rules;
 #[cfg(feature = "app")]

@@ -73,7 +73,10 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'Sets logged without a connection keep the time you logged them. A session sent hours later is as long as your training, not as long as the wait.',
 			'When the app has closed your session and you log again within two hours from the page that still shows it, the session carries on.',
 			'Marking an exercise done or typing a note no longer keeps a session open. Only a set you log or an exercise you add does.',
-			'A phone whose clock runs more than five minutes ahead is told so when it starts a session or logs a set.'
+			'A phone whose clock runs more than five minutes ahead is told so when it starts a session or logs a set.',
+			'An exercise with a percent sign in its name, such as "Tempo 50%50", has its "Last time" again.',
+			'A name or a note with accents, or in another alphabet, can be as long as any other. It used to be refused as too long before it reached the limit.',
+			'"Duplicate" on a plan with a very long name shortens the name of the copy, so that you can save it as it is.'
 		]
 	},
 	{

@@ -1,5 +1,6 @@
 use crate::exercise_names::without_end_spaces;
 use crate::session_activity::refuse_future;
+use crate::text_length::characters;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -26,7 +27,7 @@ fn validate_opt_len(name: &str, value: &Option<String>, max: usize) -> Result<()
     let Some(value) = value.as_ref() else {
         return Ok(());
     };
-    if value.len() > max {
+    if characters(value) > max {
         return Err(format!("{name} must be at most {max} characters"));
     }
     Ok(())
@@ -43,7 +44,7 @@ fn validate_opt_opt_len(
     let Some(value) = value.as_ref() else {
         return Ok(());
     };
-    if value.len() > max {
+    if characters(value) > max {
         return Err(format!("{name} must be at most {max} characters"));
     }
     Ok(())
@@ -71,7 +72,7 @@ fn validate_nonempty_len(name: &str, value: &str, max: usize) -> Result<(), Stri
     if value.trim().is_empty() {
         return Err(format!("{name} must not be empty"));
     }
-    if value.len() > max {
+    if characters(value) > max {
         return Err(format!("{name} must be at most {max} characters"));
     }
     Ok(())
