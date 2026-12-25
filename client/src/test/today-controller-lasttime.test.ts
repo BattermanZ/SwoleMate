@@ -1,3 +1,4 @@
+import { nameKey } from '$lib/exercises/names';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { UiSession } from '$lib/today/types';
@@ -57,7 +58,7 @@ describe('today controller last-time fetching', () => {
 		expect(getLastExerciseData).toHaveBeenCalledWith('Shoulder press', {
 			excludeWorkoutId: undefined
 		});
-		const cached = get(controller.lastTimeByExercise)['Shoulder press'];
+		const cached = get(controller.lastTimeByExercise)[nameKey('Shoulder press')];
 		expect(cached).toMatchObject({
 			notes: 'Kept core tight, slow eccentric.',
 			perSideWeight: true,
@@ -78,7 +79,7 @@ describe('today controller last-time fetching', () => {
 		await controller.loadLastTimeForExercise('Brand New Move');
 
 		expect(getLastExerciseData).toHaveBeenCalledTimes(1);
-		expect(get(controller.lastTimeByExercise)['Brand New Move']).toBeNull();
+		expect(get(controller.lastTimeByExercise)[nameKey('Brand New Move')]).toBeNull();
 	});
 
 	it('does not fetch when the exercise is already in the recent-sessions cache', async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sameExercise } from '$lib/exercises/names';
 	import { onMount } from 'svelte';
 	import {
 		getExerciseProgress,
@@ -69,8 +70,11 @@
 			exerciseTypes = await getExerciseTypes();
 			exerciseTypesLoaded = true;
 			const stored = localStorage.getItem('progress.selectedExercise');
+			// The list holds each exercise once: the stored name may be another spelling of it.
 			selectedExercise =
-				stored && exerciseTypes.includes(stored) ? stored : (exerciseTypes[0] ?? '');
+				exerciseTypes.find((name) => stored !== null && sameExercise(name, stored)) ??
+				exerciseTypes[0] ??
+				'';
 			return selectedExercise;
 		} catch (e) {
 			exerciseTypes = [];

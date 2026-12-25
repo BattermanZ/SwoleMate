@@ -13,6 +13,17 @@ export type UiSet = {
 	loggedAt?: string;
 };
 
+/** A set as the exercise card hands it over, to be logged or to replace a logged one. */
+export type SetEntryPayload = {
+	reps: number;
+	weight: number;
+	weightLeft?: number;
+	weightRight?: number;
+	durationSeconds?: number;
+	/** The end of a hold that logged itself. Absent for a set logged by a tap. */
+	loggedAt?: string;
+};
+
 export type UiExerciseSetting = {
 	id: string;
 	key: string;

@@ -16,7 +16,9 @@ vi.mock('$lib/api', () => ({
 	endWorkout: vi.fn(),
 	getExerciseTypes: vi.fn(async () => []),
 	getLastExerciseData: vi.fn(async () => null),
-	getVolumeStats: vi.fn(async () => ({ personal_records: { estimated_max_1rm: null } })),
+	getExerciseStanding: vi.fn(async () => {
+		throw new Error('not asked here');
+	}),
 	getWorkout: vi.fn(),
 	getWorkouts: vi.fn(),
 	getWorkoutTemplates: vi.fn(async () => []),

@@ -26,10 +26,18 @@ export const CHANGELOG: ChangelogEntry[] = [
 		date: '',
 		title: 'Fonts that come with the app',
 		features: [
-			'A session started from a template remembers it. The exercises still to come show after a reload, on your other devices, and for a session started from the Plans page.',
-			'You can start from a template with no connection. Your phone keeps the templates it loaded the last time Today was open with one.'
+			'The live session opens on the exercise you are doing. The clock, how far you are, the name of the plan and "End session" sit in one dark strip that stays at the top while you scroll.',
+			'"Last time" now says how long you have been at this set: "3 sessions in a row at 30 kg × 12", or "1st session at 32,5 kg × 10, up from 30 kg × 12".',
+			'A hold counts down and logs itself at zero. "Stop early and log what I held" logs the seconds you held.',
+			'Exercises you marked done fold into short cards under "Done this session". "Edit" opens one again.',
+			'With no session running, Today lists your last sessions, and each opens its page in History.',
+			'A session started from a plan remembers it. The exercises still to come show after a reload, on your other devices, and for a session started from the Plans page.',
+			'You can start from a plan with no connection. Your phone keeps the plans it loaded the last time Today was open with one.'
 		],
 		fixes: [
+			'The star on a set now marks a real best: the heaviest set, then the most reps at that weight, or the longest hold. It used to follow an estimate, which could star a lighter set.',
+			'"Last time" no longer shows a session where you added the exercise and logged nothing. It shows the last one where you did a set.',
+			'"Bench press" and "bench Press" are one exercise everywhere. Names that differ only by capitals, or by a space at the end, no longer split your history.',
 			'Starting from the Plans page no longer creates every exercise at once. An exercise you skip leaves nothing behind in History or Progress.',
 			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.',
 			"A page no longer stays blank when Google's font server does not answer.",

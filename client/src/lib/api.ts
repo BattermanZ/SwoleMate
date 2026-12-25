@@ -13,6 +13,7 @@ import type {
 	WorkoutStats,
 	DuplicateWorkoutTemplateRequest,
 	ExerciseProgress,
+	ExerciseStanding,
 	StartWorkoutFromTemplateRequest,
 	UpdateWorkoutTemplateRequest,
 	VolumeStats,
@@ -407,6 +408,30 @@ export async function getLastExerciseData(
 	const data = await handleResponse<{ exercise: Exercise; sets: Set[] }>(response);
 	if (!data) return null;
 	return { exercise: data.exercise, sets: data.sets };
+}
+
+/**
+ * Where an exercise stands before the session `excludeWorkoutId`. `tracks` is
+ * what the exercise tracks in that session, as its tracking setting reads.
+ */
+export async function getExerciseStanding(
+	exerciseType: string,
+	options: { excludeWorkoutId?: number; tracks?: string } = {},
+	fetcher: Fetcher = fetch
+): Promise<ExerciseStanding> {
+	const query = new URLSearchParams();
+	if (options.excludeWorkoutId != null) {
+		query.set('exclude_workout_id', String(options.excludeWorkoutId));
+	}
+	if (options.tracks) query.set('tracks', options.tracks);
+	// Not `query.size`: Safari before 17 has none, and the whole query was lost.
+	const text = query.toString();
+	const suffix = text ? `?${text}` : '';
+	const response = await fetcher(
+		`${API_BASE}/api/exercises/standing/${encodeURIComponent(exerciseType)}${suffix}`,
+		withCredentials(undefined)
+	);
+	return handleResponse(response);
 }
 
 export async function cancelExercise(id: number, fetcher: Fetcher = fetch): Promise<void> {

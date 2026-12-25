@@ -58,11 +58,6 @@ export async function refreshFromBackend(state: TodayState) {
 			}
 			state.currentSession.set(next);
 			state.sessionNotes.set(next.notes);
-			state.openExerciseIds.set(
-				next.exercises
-					.filter((exercise) => exercise.status !== 'done')
-					.map((exercise) => exercise.id)
-			);
 		} else {
 			const offlineInProgress = await findInProgressOffline();
 			if (offlineInProgress?.session) {
@@ -78,11 +73,6 @@ export async function refreshFromBackend(state: TodayState) {
 					offlineSessionId > 0 && workouts.some((w) => w.id === offlineSessionId);
 				state.currentSession.set(offlineInProgress.session);
 				state.sessionNotes.set(offlineInProgress.session.notes);
-				state.openExerciseIds.set(
-					offlineInProgress.session.exercises
-						.filter((exercise) => exercise.status !== 'done')
-						.map((exercise) => exercise.id)
-				);
 				state.notice.set(
 					completedElsewhere
 						? 'This workout was completed on another device. Your unsynced changes are kept and will sync.'
@@ -91,7 +81,6 @@ export async function refreshFromBackend(state: TodayState) {
 			} else {
 				state.currentSession.set(null);
 				state.sessionNotes.set('');
-				state.openExerciseIds.set([]);
 			}
 		}
 

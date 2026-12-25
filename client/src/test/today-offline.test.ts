@@ -60,7 +60,7 @@ describe('offline today flow', () => {
 		expect(session?.exercises[0]?.id).toBeLessThan(0);
 	});
 
-	it('collapses only the completed exercise card when marked done', async () => {
+	it('leaves the other exercise in progress when one is marked done', async () => {
 		localStorage.clear();
 		// A real offline session happens while logged in, so an active user scope
 		// exists for persistence (F-LOW-2 guard).
@@ -76,11 +76,15 @@ describe('offline today flow', () => {
 		const nextExerciseId = session?.exercises[1]?.id;
 		expect(exerciseId).toBeTruthy();
 		expect(nextExerciseId).toBeTruthy();
-		expect(get(controller.openExerciseIds)).toEqual([exerciseId, nextExerciseId]);
+		const inProgress = () =>
+			get(controller.currentSession)!
+				.exercises.filter((exercise) => exercise.status === 'active')
+				.map((exercise) => exercise.id);
+		expect(inProgress()).toEqual([exerciseId, nextExerciseId]);
 
 		await controller.markExerciseDone(exerciseId!);
 
-		expect(get(controller.openExerciseIds)).toEqual([nextExerciseId]);
+		expect(inProgress()).toEqual([nextExerciseId]);
 	});
 
 	it('offers the values of a set logged offline again after a reload', async () => {
@@ -97,7 +101,7 @@ describe('offline today flow', () => {
 		await vi.waitFor(() => expect(get(after.currentSession)).toBeTruthy());
 		stop();
 
-		render(SessionExercise, { exercise: get(after.currentSession)!.exercises[0]!, isOpen: true });
+		render(SessionExercise, { exercise: get(after.currentSession)!.exercises[0]! });
 		expect(screen.getByRole('button', { name: 'Edit Reps' })).toHaveTextContent('5');
 		expect(screen.getByRole('button', { name: 'Edit Weight' })).toHaveTextContent('70');
 	});

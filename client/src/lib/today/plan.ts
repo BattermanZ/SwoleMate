@@ -1,3 +1,4 @@
+import { sameExercise } from '$lib/exercises/names';
 import type { SessionPlan, WorkoutTemplateDetail } from '$lib/types';
 import type { PlannedTemplateExercise, UiExercise } from './types';
 import {
@@ -12,11 +13,6 @@ import {
  * holds, and nowhere else: no list of what is left is stored, so a reload and
  * another browser show the same.
  */
-
-/** Whether an exercise of the session is this exercise of the plan. */
-function sameExercise(planned: string, logged: string): boolean {
-	return planned.trim() === logged.trim();
-}
 
 /**
  * The exercises of the plan the session does not hold yet, in the plan's

@@ -1,14 +1,10 @@
 import { EXERCISE_LIBRARY } from '$lib/mocks/today';
 import { nextPlanExercises } from '$lib/today/plan';
 import type { UiMood, UiSession } from '$lib/today/types';
+import type { ExerciseStanding } from '$lib/types';
 import { derived, writable } from 'svelte/store';
 import type { LastTime } from './actions/types';
-import {
-	calculateElapsedLabel,
-	calculateTotalDurationSeconds,
-	calculateTotalSets,
-	calculateTotalVolumeKg
-} from './metrics';
+import { calculateElapsedClock, calculateTotalSets } from './metrics';
 import { getQuickPicks, getSuggestions } from './suggestions';
 
 export function createTodayState() {
@@ -16,10 +12,10 @@ export function createTodayState() {
 
 	const currentSession = writable<UiSession | null>(null);
 	const recentSessions = writable<UiSession[]>([]);
-	const openExerciseIds = writable<number[]>([]);
-	const estimated1RmBaselines = writable<Record<string, number | null>>({});
-	// Last-session context for exercises that are not in the recent-sessions cache.
-	// `null` means "fetched, no prior history".
+	// Where each exercise stands before the running session, keyed by `standingKey`.
+	const standings = writable<Record<string, ExerciseStanding>>({});
+	// Last-session context for exercises that are not in the recent-sessions cache,
+	// keyed by `nameKey`. `null` means "fetched, no prior history".
 	const lastTimeByExercise = writable<Record<string, LastTime | null>>({});
 
 	const exerciseQuery = writable('');
@@ -35,20 +31,12 @@ export function createTodayState() {
 
 	const exerciseLibrary = writable<string[]>(EXERCISE_LIBRARY);
 
-	const elapsedLabel = derived([nowMs, currentSession], ([$nowMs, $currentSession]) =>
-		calculateElapsedLabel($nowMs, $currentSession)
+	const elapsedClock = derived([nowMs, currentSession], ([$nowMs, $currentSession]) =>
+		calculateElapsedClock($nowMs, $currentSession)
 	);
 
 	const totalSets = derived(currentSession, ($currentSession) =>
 		calculateTotalSets($currentSession)
-	);
-
-	const totalVolumeKg = derived(currentSession, ($currentSession) =>
-		calculateTotalVolumeKg($currentSession)
-	);
-
-	const totalDurationSeconds = derived(currentSession, ($currentSession) =>
-		calculateTotalDurationSeconds($currentSession)
 	);
 
 	// What is left of the session's plan. Never stored: it follows the plan the
@@ -72,8 +60,7 @@ export function createTodayState() {
 		// state stores
 		currentSession,
 		recentSessions,
-		openExerciseIds,
-		estimated1RmBaselines,
+		standings,
 		lastTimeByExercise,
 		exerciseQuery,
 		sessionNotes,
@@ -88,10 +75,8 @@ export function createTodayState() {
 		exerciseLibrary,
 
 		// derived stores
-		elapsedLabel,
+		elapsedClock,
 		totalSets,
-		totalVolumeKg,
-		totalDurationSeconds,
 		plannedTemplateExercises,
 		quickPicks,
 		suggestions

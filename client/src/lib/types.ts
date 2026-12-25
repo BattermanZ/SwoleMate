@@ -228,6 +228,55 @@ export interface WorkoutStats {
 	}>;
 }
 
+/** A set as the server holds it, with how its exercise reads the weight. */
+export interface StandingSet {
+	reps: number;
+	weight: number;
+	weight_left: number | null;
+	weight_right: number | null;
+	duration_seconds: number | null;
+	per_side_weight: boolean;
+	split_weight: boolean;
+}
+
+/** What an exercise is judged by. */
+export interface StandingMeasures {
+	weight: boolean;
+	reps: boolean;
+	time: boolean;
+}
+
+/**
+ * Where an exercise stands before the session now running, as
+ * `GET /api/exercises/standing/{name}` gives it. The server works all of it
+ * out (`server/src/exercise_standing.rs`).
+ */
+export interface ExerciseStanding {
+	/** Earlier sessions in which the exercise got at least one set. */
+	sessions: number;
+	/** Of those, the ones that tracked what the latest one tracked. */
+	compared: number;
+	/** How many of them in a row, counted back from the latest, ended on the same best set. */
+	streak: number;
+	/** What the latest session tracked. */
+	tracked: StandingMeasures | null;
+	/** The best set of the latest session, as it was logged. */
+	best: StandingSet | null;
+	/** The best set of the session before that row. */
+	previous: StandingSet | null;
+	change: 'up' | 'down' | null;
+	/**
+	 * The best set of every earlier session, as numbers in the order of the
+	 * rule: the weight moved in all, the reps, the seconds. A measure the
+	 * exercise does not track now is null.
+	 */
+	to_beat: {
+		weight: number | null;
+		reps: number | null;
+		duration_seconds: number | null;
+	} | null;
+}
+
 export interface VolumeStats {
 	weekly_volume: Array<{
 		week: string;

@@ -55,7 +55,6 @@ export function createSessionActions(args: {
 			...(plan ? { plan } : {})
 		});
 		state.sessionNotes.set(notes);
-		state.openExerciseIds.set([]);
 		resetLocalSessionUi(state);
 	}
 
@@ -182,7 +181,7 @@ export function createSessionActions(args: {
 			}
 			const held = await heldPlan(templateId);
 			if (!held) {
-				state.error.set('This template is not on this device yet. Connect to start from it.');
+				state.error.set('This plan is not on this device yet. Connect to start from it.');
 				return;
 			}
 			setOffline(state, 'Offline mode: started a local session (will sync when back online).');
@@ -214,7 +213,6 @@ export function createSessionActions(args: {
 				}
 				state.currentSession.set(null);
 				state.sessionNotes.set('');
-				state.openExerciseIds.set([]);
 				resetLocalSessionUi(state);
 				await refreshPendingSyncCount(state);
 				state.notice.set('Session canceled locally.');
@@ -227,7 +225,6 @@ export function createSessionActions(args: {
 			await deleteOfflineSession(cancelKey).catch(() => undefined);
 			state.currentSession.set(null);
 			state.sessionNotes.set('');
-			state.openExerciseIds.set([]);
 			resetLocalSessionUi(state);
 			await refreshFromBackend();
 		} catch (e) {
@@ -270,7 +267,6 @@ export function createSessionActions(args: {
 			const ended: UiSession = { ...session!, endedAt, mood: mood!, exercises: endedExercises };
 			state.currentSession.set(null);
 			state.sessionNotes.set('');
-			state.openExerciseIds.set([]);
 			resetLocalSessionUi(state);
 
 			const key = sessionKeyForId(session!.id);
@@ -334,7 +330,6 @@ export function createSessionActions(args: {
 			await deleteOfflineSession(endKey).catch(() => undefined);
 			state.currentSession.set(null);
 			state.sessionNotes.set('');
-			state.openExerciseIds.set([]);
 			resetLocalSessionUi(state);
 			await refreshFromBackend();
 		} catch (e) {

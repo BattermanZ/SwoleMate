@@ -23,7 +23,7 @@ vi.mock('$lib/api', () => ({
 	endWorkout: vi.fn(),
 	getExerciseTypes: vi.fn(async () => []),
 	getLastExerciseData: vi.fn(async () => null),
-	getVolumeStats: vi.fn(async () => ({ personal_records: { estimated_max_1rm: null } })),
+	getExerciseStanding: vi.fn(),
 	getWorkout: vi.fn(),
 	getWorkouts: vi.fn(),
 	getWorkoutTemplate: vi.fn(),
@@ -67,7 +67,7 @@ const pushDay: WorkoutTemplateDetail = {
 const noConnection = () => Promise.reject(new TypeError('Failed to fetch'));
 
 const plannedPicks = () =>
-	within(screen.getByText('▸ Template plan').closest('.template-plan') as HTMLElement)
+	within(screen.getByRole('region', { name: 'Plan' }))
 		.getAllByRole('button')
 		.map((button) => button.textContent?.trim());
 
@@ -90,12 +90,12 @@ describe('Today with no connection', () => {
 		await kvSet('u1:offline.today.plans', [pushDay]);
 
 		render(TodayPage);
-		const useTemplate = await screen.findByRole('button', { name: 'Use template' });
+		const useTemplate = await screen.findByRole('button', { name: 'Use a plan' });
 		await waitFor(() => expect(useTemplate).toBeEnabled());
 		await fireEvent.click(useTemplate);
 		await fireEvent.click(await screen.findByRole('button', { name: /Push day/ }));
 
-		await waitFor(() => expect(plannedPicks()).toEqual(['Bench Press', 'Dips']));
+		await waitFor(() => expect(plannedPicks()).toEqual(['Next · Bench Press', '+ Dips']));
 		expect(screen.getByText('2 left')).toBeInTheDocument();
 
 		// Kept on the device with its plan, to be sent with the session.
@@ -113,13 +113,13 @@ describe('Today with no connection', () => {
 
 	it('says so when this device holds no plan', async () => {
 		render(TodayPage);
-		const useTemplate = await screen.findByRole('button', { name: 'Use template' });
+		const useTemplate = await screen.findByRole('button', { name: 'Use a plan' });
 		await waitFor(() => expect(useTemplate).toBeEnabled());
 		await fireEvent.click(useTemplate);
 
 		expect(
 			await screen.findByText(
-				'No templates on this device yet. They load the next time Today opens with a connection.'
+				'No plans on this device yet. They load the next time Today opens with a connection.'
 			)
 		).toBeInTheDocument();
 	}, 15_000);

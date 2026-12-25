@@ -8,7 +8,8 @@
 	 * sets with automatic grouping + intensity.
 	 *
 	 * For PRs, set `pr` — the pill gets a gold border + glow and a ★ suffix
-	 * is appended to the weight cell.
+	 * is appended to its last cell: the weight, or the reps or the time of a
+	 * set without one.
 	 */
 
 	interface Props {
@@ -95,7 +96,7 @@
 		border-color: var(--gold);
 		box-shadow: 0 6px 14px -4px color-mix(in oklab, var(--gold) 55%, transparent);
 	}
-	.spill.pr .weight::after {
+	.spill.pr > :global(span:last-child)::after {
 		content: '★';
 		display: inline-grid;
 		place-items: center;

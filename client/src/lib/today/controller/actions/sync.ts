@@ -87,6 +87,9 @@ export function createSyncActions(args: {
 				);
 			}
 			state.notice.set(get(state.pendingSyncCount) ? 'Some changes are still pending sync.' : null);
+			// The server now holds sessions it did not hold when Today asked where
+			// each exercise stands: the answers are asked again.
+			state.standings.set({});
 			await refreshFromBackend();
 		} catch (e) {
 			if (isNetworkFailure(e)) {
@@ -118,7 +121,8 @@ export function createSyncActions(args: {
 		window.addEventListener('online', onOnline);
 		window.addEventListener('offline', onOffline);
 
-		const timer = window.setInterval(() => state.nowMs.set(Date.now()), 10_000);
+		// The strip's clock counts the seconds.
+		const timer = window.setInterval(() => state.nowMs.set(Date.now()), 1_000);
 		return () => {
 			window.clearInterval(timer);
 			window.removeEventListener('online', onOnline);

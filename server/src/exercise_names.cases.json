@@ -1,0 +1,15 @@
+[
+	{ "why": "capitals", "a": "Bench press", "b": "bench PRESS", "same": true },
+	{ "why": "capitals of accented letters", "a": "Élévation latérale", "b": "élévation LATÉRALE", "same": true },
+	{ "why": "spaces at the ends", "a": "Plank", "b": "  Plank ", "same": true },
+	{ "why": "a tab and a line end at the ends", "a": "\tSquat\n", "b": "squat", "same": true },
+	{ "why": "a no-break space at the ends", "a": "\u00a0Dip\u00a0", "b": "Dip", "same": true },
+	{ "why": "a byte order mark at the start, as pasted text can hold", "a": "\ufeffPlank", "b": "Plank", "same": true },
+	{ "why": "a next-line character at the end", "a": "Plank\u0085", "b": "plank", "same": true },
+	{ "why": "capitals and spaces at the ends together", "a": " seated ROW", "b": "Seated row  ", "same": true },
+	{ "why": "an inner space", "a": "Lat pulldown", "b": "Lat pull down", "same": false },
+	{ "why": "two inner spaces against one", "a": "Leg  press", "b": "Leg press", "same": false },
+	{ "why": "a hyphen against a space", "a": "Push-up", "b": "Push up", "same": false },
+	{ "why": "an accent", "a": "Elevation", "b": "Élévation", "same": false },
+	{ "why": "another word", "a": "Squat", "b": "Goblet squat", "same": false }
+]

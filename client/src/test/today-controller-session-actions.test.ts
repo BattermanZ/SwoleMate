@@ -456,9 +456,7 @@ describe('today controller session actions', () => {
 		await actions.startSessionFromTemplate(12);
 
 		expect(get(state.currentSession)).toBeNull();
-		expect(get(state.error)).toBe(
-			'This template is not on this device yet. Connect to start from it.'
-		);
+		expect(get(state.error)).toBe('This plan is not on this device yet. Connect to start from it.');
 		expect(offlineActionMocks.persistInProgressSession).not.toHaveBeenCalled();
 	});
 

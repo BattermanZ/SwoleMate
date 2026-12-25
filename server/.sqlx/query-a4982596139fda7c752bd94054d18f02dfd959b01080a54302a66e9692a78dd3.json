@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT \n                id as \"id?\",\n                workout_id,\n                exercise_type,\n                start_time as \"start_time: DateTime<Utc>\",\n                end_time as \"end_time: DateTime<Utc>\",\n                notes,\n                per_side_weight as \"per_side_weight: bool\",\n                split_weight as \"split_weight: bool\"\n            FROM exercises\n            WHERE user_id = ?\n              AND LOWER(exercise_type) = LOWER(?)\n            ORDER BY start_time ASC\n            ",
+  "query": "\n            SELECT\n                id as \"id?\",\n                workout_id,\n                exercise_type,\n                start_time as \"start_time: DateTime<Utc>\",\n                end_time as \"end_time: DateTime<Utc>\",\n                notes,\n                per_side_weight as \"per_side_weight: bool\",\n                split_weight as \"split_weight: bool\"\n            FROM exercises\n            WHERE user_id = ?\n              AND exercise_type IN (SELECT value FROM json_each(?))\n              AND (?3 IS NULL OR workout_id != ?3)\n              AND workout_id IN (SELECT workout_id FROM workout_facts WHERE counts = 1)\n              AND EXISTS (SELECT 1 FROM sets WHERE sets.exercise_id = exercises.id)\n            ORDER BY start_time DESC, id DESC\n            LIMIT 1\n            ",
   "describe": {
     "columns": [
       {
@@ -45,7 +45,7 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false,
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "b0e766bc5b4675f34c03020db5f0755068ad00481c83bd0a81b2feafbd0a983e"
+  "hash": "a4982596139fda7c752bd94054d18f02dfd959b01080a54302a66e9692a78dd3"
 }

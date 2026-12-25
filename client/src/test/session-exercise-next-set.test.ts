@@ -34,10 +34,14 @@ const lastTime = {
 function open(exercise: Partial<UiExercise>, props: Record<string, unknown> = {}) {
 	return render(SessionExercise, {
 		exercise: { ...bench, ...exercise },
-		isOpen: true,
-		onToggle: vi.fn(),
 		...props
 	});
+}
+
+/** The logged sets and their "Edit" stand folded under the card. */
+async function showLoggedSets() {
+	const toggle = screen.getByRole('button', { name: /Settings and sets/ });
+	if (toggle.getAttribute('aria-expanded') !== 'true') await fireEvent.click(toggle);
 }
 
 function field(label: string) {
@@ -54,7 +58,7 @@ describe('the fields for the next set, on a page that has just loaded', () => {
 		});
 
 		expect(field('Reps')).toBe('7');
-		expect(field('Weight')).toBe('62.5');
+		expect(field('Weight')).toBe('62,5');
 	});
 
 	it('hold the reps of the set logged last, without weight', () => {
@@ -72,8 +76,7 @@ describe('the fields for the next set, on a page that has just loaded', () => {
 			sets: [{ id: 1, reps: 0, weight: 0, durationSeconds: 95 }]
 		});
 
-		expect(field('Minutes')).toBe('1');
-		expect(field('Seconds')).toBe('35');
+		expect(field('Hold')).toBe('1:35');
 	});
 
 	it('offer the usual reps, never 0, when the exercise stops being timed after a hold', () => {
@@ -98,7 +101,7 @@ describe('the fields for the next set, on a page that has just loaded', () => {
 		open({ sets: [{ id: 1, reps: 7, weight: 62.5 }] }, { lastTime });
 
 		expect(field('Reps')).toBe('7');
-		expect(field('Weight')).toBe('62.5');
+		expect(field('Weight')).toBe('62,5');
 	});
 
 	it('hold the first set of last time before the first set, even when it arrives late', async () => {
@@ -226,6 +229,7 @@ describe('switching how the weight is read', () => {
 
 	it('keeps a correction open, and converts it', async () => {
 		const { rerender } = open({ sets: [{ id: 1, reps: 7, weight: 60 }] });
+		await showLoggedSets();
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Increase Reps' }));
 
@@ -243,8 +247,10 @@ describe('editing a logged set', () => {
 		{ id: 2, reps: 7, weight: 62.5 }
 	];
 
-	const editSet = (index: number) =>
-		fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[index]!);
+	const editSet = async (index: number) => {
+		await showLoggedSets();
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[index]!);
+	};
 
 	it('leaves the fields for the next set as they were', async () => {
 		const onUpdateSet = vi.fn();
@@ -270,7 +276,7 @@ describe('editing a logged set', () => {
 
 		expect(onUpdateSet).toHaveBeenCalledWith(1, { reps: 11, weight: 50 });
 		expect(field('Reps')).toBe('7');
-		expect(field('Weight')).toBe('63.5');
+		expect(field('Weight')).toBe('63,5');
 		expect(screen.getByRole('button', { name: '▶ Log set 3' })).toBeInTheDocument();
 	});
 
@@ -283,7 +289,7 @@ describe('editing a logged set', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel edit' }));
 
 		expect(field('Reps')).toBe('7');
-		expect(field('Weight')).toBe('62.5');
+		expect(field('Weight')).toBe('62,5');
 	});
 
 	it('leaves the time of the next hold as it was', async () => {
@@ -298,11 +304,10 @@ describe('editing a logged set', () => {
 		});
 
 		await editSet(0);
-		expect(field('Seconds')).toBe('40');
+		expect(field('Hold')).toBe('0:40');
 		await fireEvent.click(screen.getByRole('button', { name: '✓ Save set' }));
 
-		expect(field('Minutes')).toBe('1');
-		expect(field('Seconds')).toBe('35');
+		expect(field('Hold')).toBe('1:35');
 	});
 
 	it('leaves the left and right weights of the next set as they were', async () => {

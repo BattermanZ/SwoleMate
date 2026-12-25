@@ -8,7 +8,7 @@ export function createTodayController() {
 	return {
 		// stores
 		currentSession: state.currentSession,
-		elapsedLabel: state.elapsedLabel,
+		elapsedClock: state.elapsedClock,
 		endModalOpen: state.endModalOpen,
 		endMood: state.endMood,
 		endNotes: state.endNotes,
@@ -17,9 +17,8 @@ export function createTodayController() {
 		loading: state.loading,
 		notice: state.notice,
 		offlineMode: state.offlineMode,
-		openExerciseIds: state.openExerciseIds,
 		plannedTemplateExercises: state.plannedTemplateExercises,
-		estimated1RmBaselines: state.estimated1RmBaselines,
+		standings: state.standings,
 		lastTimeByExercise: state.lastTimeByExercise,
 		pendingSyncCount: state.pendingSyncCount,
 		quickPicks: state.quickPicks,
@@ -27,8 +26,6 @@ export function createTodayController() {
 		sessionNotes: state.sessionNotes,
 		suggestions: state.suggestions,
 		totalSets: state.totalSets,
-		totalVolumeKg: state.totalVolumeKg,
-		totalDurationSeconds: state.totalDurationSeconds,
 
 		// actions
 		...actions

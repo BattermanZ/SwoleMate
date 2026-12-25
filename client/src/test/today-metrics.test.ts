@@ -1,77 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import {
-	calculateExerciseVolumeKg,
-	calculateTotalDurationSeconds,
-	calculateTotalVolumeKg
-} from '$lib/today/controller/metrics';
+import { calculateElapsedClock, calculateTotalSets } from '$lib/today/controller/metrics';
 import type { UiSession } from '$lib/today/types';
 
-function sessionWithSets(
-	sets: UiSession['exercises'][number]['sets'],
-	options: Partial<Pick<UiSession['exercises'][number], 'perSideWeight' | 'splitWeight'>> = {}
-): UiSession {
+const START = '2026-01-01T10:00:00.000Z';
+
+function session(setCounts: number[]): UiSession {
 	return {
 		id: 1,
-		startedAt: '2026-01-01T10:00:00.000Z',
+		startedAt: START,
 		notes: '',
-		exercises: [
-			{
-				id: 2,
-				name: 'Plank',
-				notes: '',
-				startedAt: '2026-01-01T10:00:00.000Z',
-				endedAt: '2026-01-01T10:05:00.000Z',
-				status: 'active',
-				perSideWeight: options.perSideWeight ?? false,
-				splitWeight: options.splitWeight ?? false,
-				settings: [],
-				sets
-			}
-		]
+		exercises: setCounts.map((count, index) => ({
+			id: index + 1,
+			name: `Exercise ${index + 1}`,
+			notes: '',
+			startedAt: START,
+			endedAt: START,
+			status: 'active' as const,
+			perSideWeight: false,
+			splitWeight: false,
+			settings: [],
+			sets: Array.from({ length: count }, (_, set) => ({ id: set + 1, reps: 10, weight: 20 }))
+		}))
 	};
 }
 
-describe('today metrics', () => {
-	it('tracks timed set duration separately from volume', () => {
-		const session = sessionWithSets([
-			{ id: 1, reps: 0, weight: 0, durationSeconds: 75 },
-			{ id: 2, reps: 0, weight: 10, durationSeconds: 60 }
-		]);
+const after = (seconds: number) => new Date(START).getTime() + seconds * 1000;
 
-		expect(calculateTotalDurationSeconds(session)).toBe(135);
-		expect(calculateTotalVolumeKg(session)).toBe(0);
+describe("the strip's figures", () => {
+	it('counts the sets of every exercise', () => {
+		expect(calculateTotalSets(session([3, 0, 2]))).toBe(5);
+		expect(calculateTotalSets(null)).toBe(0);
 	});
 
-	it('keeps volume for rep and weight work while preserving timed duration', () => {
-		const session = sessionWithSets([{ id: 1, reps: 8, weight: 40, durationSeconds: 45 }]);
-
-		expect(calculateTotalVolumeKg(session)).toBe(320);
-		expect(calculateTotalDurationSeconds(session)).toBe(45);
+	it('shows the time since the start in minutes and seconds', () => {
+		expect(calculateElapsedClock(after(0), session([]))).toBe('0:00');
+		expect(calculateElapsedClock(after(14 * 60), session([]))).toBe('14:00');
+		expect(calculateElapsedClock(after(41 * 60 + 7), session([]))).toBe('41:07');
 	});
 
-	it('counts per-side exercise volume consistently at exercise and session level', () => {
-		const session = sessionWithSets(
-			[
-				{ id: 1, reps: 8, weight: 20 },
-				{ id: 2, reps: 6, weight: 25 }
-			],
-			{ perSideWeight: true, splitWeight: false }
-		);
-
-		expect(calculateExerciseVolumeKg(session.exercises[0]!)).toBe(620);
-		expect(calculateTotalVolumeKg(session)).toBe(620);
+	it('shows the hours from the first hour on', () => {
+		expect(calculateElapsedClock(after(3600), session([]))).toBe('1:00:00');
+		expect(calculateElapsedClock(after(65 * 60 + 9), session([]))).toBe('1:05:09');
 	});
 
-	it('counts split left and right volume consistently at exercise and session level', () => {
-		const session = sessionWithSets(
-			[
-				{ id: 1, reps: 8, weight: 20, weightLeft: 18, weightRight: 22 },
-				{ id: 2, reps: 6, weight: 25, weightLeft: 24, weightRight: 26 }
-			],
-			{ perSideWeight: true, splitWeight: true }
-		);
+	it('never counts backwards when the start is ahead of this clock', () => {
+		expect(calculateElapsedClock(after(-30), session([]))).toBe('0:00');
+	});
 
-		expect(calculateExerciseVolumeKg(session.exercises[0]!)).toBe(620);
-		expect(calculateTotalVolumeKg(session)).toBe(620);
+	it('shows nothing without a session', () => {
+		expect(calculateElapsedClock(after(60), null)).toBe('');
 	});
 });

@@ -2990,9 +2990,10 @@ async fn exercise_and_progress_endpoints_are_covered() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
+    // The session is still running, and "last time" is a session that counts.
+    // `tests/exercise_standing.rs` covers what it gives once one does.
     let last = json_body(resp).await;
-    assert_eq!(last["exercise"]["id"], exercise_id);
-    assert_eq!(last["sets"].as_array().unwrap().len(), 1);
+    assert!(last.is_null(), "{last}");
 
     let req = with_cookie(test::TestRequest::get(), &cookie)
         .uri("/api/progress/exercise/Incline%20Bench")
@@ -3151,7 +3152,7 @@ async fn progress_overview_reports_periods_timed_stats_and_pr_feed() {
 
 #[actix_web::test]
 async fn last_exercise_data_can_exclude_the_active_workout() {
-    // "Last time" should mean a prior session, never the in-progress one.
+    // "Last time" should mean a prior session, never the one the card is in.
     let _env = TestEnv::new();
     let (_db, admin_cookie, app) = setup_test_app().await;
 
@@ -3182,7 +3183,7 @@ async fn last_exercise_data_can_exclude_the_active_workout() {
     let now = chrono::Utc::now() - chrono::Duration::minutes(40);
     let current_workout =
         create_workout_with_times(&app, &cookie, now, now + chrono::Duration::minutes(30)).await;
-    let _current_exercise = create_exercise_for_workout(
+    let current_exercise = create_exercise_for_workout(
         &app,
         &cookie,
         current_workout,
@@ -3192,7 +3193,15 @@ async fn last_exercise_data_can_exclude_the_active_workout() {
     )
     .await;
 
-    // Without exclusion, the latest occurrence is the current one.
+    // It has no set yet, so it is not a session of the exercise.
+    let req = with_cookie(test::TestRequest::get(), &cookie)
+        .uri("/api/exercises/last/Lat%20pulldown")
+        .to_request();
+    let last = json_body(test::call_service(&app, req).await).await;
+    assert_eq!(last["exercise"]["workout_id"], prev_workout);
+
+    // With a set, and without exclusion, the latest occurrence is the current one.
+    create_set_for_exercise(&app, &cookie, current_exercise, 8, 45.0, None).await;
     let req = with_cookie(test::TestRequest::get(), &cookie)
         .uri("/api/exercises/last/Lat%20pulldown")
         .to_request();
@@ -3968,7 +3977,7 @@ async fn oauth_token_flow_and_read_only_mcp_tools_work() {
                 && tool["description"]
                     .as_str()
                     .unwrap()
-                    .contains("exact exercise_type")
+                    .contains("under the spelling used most recently")
         }));
 
     let listed_types = mcp_call(&app, access_token, 22, "list_exercise_types", json!({})).await;

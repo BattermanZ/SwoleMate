@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
 import SessionExercise from '$lib/components/today/SessionExercise.svelte';
 import type { UiExercise } from '$lib/today/types';
 
@@ -23,15 +23,13 @@ describe('session exercise notes', () => {
 	it('prefills the add-set controls from the first set last time', () => {
 		render(SessionExercise, {
 			exercise,
-			isOpen: true,
 			lastTime: {
 				startedAt: '2025-12-20T10:00:00.000Z',
 				notes: '',
 				sets: [{ reps: 8, weight: 60 }],
 				perSideWeight: false,
 				splitWeight: false
-			},
-			onToggle: vi.fn()
+			}
 		});
 
 		expect(screen.getByRole('button', { name: 'Edit Reps' })).toHaveTextContent('8');
@@ -41,19 +39,17 @@ describe('session exercise notes', () => {
 	it('shows previous session notes in the exercise card without filling today notes', () => {
 		render(SessionExercise, {
 			exercise,
-			isOpen: true,
 			lastTime: {
 				startedAt: '2025-12-20T10:00:00.000Z',
 				notes: 'Keep elbows tucked',
 				sets: [{ reps: 8, weight: 60 }],
 				perSideWeight: false,
 				splitWeight: false
-			},
-			onToggle: vi.fn()
+			}
 		});
 
-		expect(screen.getByText('Last session notes')).toBeInTheDocument();
-		expect(screen.getByText('Keep elbows tucked')).toBeInTheDocument();
+		const lastTime = within(screen.getByRole('group', { name: 'Last time' }));
+		expect(lastTime.getByText('Keep elbows tucked')).toBeInTheDocument();
 		expect(screen.getByPlaceholderText('Cues, tempo, how it felt…')).toHaveValue('');
 	});
 });

@@ -8,7 +8,7 @@ import { createExerciseCoreActions } from './actions/exercise/core';
 import { createExerciseSetActions } from './actions/exercise/sets';
 import { createExerciseSettingsActions } from './actions/exercise/settings';
 import { createExerciseWeightModeActions } from './actions/exercise/weightModes';
-import { createExercisePrActions } from './actions/exercise/prs';
+import { createExerciseStandingActions } from './actions/exercise/standing';
 import { get } from 'svelte/store';
 
 export function createTodayActions(state: TodayState) {
@@ -26,7 +26,7 @@ export function createTodayActions(state: TodayState) {
 	});
 	const settingsActions = createExerciseSettingsActions({ state, schedulePersist });
 	const weightModeActions = createExerciseWeightModeActions({ state, refreshFromBackend: refresh });
-	const prActions = createExercisePrActions({ state });
+	const standingActions = createExerciseStandingActions({ state });
 
 	const sessionActions = createSessionActions({
 		state,
@@ -68,7 +68,7 @@ export function createTodayActions(state: TodayState) {
 		...setActions,
 		...settingsActions,
 		...weightModeActions,
-		...prActions,
+		...standingActions,
 		...sessionActions,
 		startPlannedTemplateExercise,
 		...syncActions,
