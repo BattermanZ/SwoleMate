@@ -21,7 +21,6 @@ export type AuthState = {
 };
 
 const STORAGE_KEY = 'auth.lastUser';
-const CACHE_STORAGE_PREFIX = 'swolemate-cache';
 
 type ClearOptions = {
 	// When true, in-progress / pending_sync workout session records are preserved.
@@ -43,6 +42,8 @@ function stripLsPrefix(rawKey: string): string {
 	return rawKey.startsWith('swolemate:') ? rawKey.slice('swolemate:'.length) : rawKey;
 }
 
+// The service worker's caches stay: they hold the app's own files and no answer
+// of the server (`src/service-worker.ts`).
 async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> {
 	if (!browser) return;
 
@@ -96,19 +97,6 @@ async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> 
 		const allKeys = await kvListKeys('');
 		const sensitiveKeys = allKeys.filter((key) => shouldRemove(key));
 		await Promise.all(sensitiveKeys.map((key) => kvDelete(key)));
-	} catch {
-		// ignore
-	}
-
-	try {
-		if (typeof caches !== 'undefined') {
-			const cacheNames = await caches.keys();
-			await Promise.all(
-				cacheNames
-					.filter((name) => name.startsWith(CACHE_STORAGE_PREFIX))
-					.map((name) => caches.delete(name))
-			);
-		}
 	} catch {
 		// ignore
 	}

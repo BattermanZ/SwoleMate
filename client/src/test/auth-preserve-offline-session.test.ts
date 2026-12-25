@@ -140,4 +140,31 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		vi.doUnmock('$app/environment');
 		vi.unstubAllGlobals();
 	});
+
+	// Without them the app does not open with no connection.
+	it.each([
+		['a 401', 401, 'refresh'],
+		['a sign-out', 200, 'logout']
+	] as const)("keeps the app's own files on %s", async (_, status, action) => {
+		vi.stubGlobal('indexedDB', undefined);
+		vi.doMock('$app/environment', () => ({ browser: true }));
+		const names = ['swolemate-cache-1'];
+		vi.stubGlobal('caches', {
+			keys: async () => [...names],
+			delete: async (name: string) => names.splice(names.indexOf(name), 1).length > 0
+		});
+		const { auth } = await import('$lib/auth');
+		const { kvGet, kvSet } = await import('$lib/offline/storage');
+		const answer = vi.fn(async () => jsonResponse({ message: 'answered' }, status)) as never;
+
+		await kvSet('offline.today.plans', []);
+		await auth[action](answer);
+
+		await waitFor(async () => expect(await kvGet('offline.today.plans')).toBeNull());
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(names).toEqual(['swolemate-cache-1']);
+
+		vi.doUnmock('$app/environment');
+		vi.unstubAllGlobals();
+	});
 });
