@@ -63,6 +63,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'The app now carries its own fonts. Text looks the same with no connection, and opening the app no longer asks Google for anything.',
 			"A page no longer stays blank when Google's font server does not answer.",
 			'Connecting an AI agent to your account no longer stops at "Approve and Continue" in Chrome.',
+			'An AI agent can save a plan with long notes in every exercise.',
 			'When the page reloads in the middle of an exercise, the next set keeps the reps and weight you just logged. It used to go back to 12 reps and 0 kg.',
 			'Correcting a set you already logged no longer puts the next one back to 12 reps and 0 kg.',
 			'Switching to a weight per side, or to left and right apart, also converts the weight of the next set.',

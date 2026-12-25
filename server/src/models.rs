@@ -112,6 +112,21 @@ fn validate_template_exercise(exercise: &WorkoutTemplateExerciseRequest) -> Resu
     validate_exercise_settings(&exercise.settings)
 }
 
+/// The settings of an exercise logged in a session. One setting says what the
+/// exercise tracks and is not counted. A second one is, or a request could hold
+/// any number of them. A plan's copy stays under the count it had
+/// (`validate_exercise_settings`), so that a plan stored before this still starts.
+fn validate_logged_settings(settings: &Option<Vec<ExerciseSettingRequest>>) -> Result<(), String> {
+    let given = settings.as_deref().unwrap_or_default();
+    let tracks = given.iter().any(|s| s.key == TRACKING_FIELDS_SETTING_KEY);
+    if given.len() - usize::from(tracks) > MAX_SETTINGS_PER_EXERCISE {
+        return Err(format!(
+            "settings must have at most {MAX_SETTINGS_PER_EXERCISE} items"
+        ));
+    }
+    validate_exercise_settings(settings)
+}
+
 fn validate_exercise_settings(
     settings: &Option<Vec<ExerciseSettingRequest>>,
 ) -> Result<(), String> {
@@ -430,7 +445,7 @@ impl CreateExerciseRequest {
     pub fn validate(&self) -> Result<(), String> {
         validate_nonempty_len("exercise_type", &self.exercise_type, MAX_EXERCISE_TYPE_LEN)?;
         validate_opt_len("notes", &self.notes, MAX_NOTES_LEN)?;
-        validate_exercise_settings(&self.settings)?;
+        validate_logged_settings(&self.settings)?;
         refuse_future("The start of this exercise", self.start_time, Utc::now())?;
         Ok(())
     }
@@ -451,7 +466,7 @@ pub struct UpdateExerciseRequest {
 impl UpdateExerciseRequest {
     pub fn validate(&self) -> Result<(), String> {
         validate_opt_len("notes", &self.notes, MAX_NOTES_LEN)?;
-        validate_exercise_settings(&self.settings)?;
+        validate_logged_settings(&self.settings)?;
         Ok(())
     }
 }

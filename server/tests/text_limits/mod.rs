@@ -80,12 +80,8 @@ async fn a_plan_one_character_past_every_limit_is_refused_for_each() {
     );
 }
 
-/// The largest plan the rules accept, in characters of 4 bytes, is a request the
-/// server reads: to save it, to save it again, and with a session started from it.
-#[actix_web::test]
-async fn the_largest_plan_is_not_too_large_a_request() {
-    let _env = ScratchEnv::new();
-    let (_db, app, cookie) = signed_in_app!();
+/// The largest plan the rules accept, in characters of 4 bytes.
+pub fn largest_plan() -> Value {
     let long = |count: usize| "💪".repeat(count);
     let tracking = format!("reps,{}", long(123));
     let mut settings = vec![json!({ "key": long(64), "value": long(128) }); 24];
@@ -93,7 +89,16 @@ async fn the_largest_plan_is_not_too_large_a_request() {
     let exercise = json!({
         "exercise_type": long(80), "notes": long(2000), "settings": settings
     });
-    let mut plan = json!({ "name": long(120), "exercises": vec![exercise; 64] });
+    json!({ "name": long(120), "exercises": vec![exercise; 64] })
+}
+
+/// The largest plan is a request the server reads: to save it, to save it again,
+/// and with a session started from it. `door_requests` sends it to the agent door.
+#[actix_web::test]
+async fn the_largest_plan_is_not_too_large_a_request() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let mut plan = largest_plan();
 
     let id = save_plan!(app, cookie, &plan);
     plan["version"] = json!(1);
@@ -101,7 +106,7 @@ async fn the_largest_plan_is_not_too_large_a_request() {
     assert_eq!(status, 200, "{}", body["error"]);
 
     let mut later = start_body(ago(60));
-    later["notes"] = json!(long(2000));
+    later["notes"] = json!("💪".repeat(2000));
     later["plan"] = plan;
     let (status, body) = call!(app, cookie, post, "/api/workouts", &later);
     assert_eq!(status, 201, "{body}");
