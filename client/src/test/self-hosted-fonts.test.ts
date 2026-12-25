@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import * as fontkit from 'fontkit';
 import { describe, expect, it } from 'vitest';
+import { directives } from '../../csp.js';
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -147,17 +148,16 @@ describe('the app serves its own fonts', () => {
 	});
 
 	it('leaves the content security policy as strict as it was for fonts and styles', () => {
-		for (const config of ['vite.config.ts', 'nginx.conf']) {
-			// Every directive about fonts or styles, the narrower ones included
-			// (style-src-elem would override style-src for stylesheets).
-			const directives = [...read(config).matchAll(/\b(?:font|style)-src[a-z-]*\s[^;"]*/g)].map(
-				([found]) => found
-			);
+		// Every directive about fonts or styles, the narrower ones included
+		// (style-src-elem would override style-src for stylesheets). csp.js is the
+		// only place that writes the policy (tools/csp.test.mjs).
+		const fontsAndStyles = Object.entries(directives).filter(([name]) =>
+			/^(font|style)-src/.test(name)
+		);
 
-			expect(directives, config).toEqual([
-				"style-src 'self' 'unsafe-inline'",
-				"font-src 'self' data:"
-			]);
-		}
+		expect(fontsAndStyles).toEqual([
+			['style-src', ['self', 'unsafe-inline']],
+			['font-src', ['self', 'data:']]
+		]);
 	});
 });

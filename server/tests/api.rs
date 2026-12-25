@@ -3659,7 +3659,7 @@ async fn oauth_registration_allows_registered_native_app_redirect_uris() {
 }
 
 #[actix_web::test]
-async fn oauth_authorize_page_displays_redirect_host() {
+async fn oauth_authorize_page_displays_redirect_host_and_states_its_policy() {
     let _env = TestEnv::new();
     let _registration_guard = EnvVarGuard::set("OAUTH_ALLOW_DYNAMIC_CLIENT_REGISTRATION", "true");
     let (_db, _admin_cookie, app) = setup_test_app().await;
@@ -3679,6 +3679,21 @@ async fn oauth_authorize_page_displays_redirect_host() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), 200);
+
+    // The page asks for a password: it runs no script and sits in no frame. It
+    // does not limit where the form leads, or Chrome would refuse the way back
+    // to the agent.
+    let policy = resp
+        .headers()
+        .get("Content-Security-Policy")
+        .expect("the page states its policy")
+        .to_str()
+        .unwrap();
+    assert!(policy.contains("default-src 'none'"), "{policy}");
+    assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
+    assert!(!policy.contains("script-src"), "{policy}");
+    assert!(!policy.contains("form-action"), "{policy}");
+
     let body = String::from_utf8(test::read_body(resp).await.to_vec()).expect("html body");
     assert!(body.contains("Redirect host:</strong> client.example"));
 }

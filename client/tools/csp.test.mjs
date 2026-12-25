@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import test, { after } from 'node:test';
+import { promisify } from 'node:util';
+import { chromium } from 'playwright';
+import { ROOT } from './common.mjs';
+import { missing, temporaryFolder } from './stand-in.mjs';
+
+const CLIENT = path.join(ROOT, 'client');
+const VITE = path.join(CLIENT, 'node_modules/vite/bin/vite.js');
+const NGINX = fs.readFileSync(path.join(CLIENT, 'nginx.conf'), 'utf8');
+
+const skip = await missing(chromium, 'Google Chrome', { channel: 'chrome' });
+
+/**
+ * Build a one-page app with this client's own settings, page template and
+ * static files. The whole app takes four times as long to build.
+ */
+async function buildApp(text) {
+	const folder = temporaryFolder({ after });
+	for (const name of ['svelte.config.js', 'vite.config.ts', 'csp.js', 'package.json', 'static']) {
+		fs.cpSync(path.join(CLIENT, name), path.join(folder, name), { recursive: true });
+	}
+	fs.symlinkSync(fs.realpathSync(path.join(CLIENT, 'node_modules')), `${folder}/node_modules`);
+	fs.mkdirSync(path.join(folder, 'src/routes'), { recursive: true });
+	fs.copyFileSync(path.join(CLIENT, 'src/app.html'), path.join(folder, 'src/app.html'));
+	fs.writeFileSync(path.join(folder, 'src/service-worker.js'), '');
+	fs.writeFileSync(
+		path.join(folder, 'src/routes/+page.svelte'),
+		`<script>
+			let started = $state(false);
+			$effect(() => { started = true; });
+		</script>
+		<p>{started ? '${text}' : 'not started'}</p>`
+	);
+	await promisify(execFile)(process.execPath, [VITE, 'build'], { cwd: folder });
+	return folder;
+}
+
+// Two builds whose files have different hashes, shared by the tests below.
+const builds = Promise.all(['the first', 'the second'].map(buildApp));
+
+/** Serve a built app as nginx.conf does: a file, or the page, always with the policy. */
+async function serve(t, folder) {
+	const written = fs.readFileSync(path.join(folder, '.svelte-kit/nginx/csp.conf'), 'utf8');
+	const [, policy] = /^set \$csp "([^"$\\]+)";$/m.exec(written);
+	const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
+	const server = http.createServer((request, response) => {
+		const { pathname } = new URL(request.url, 'http://localhost');
+		const asked = path.join(folder, 'build', pathname);
+		const file = fs.statSync(asked, { throwIfNoEntry: false })?.isFile()
+			? asked
+			: path.join(folder, 'build/index.html');
+		response.setHeader('content-security-policy', policy);
+		response.setHeader('content-type', types[path.extname(file)] ?? 'application/octet-stream');
+		response.end(fs.readFileSync(file));
+	});
+	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+	t.after(() => {
+		server.closeAllConnections();
+		server.close();
+	});
+	return { policy, url: `http://localhost:${server.address().port}` };
+}
+
+test('two builds with different files both start under the policy', { skip }, async (t) => {
+	const [first, second] = await Promise.all((await builds).map((folder) => serve(t, folder)));
+	assert.notEqual(first.policy, second.policy, 'the builds have different start scripts');
+
+	const browser = await chromium.launch({ channel: 'chrome' });
+	t.after(() => browser.close());
+	for (const [{ url }, text] of [
+		[first, 'the first'],
+		[second, 'the second']
+	]) {
+		const page = await browser.newPage({ colorScheme: 'dark' });
+		const errors = [];
+		page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+		await page.goto(url);
+		await page.getByText(text).waitFor({ timeout: 10_000 });
+		// The page template's own script, which sets the theme before the first paint.
+		assert.equal(await page.locator('html.dark').count(), 1, 'the theme script ran');
+
+		await page.goto(`${url}/offline.html`);
+		const again = page.waitForEvent('load', { timeout: 5_000 });
+		await page.getByText('Reload', { exact: true }).click();
+		await again;
+		assert.deepEqual(errors, []);
+	}
+});
+
+test('the preview sends the policy with a page, a file and the worker', async (t) => {
+	const [folder] = await builds;
+	const args = [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'];
+	const env = { ...process.env, NO_COLOR: '1' };
+	const preview = spawn(process.execPath, args, { cwd: folder, env });
+	t.after(() => preview.kill());
+	const url = await new Promise((resolve, reject) => {
+		let said = '';
+		preview.stdout.on('data', (data) => {
+			said += data;
+			const [found] = /http:\/\/127\.0\.0\.1:\d+/.exec(said) ?? [];
+			if (found) resolve(found);
+		});
+		preview.on('close', () => reject(new Error(`the preview stopped: ${said}`)));
+	});
+
+	for (const address of ['/', '/logo.svg', '/service-worker.js', '/offline.html']) {
+		const answer = await fetch(url + address);
+		const policy = answer.headers.get('content-security-policy') ?? '';
+		assert.equal(answer.status, 200, address);
+		assert.match(policy, /default-src 'self'/, address);
+		assert.match(policy, /frame-ancestors 'none'/, address);
+		assert.match(policy, /script-src 'self' [^;]*'sha256-/, address);
+		assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/, address);
+	}
+});
+
+test('nginx adds its headers in one place, and no location drops them', () => {
+	const settings = NGINX.replaceAll(/#.*$/gm, '');
+	const locations = [...settings.matchAll(/location\s([^{]+)\{([^}]*)\}/g)].map(
+		([, address, body]) => ({ address: address.trim(), body })
+	);
+	assert.ok(locations.length >= 8, 'the locations are found');
+
+	// A location with an add_header of its own loses every one of the server's.
+	const adding = locations.filter(({ body }) => /\badd_header\b/.test(body));
+	assert.deepEqual(adding, []);
+	assert.match(settings, /add_header Content-Security-Policy \$csp always;/);
+
+	// The agent sign-in page states a policy of its own, and no other answer does.
+	const without = locations.filter(({ body }) => /set \$csp "";/.test(body));
+	assert.deepEqual(
+		without.map(({ address }) => address),
+		['/oauth/']
+	);
+
+	// The image puts the policy of the build where nginx.conf reads it.
+	const dockerfile = fs.readFileSync(path.join(CLIENT, 'Dockerfile'), 'utf8');
+	const [, included] = /^\s*include (\S+);/m.exec(settings);
+	assert.ok(
+		dockerfile.includes(`COPY --from=builder /app/.svelte-kit/nginx/csp.conf ${included}\n`),
+		included
+	);
+});
+
+test('nginx lets nobody keep the service worker, and says what the timer sound is', () => {
+	// Without the "=" the pattern for .js files wins, and its 30 days with it.
+	const [, worker] = /location = \/service-worker\.js \{([^}]*)\}/.exec(NGINX) ?? [];
+	assert.match(worker ?? '', /set \$cache_control "no-cache";/);
+	assert.doesNotMatch(worker, /expires/);
+
+	// nginx knows no .wav, and `nosniff` tells the browser not to guess.
+	assert.match(NGINX, /location ~\* \\\.wav\$ \{[^}]*audio\/wav wav;/);
+});
+
+test('the policy is written in csp.js alone', () => {
+	for (const name of ['nginx.conf', 'vite.config.ts', 'svelte.config.js', 'src/app.html']) {
+		const text = fs.readFileSync(path.join(CLIENT, name), 'utf8');
+		assert.doesNotMatch(text, /\b[a-z]+-src\b|sha256-/, name);
+	}
+});

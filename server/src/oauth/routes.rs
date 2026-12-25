@@ -4,6 +4,7 @@ use crate::auth::{generate_session_token, hash_session_token};
 use crate::db::Database;
 use crate::oauth::OAuthConfig;
 use crate::services::authz::{all_scopes_supported, normalize_scopes, ALLOWED_MCP_SCOPES};
+use actix_web::http::header::CONTENT_SECURITY_POLICY;
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
 use base64::Engine;
 use chrono::Utc;
@@ -359,6 +360,13 @@ pub async fn register_client(
     }
 }
 
+/// The content security policy of the sign-in page, which asks for a password:
+/// no script, no frame, and nothing loaded from elsewhere. It leaves out
+/// `form-action`, which Chrome also applies to where the form's answer leads,
+/// and that is the agent's own address.
+const AUTHORIZE_PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
+     img-src 'self'; base-uri 'none'; frame-ancestors 'none'";
+
 #[get("/oauth/authorize")]
 pub async fn authorize_get(
     db: web::Data<Database>,
@@ -399,6 +407,7 @@ pub async fn authorize_get(
 
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
+        .insert_header((CONTENT_SECURITY_POLICY, AUTHORIZE_PAGE_POLICY))
         .body(build_authorize_html(&query, &client.client_name))
 }
 

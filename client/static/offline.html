@@ -61,17 +61,13 @@
 				gap: 10px;
 				flex-wrap: wrap;
 			}
-			a,
-			button {
-				appearance: none;
-				border: 0;
+			a {
 				border-radius: 12px;
 				padding: 10px 12px;
 				font-weight: 600;
 				background: var(--btn);
 				color: inherit;
 				text-decoration: none;
-				cursor: pointer;
 			}
 		</style>
 	</head>
@@ -83,7 +79,8 @@
 				reloading.
 			</p>
 			<div class="actions">
-				<button type="button" onclick="location.reload()">Reload</button>
+				<!-- A link to this same address: the policy allows no script here. -->
+				<a href="">Reload</a>
 				<a href="/">Go to Today</a>
 			</div>
 		</div>
