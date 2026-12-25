@@ -40,6 +40,8 @@ pub mod plan_body;
 #[cfg(feature = "app")]
 pub mod plan_rules;
 #[cfg(feature = "app")]
+pub mod restore;
+#[cfg(feature = "app")]
 pub mod routes;
 #[cfg(feature = "app")]
 pub mod services;

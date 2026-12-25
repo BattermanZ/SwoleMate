@@ -2,7 +2,7 @@ use crate::backup::{self, BackupType};
 use crate::middleware::{AdminUser, CurrentUser};
 use crate::plan_body::PlanJson;
 use crate::services::{exercise_list, exercise_page, exercises, templates, workouts};
-use crate::{best_set::Measures, db::Database, errors::AppError, models::*};
+use crate::{best_set::Measures, db::Database, errors::AppError, models::*, restore};
 use actix_web::{delete, get, post, put, web, HttpRequest, HttpResponse};
 use log::{debug, error, info, warn};
 use serde::Deserialize;
@@ -528,137 +528,10 @@ pub async fn restore_backup(
         return Err(AppError::BadRequest("Invalid backup filename".to_string()));
     }
 
-    // Validate the archive BEFORE tearing down the live pool. A corrupt / truncated
-    // / db-less archive is rejected here with the pool still intact, so a bad restore
-    // request can no longer take the whole app down (B-MED-8).
-    if let Err(e) = backup::validate_backup_archive(&filename) {
-        error!(
-            "Rejected restore of invalid backup {}: {}",
-            filename.as_str(),
-            e
-        );
-        return Err(AppError::BadRequest(format!(
-            "Backup archive is invalid or unreadable: {e}"
-        )));
-    }
-
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "sqlite:database/swolemate.db".to_string());
-
-    // Close all existing connections in the pool.
-    let current_pool = db.pool().await;
-    current_pool.close().await;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-    // Perform the restore, capturing (not propagating) the result so we ALWAYS
-    // re-establish a working pool afterwards — even on failure. If the restore
-    // failed, restore_backup leaves the original database file intact, so the
-    // rebuilt pool serves the pre-restore data rather than a closed pool (B-MED-8).
-    let restore_result = backup::restore_backup(&filename).await;
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-
-    match rebuild_sqlite_pool(&db_url).await {
-        Ok(new_pool) => {
-            // A backup made by an older version lacks what the migrations since
-            // then added, such as the `workout_facts` view every session query
-            // reads. Bring it up to date now, not at the next restart. On a
-            // database that is already current this changes nothing.
-            let migrated = crate::schema::setup_schema(&new_pool).await;
-            db.replace_pool(new_pool).await;
-            if let Err(e) = migrated {
-                error!("Failed to bring the restored database up to date: {}", e);
-                return Err(AppError::InternalError(format!(
-                    "The backup was restored, but bringing it up to the current version failed: {e}"
-                )));
-            }
-        }
-        Err(e) => {
-            // Genuinely unrecoverable (the database file itself is gone/unopenable).
-            error!(
-                "Failed to re-establish DB pool after restore attempt: {}",
-                e
-            );
-            return Err(AppError::DatabaseError(e));
-        }
-    }
-
-    match restore_result {
-        Ok(()) => Ok(HttpResponse::Ok().json(json!({
-            "message": "Backup restored successfully"
-        }))),
-        Err(e) => {
-            error!("Failed to restore backup: {}", e);
-            Err(AppError::InternalError(e.to_string()))
-        }
-    }
-}
-
-/// Build a fresh SQLite pool (with the app's PRAGMAs) with a few retries. Returns
-/// the pool so the caller can swap it in; used by restore so a failed restore
-/// never leaves the shared pool closed.
-async fn rebuild_sqlite_pool(db_url: &str) -> Result<sqlx::Pool<sqlx::Sqlite>, sqlx::Error> {
-    let max_retries = 3;
-    let mut retry_count = 0;
-    let mut last_error = None;
-
-    while retry_count < max_retries {
-        match sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(5)
-            .connect(db_url)
-            .await
-        {
-            Ok(new_pool) => {
-                if let Err(e) = sqlx::query("PRAGMA journal_mode = DELETE")
-                    .execute(&new_pool)
-                    .await
-                {
-                    error!("Failed to disable WAL mode: {}", e);
-                    new_pool.close().await;
-                    retry_count += 1;
-                    tokio::time::sleep(std::time::Duration::from_millis(
-                        100 * (retry_count as u64),
-                    ))
-                    .await;
-                    continue;
-                }
-
-                let mut pragma_ok = true;
-                for pragma in [
-                    "PRAGMA journal_mode = WAL",
-                    "PRAGMA synchronous = NORMAL",
-                    "PRAGMA foreign_keys = ON",
-                    "PRAGMA busy_timeout = 5000",
-                ] {
-                    if let Err(e) = sqlx::query(pragma).execute(&new_pool).await {
-                        error!("Failed to set pragma {}: {}", pragma, e);
-                        last_error = Some(e);
-                        pragma_ok = false;
-                        break;
-                    }
-                }
-
-                if !pragma_ok {
-                    new_pool.close().await;
-                    retry_count += 1;
-                    tokio::time::sleep(std::time::Duration::from_millis(
-                        100 * (retry_count as u64),
-                    ))
-                    .await;
-                    continue;
-                }
-
-                return Ok(new_pool);
-            }
-            Err(e) => {
-                last_error = Some(e);
-                retry_count += 1;
-                tokio::time::sleep(std::time::Duration::from_millis(100 * (retry_count as u64)))
-                    .await;
-            }
-        }
-    }
-
-    Err(last_error.unwrap_or_else(|| sqlx::Error::Protocol("restore retry failed".into())))
+    restore::restore(&filename, db.get_ref()).await?;
+    Ok(HttpResponse::Ok().json(json!({
+        "message": "Backup restored successfully"
+    })))
 }
 
 #[delete("/api/backups/{filename}")]

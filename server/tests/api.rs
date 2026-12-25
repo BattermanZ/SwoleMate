@@ -6090,3 +6090,5 @@ async fn create_exercise_is_idempotent_on_replayed_key() {
         "duplicate create must not produce a second exercise"
     );
 }
+
+mod backup_restore;

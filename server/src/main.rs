@@ -11,7 +11,9 @@ use std::path::Path;
 use tokio::sync::watch;
 use tokio::time::{sleep, Duration};
 
-use swolemate_server::{auth, backup, db, mcp, middleware, oauth, routes, schema, session_rules};
+use swolemate_server::{
+    auth, backup, db, mcp, middleware, oauth, restore, routes, schema, session_rules,
+};
 
 fn find_env_file() -> Option<String> {
     let current_dir = std::env::current_dir().ok()?;
@@ -373,6 +375,10 @@ async fn main() -> std::io::Result<()> {
     if !db_file.exists() {
         File::create(db_file)?;
         info!("Created new database file at: {}", db_file.display());
+    }
+
+    if let Err(e) = restore::clear_leftovers() {
+        error!("Failed to remove what an interrupted restore left: {e}");
     }
 
     // Create a temporary connection to check schema

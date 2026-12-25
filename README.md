@@ -152,7 +152,7 @@ The frontend runs on port `2470` and proxies API requests to the backend on port
 ## Data and safety defaults
 
 - **Storage**: a single SQLite file (default `database/swolemate.db`). There is no external database or third-party fitness service.
-- **Backups**: `.tar.gz` archives containing a consistent DB snapshot. Auto backups run weekly (Monday 01:00 local time). Retention keeps the most recent 6 weekly backups plus 1 monthly checkpoint for each of the last 6 months (max 12 total). Admins can also trigger manual backups and restores from the UI.
+- **Backups**: `.tar.gz` archives containing a consistent DB snapshot. Auto backups run weekly (Monday 01:00 local time). Retention keeps the most recent 6 weekly backups plus 1 monthly checkpoint for each of the last 6 months (max 12 total). Admins can also trigger manual backups and restores from the UI. A backup the server cannot bring up to its own version is refused, and the current data stays in use. One from before accounts needs a valid `BOOTSTRAP_ADMIN_PASSWORD`.
 - **Auth**: passwords are hashed server-side. Browser sessions use HttpOnly, SameSite=Lax cookies. Production cookies are Secure and require HTTPS.
 - **Roles**: admin users manage other users and backups; normal users can only see and log their own data.
 - **Forced password changes**: the bootstrap admin account and any user whose password an admin resets are forced to change it on next login. Existing databases upgraded from before v2.1.0 are not forced by default.
