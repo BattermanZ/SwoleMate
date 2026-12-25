@@ -169,6 +169,24 @@ async fn a_start_after_a_refused_one_works_in_the_same_folder() {
     server.assert_started(&[]);
 }
 
+#[test]
+fn a_start_removes_what_an_interrupted_restore_left() {
+    let server = NewServer::new();
+    let password = good_password();
+    server.assert_started(&[(PASSWORD, &password)]);
+    let database = server.folder.join("database");
+    let left = database.join("restore-6f1c1f0e-3a52-4f0e-9d8a-0c7b5b1f2a3d");
+    let not_ours = database.join("restore-notes");
+    for folder in [&left, &not_ours] {
+        std::fs::create_dir(folder).expect("create a folder");
+        std::fs::write(folder.join("database.db"), "half a copy").expect("write a file");
+    }
+
+    server.assert_started(&[]);
+    assert!(!left.exists());
+    assert!(not_ours.exists());
+}
+
 #[tokio::test]
 async fn the_first_account_opens_under_the_name_it_was_given() {
     let password = good_password();

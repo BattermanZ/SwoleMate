@@ -535,3 +535,10 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** as above. The name can still be changed before you save.
 - **Other option:** let "Save plan" ask for a shorter name, as it does for a merge, whose name you see made of several.
 - **Ticket:** #58.
+
+## Restoring a backup the app cannot use
+
+- **What you see:** on Backups, "Restore" on such a backup changes nothing and says "Nothing was restored, and your data is as it was." with the reason. That holds for a backup from before accounts while `BOOTSTRAP_ADMIN_PASSWORD` is missing or too short, one an update cannot convert, a damaged one, and one with no SwoleMate data in it. Before, these left an app nobody could use, or emptied it, and slight damage went unnoticed. A restore of an old backup also no longer adds automatic backups to the list, which pushed older ones out.
+- **Chosen:** as above. A backup made by a newer version than the server still restores as it is.
+- **Other option:** refuse a backup of a newer version too.
+- **Ticket:** #87.

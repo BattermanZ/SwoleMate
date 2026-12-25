@@ -21,7 +21,7 @@
 //! sessions the API returns carry the three values, so that the client and the
 //! agent door do not work them out a second time.
 
-use crate::backup;
+use crate::backup::Fallback;
 use chrono::{DateTime, Duration, NaiveDateTime, SecondsFormat, Utc};
 use sqlx::{Pool, Row, Sqlite};
 
@@ -285,7 +285,10 @@ fn values(count: u64) -> String {
 /// write when a time cannot be read. The writes, the view and the version
 /// marker are one transaction, which ends with a check that every time now has
 /// the common format.
-pub async fn migrate_session_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+pub async fn migrate_session_times(
+    pool: &Pool<Sqlite>,
+    fallback: Fallback,
+) -> Result<(), sqlx::Error> {
     // The limit the old auto-close ran with is the one in force now, as far as
     // anyone can tell. It only matters for a session whose last activity moved
     // after the app closed it.
@@ -302,9 +305,7 @@ pub async fn migrate_session_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
         .fetch_one(pool)
         .await?;
     if session_count > 0 {
-        backup::create_backup(backup::BackupType::Auto)
-            .await
-            .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {}", e)))?;
+        fallback.make_ready().await?;
     }
 
     let mut tx = pool.begin().await?;

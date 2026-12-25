@@ -3,20 +3,21 @@
 //! The migration stands here and not there because the schema setup is also
 //! built without `db` (the `app` feature in `Cargo.toml` says why).
 
-use crate::backup;
+use crate::backup::Fallback;
 use sqlx::{Pool, Sqlite};
 
 /// A plan gets the column `version`, and every plan that
 /// exists starts at 1. It backs the database up when there is something in
 /// it, then writes in one transaction that records the version.
-pub async fn migrate_plan_versions(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+pub async fn migrate_plan_versions(
+    pool: &Pool<Sqlite>,
+    fallback: Fallback,
+) -> Result<(), sqlx::Error> {
     let session_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workouts")
         .fetch_one(pool)
         .await?;
     if session_count > 0 {
-        backup::create_backup(backup::BackupType::Auto)
-            .await
-            .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {}", e)))?;
+        fallback.make_ready().await?;
     }
 
     let mut tx = pool.begin().await?;

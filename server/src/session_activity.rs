@@ -22,7 +22,7 @@
 //! they say. Whether a session runs or counts still comes from the view
 //! `workout_facts` (`session_rules.rs`).
 
-use crate::backup;
+use crate::backup::Fallback;
 use crate::session_rules::instant_of;
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{Pool, Row, Sqlite};
@@ -290,16 +290,17 @@ async fn late_hand_ends(pool: &Pool<Sqlite>) -> Result<Vec<LateEnd>, sqlx::Error
 ///
 /// It reads first, backs the database up, and writes in one transaction that
 /// records the version.
-pub async fn migrate_logged_times(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+pub async fn migrate_logged_times(
+    pool: &Pool<Sqlite>,
+    fallback: Fallback,
+) -> Result<(), sqlx::Error> {
     let late = late_hand_ends(pool).await?;
 
     let session_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workouts")
         .fetch_one(pool)
         .await?;
     if session_count > 0 {
-        backup::create_backup(backup::BackupType::Auto)
-            .await
-            .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {}", e)))?;
+        fallback.make_ready().await?;
     }
 
     let mut tx = pool.begin().await?;

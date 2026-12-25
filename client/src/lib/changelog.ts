@@ -79,7 +79,8 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'A name or a note with accents, or in another alphabet, can be as long as any other. It used to be refused as too long before it reached the limit.',
 			'"Duplicate" on a plan with a very long name shortens the name of the copy, so that you can save it as it is.',
 			'After an update, an address the app does not know no longer loads the page again and again. It says "404 Not Found".',
-			'The app opens with no connection in three cases where it did not: after you signed out and in again, after a page that failed to load, and on a page you had not opened yet since an update.'
+			'The app opens with no connection in three cases where it did not: after you signed out and in again, after a page that failed to load, and on a page you had not opened yet since an update.',
+			'Restoring a backup that this version cannot use no longer breaks the app or empties it. Nothing is changed, and the page says why.'
 		]
 	},
 	{

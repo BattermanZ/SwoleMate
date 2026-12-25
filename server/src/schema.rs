@@ -1,4 +1,4 @@
-use crate::backup;
+use crate::backup::Fallback;
 use crate::first_admin;
 use chrono::{Datelike, Duration, NaiveDate, TimeZone, Utc};
 use sqlx::Row;
@@ -293,6 +293,16 @@ CREATE TABLE IF NOT EXISTS schema_version (
 /// or in a module this calls, is a checked one (`query!` and its variants), and
 /// no such module stands behind the `app` feature in `lib.rs`.
 pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::Error> {
+    bring_up_to_date(pool, Fallback::NewBackup).await
+}
+
+/// Brings a database unpacked from a backup to the current version, before it
+/// replaces the live one.
+pub async fn upgrade_restored_copy(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+    bring_up_to_date(pool, Fallback::Archive).await
+}
+
+async fn bring_up_to_date(pool: &Pool<Sqlite>, fallback: Fallback) -> Result<(), sqlx::Error> {
     sqlx::query(SCHEMA_VERSION_TABLE).execute(pool).await?;
 
     let has_version_table = sqlx::query_scalar::<_, i64>(
@@ -320,9 +330,7 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
             > 0;
 
         if has_workouts {
-            backup::create_backup(backup::BackupType::Auto)
-                .await
-                .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {}", e)))?;
+            fallback.make_ready().await?;
         }
 
         sqlx::query(INITIAL_SCHEMA).execute(pool).await?;
@@ -381,7 +389,7 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
             }
 
             if *version == 6 {
-                migrate_user_fk_cascades(pool).await?;
+                migrate_user_fk_cascades(pool, fallback).await?;
                 sqlx::query("INSERT INTO schema_version (version) VALUES (?)")
                     .bind(*version)
                     .execute(pool)
@@ -390,7 +398,7 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
             }
 
             if *version == 7 {
-                migrate_workout_autoclose(pool).await?;
+                migrate_workout_autoclose(pool, fallback).await?;
                 sqlx::query("INSERT INTO schema_version (version) VALUES (?)")
                     .bind(*version)
                     .execute(pool)
@@ -445,19 +453,19 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
 
             if *version == 16 {
                 // Records its own version, inside its transaction.
-                crate::session_rules::migrate_session_times(pool).await?;
+                crate::session_rules::migrate_session_times(pool, fallback).await?;
                 continue;
             }
 
             if *version == 17 {
                 // Records its own version, inside its transaction.
-                crate::session_activity::migrate_logged_times(pool).await?;
+                crate::session_activity::migrate_logged_times(pool, fallback).await?;
                 continue;
             }
 
             if *version == 19 {
                 // Records its own version, inside its transaction.
-                crate::plan_versions::migrate_plan_versions(pool).await?;
+                crate::plan_versions::migrate_plan_versions(pool, fallback).await?;
                 continue;
             }
 
@@ -492,11 +500,7 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
                         .fetch_one(pool)
                         .await?;
                 if workout_count > 0 {
-                    backup::create_backup(backup::BackupType::Auto)
-                        .await
-                        .map_err(|e| {
-                            sqlx::Error::Protocol(format!("Failed to create backup: {}", e))
-                        })?;
+                    fallback.make_ready().await?;
                 }
             }
 
@@ -521,7 +525,10 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
     Ok(())
 }
 
-async fn migrate_workout_autoclose(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+async fn migrate_workout_autoclose(
+    pool: &Pool<Sqlite>,
+    fallback: Fallback,
+) -> Result<(), sqlx::Error> {
     let has_workouts_table: i64 = sqlx::query_scalar(
         r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workouts'"#,
     )
@@ -535,9 +542,7 @@ async fn migrate_workout_autoclose(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
         .fetch_one(pool)
         .await?;
     if workout_count > 0 {
-        backup::create_backup(backup::BackupType::Auto)
-            .await
-            .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {}", e)))?;
+        fallback.make_ready().await?;
     }
 
     let has_last_activity: i64 = sqlx::query_scalar(
@@ -1275,7 +1280,10 @@ async fn migrate_multi_user_schema(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
     Ok(())
 }
 
-async fn migrate_user_fk_cascades(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
+async fn migrate_user_fk_cascades(
+    pool: &Pool<Sqlite>,
+    fallback: Fallback,
+) -> Result<(), sqlx::Error> {
     let workouts_exist: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workouts'",
     )
@@ -1286,9 +1294,7 @@ async fn migrate_user_fk_cascades(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error
             .fetch_one(pool)
             .await?;
         if workout_count > 0 {
-            backup::create_backup(backup::BackupType::Auto)
-                .await
-                .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {e}")))?;
+            fallback.make_ready().await?;
         }
     }
 

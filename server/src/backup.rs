@@ -4,15 +4,17 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use log::{error, info};
 use serde::{Deserialize, Serialize};
+use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Connection, SqliteConnection};
 use std::fmt;
 use std::fs;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use tar::{Archive, Builder};
 use tokio::fs as tokio_fs;
 
-fn get_backup_dir() -> Result<PathBuf, std::io::Error> {
+pub(crate) fn get_backup_dir() -> Result<PathBuf, std::io::Error> {
     let dir = std::env::current_dir()?.join("backups");
 
     // Ensure the directory exists
@@ -24,18 +26,23 @@ fn get_backup_dir() -> Result<PathBuf, std::io::Error> {
     Ok(dir)
 }
 
-fn get_database_url() -> String {
+pub(crate) fn get_database_url() -> String {
     std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:database/swolemate.db".to_string())
 }
 
-fn get_database_path() -> Result<PathBuf, std::io::Error> {
-    let database_url = get_database_url();
-    let path = database_url
-        .strip_prefix("sqlite:")
-        .unwrap_or("database/swolemate.db")
-        .trim_start_matches("//");
+/// The file the server opens for `DATABASE_URL`, read as the pool reads it:
+/// without the options that may follow a "?".
+pub(crate) fn get_database_path() -> Result<PathBuf, std::io::Error> {
+    let options = SqliteConnectOptions::from_str(&get_database_url())
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+    Ok(std::env::current_dir()?.join(options.get_filename()))
+}
 
-    Ok(std::env::current_dir()?.join(path))
+/// A file SQLite keeps beside a database: its name with "-wal" or "-shm" after it.
+pub(crate) fn beside_database(database: &Path, ending: &str) -> PathBuf {
+    let mut whole = database.as_os_str().to_owned();
+    whole.push(ending);
+    whole.into()
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -56,6 +63,30 @@ impl fmt::Display for BackupType {
         match self {
             BackupType::Auto => write!(f, "auto"),
             BackupType::Manual => write!(f, "manual"),
+        }
+    }
+}
+
+/// What stands behind a migration when it goes wrong.
+#[derive(Clone, Copy)]
+pub enum Fallback {
+    /// An automatic backup of the live database, made before the migration writes.
+    NewBackup,
+    /// The archive the database was unpacked from. An automatic backup would
+    /// hold the live database, which this migration does not touch, and push an
+    /// older one out.
+    Archive,
+}
+
+impl Fallback {
+    /// Makes the backup, or finds there is one already.
+    pub async fn make_ready(self) -> Result<(), sqlx::Error> {
+        match self {
+            Fallback::NewBackup => create_backup(BackupType::Auto)
+                .await
+                .map(|_| ())
+                .map_err(|e| sqlx::Error::Protocol(format!("Failed to create backup: {e}"))),
+            Fallback::Archive => Ok(()),
         }
     }
 }
@@ -104,8 +135,8 @@ pub async fn create_backup(backup_type: BackupType) -> Result<BackupInfo, std::i
     // Add database file (and WAL/SHM if needed) to archive
     let db_path = get_database_path()?;
     let snapshot_path = backup_dir.join(format!("swolemate_snapshot_{}.db", now.timestamp()));
-    let wal_path = db_path.with_extension("db-wal");
-    let shm_path = db_path.with_extension("db-shm");
+    let wal_path = beside_database(&db_path, "-wal");
+    let shm_path = beside_database(&db_path, "-shm");
 
     let (db_content, wal_content, shm_content) =
         match SqliteConnection::connect(&get_database_url()).await {
@@ -218,172 +249,6 @@ pub async fn create_backup(backup_type: BackupType) -> Result<BackupInfo, std::i
 
     info!("Created {} backup: {}", backup_type, backup_info.filename);
     Ok(backup_info)
-}
-
-/// Validate that a backup archive is openable (gzip/tar intact) and contains a
-/// regular-file `database.db` entry, WITHOUT extracting anything. The restore
-/// handler runs this BEFORE tearing down the live DB pool, so a corrupt /
-/// truncated / db-less archive is rejected up front instead of leaving the app
-/// with a closed pool (B-MED-8). Rejecting a non-regular-file `database.db`
-/// entry is also defense-in-depth against symlink entries (B-LOW-12).
-pub fn validate_backup_archive(filename: &str) -> Result<(), std::io::Error> {
-    let backup_path = get_backup_dir()?.join(filename);
-    if !backup_path.exists() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "Backup file not found",
-        ));
-    }
-
-    let file = fs::File::open(&backup_path)?;
-    let decoder = GzDecoder::new(file);
-    let mut archive = Archive::new(decoder);
-
-    let mut has_db = false;
-    for entry in archive.entries()? {
-        let entry = entry?;
-        let path = entry.path()?;
-        if path.to_string_lossy().as_ref() == "database.db" {
-            if !entry.header().entry_type().is_file() {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "database.db entry is not a regular file",
-                ));
-            }
-            has_db = true;
-        }
-    }
-
-    if !has_db {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "Backup archive does not contain database.db",
-        ));
-    }
-    Ok(())
-}
-
-pub async fn restore_backup(filename: &str) -> Result<(), std::io::Error> {
-    let backup_path = get_backup_dir()?.join(filename);
-    let db_path = get_database_path()?;
-    let wal_path = db_path.with_extension("db-wal");
-    let shm_path = db_path.with_extension("db-shm");
-
-    // Verify backup exists
-    if !backup_path.exists() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "Backup file not found",
-        ));
-    }
-
-    // Create a temporary backup of the current database and its WAL files
-    let timestamp = Utc::now().timestamp();
-    let temp_dir = std::env::current_dir()?.join("database").join("temp");
-    if !temp_dir.exists() {
-        fs::create_dir_all(&temp_dir)?;
-    }
-
-    let temp_backup = temp_dir.join(format!("swolemate_temp_{}.db", timestamp));
-    let temp_wal = temp_dir.join(format!("swolemate_temp_{}.db-wal", timestamp));
-    let temp_shm = temp_dir.join(format!("swolemate_temp_{}.db-shm", timestamp));
-    let temp_new_db = temp_dir.join(format!("swolemate_new_{}.db", timestamp));
-    let temp_new_wal = temp_dir.join(format!("swolemate_new_{}.db-wal", timestamp));
-    let temp_new_shm = temp_dir.join(format!("swolemate_new_{}.db-shm", timestamp));
-
-    // Backup current files if they exist
-    if db_path.exists() {
-        tokio_fs::copy(&db_path, &temp_backup).await?;
-    }
-    if wal_path.exists() {
-        tokio_fs::copy(&wal_path, &temp_wal).await?;
-    }
-    if shm_path.exists() {
-        tokio_fs::copy(&shm_path, &temp_shm).await?;
-    }
-
-    // Extract and restore the backup
-    let file = fs::File::open(&backup_path)?;
-    let decoder = GzDecoder::new(file);
-    let mut archive = Archive::new(decoder);
-
-    // Extract database files to temporary location first
-    for entry in archive.entries()? {
-        let mut entry = entry?;
-        let path = entry.path()?;
-        let target = match path.to_string_lossy().as_ref() {
-            "database.db" => temp_new_db.clone(),
-            "database.db-wal" => temp_new_wal.clone(),
-            "database.db-shm" => temp_new_shm.clone(),
-            _ => continue,
-        };
-        // Defense-in-depth against a malicious archive: only ever unpack regular
-        // files. A symlink / hardlink / directory entry carrying one of these
-        // names would otherwise be recreated and then renamed onto the live DB
-        // path, redirecting subsequent writes outside the data directory
-        // (B-LOW-12). validate_backup_archive already enforces this for
-        // database.db before the restore starts; this also covers the WAL/SHM
-        // entries and keeps restore_backup safe on its own.
-        if !entry.header().entry_type().is_file() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "Backup archive contains a non-regular-file database entry",
-            ));
-        }
-        entry.unpack(&target)?;
-    }
-
-    // Remove existing WAL and SHM files to ensure clean state
-    if wal_path.exists() {
-        tokio_fs::remove_file(&wal_path).await?;
-    }
-    if shm_path.exists() {
-        tokio_fs::remove_file(&shm_path).await?;
-    }
-
-    // Now safely move the new database files into place
-    match fs::rename(&temp_new_db, &db_path) {
-        Ok(_) => {
-            if temp_new_wal.exists() {
-                let _ = fs::rename(&temp_new_wal, &wal_path);
-            }
-            if temp_new_shm.exists() {
-                let _ = fs::rename(&temp_new_shm, &shm_path);
-            }
-
-            // If successful, clean up all temporary files
-            let _ = tokio_fs::remove_file(&temp_backup).await;
-            let _ = tokio_fs::remove_file(&temp_wal).await;
-            let _ = tokio_fs::remove_file(&temp_shm).await;
-            let _ = tokio_fs::remove_dir(&temp_dir).await;
-            info!("Successfully restored backup: {}", filename);
-            Ok(())
-        }
-        Err(e) => {
-            error!("Failed to move new database file: {}", e);
-            // If failed, try to restore the temporary backup and WAL files
-            if temp_backup.exists() {
-                let _ = tokio_fs::copy(&temp_backup, &db_path).await;
-            }
-            if temp_wal.exists() {
-                let _ = tokio_fs::copy(&temp_wal, &wal_path).await;
-            }
-            if temp_shm.exists() {
-                let _ = tokio_fs::copy(&temp_shm, &shm_path).await;
-            }
-
-            // Clean up temporary files
-            let _ = tokio_fs::remove_file(&temp_backup).await;
-            let _ = tokio_fs::remove_file(&temp_wal).await;
-            let _ = tokio_fs::remove_file(&temp_shm).await;
-            let _ = tokio_fs::remove_file(&temp_new_db).await;
-            let _ = tokio_fs::remove_file(&temp_new_wal).await;
-            let _ = tokio_fs::remove_file(&temp_new_shm).await;
-            let _ = tokio_fs::remove_dir(&temp_dir).await;
-
-            Err(e)
-        }
-    }
 }
 
 pub async fn list_backups() -> Result<Vec<BackupInfo>, std::io::Error> {
