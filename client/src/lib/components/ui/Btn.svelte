@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	type Variant = 'primary' | 'success' | 'ink' | 'soft' | 'ghost' | 'danger' | 'icon';
+	type Variant = 'primary' | 'success' | 'ink' | 'soft' | 'ghost' | 'danger' | 'on-deep' | 'icon';
 	type Size = 'sm' | 'md';
 
 	interface Props {
@@ -145,6 +145,13 @@
 	.v-danger {
 		background: color-mix(in oklab, var(--clay) 10%, transparent);
 		color: var(--clay-text);
+	}
+
+	/* On the dark surface of a page's hero. */
+	.v-on-deep {
+		border: 1px solid var(--on-deep-line);
+		background: color-mix(in oklab, var(--on-deep) 6%, transparent);
+		color: var(--on-deep);
 	}
 
 	.v-icon {

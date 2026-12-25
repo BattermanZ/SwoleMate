@@ -239,10 +239,10 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Other option:** add the number of sessions per exercise to the server's list, for the figure the prototype draws.
 - **Ticket:** #34.
 
-## "Duplicate", "Delete plan" and "Save as plan" until plans can be merged
+## "Delete plan", and a plan on its own page
 
-- **What you see:** under a saved plan the editor has "Duplicate" and "Delete plan". "Duplicate" makes "Full body A copy" from the plan as it was last saved and opens the copy. With unsaved changes it does nothing and says: "**Save or discard your changes first.** “Duplicate” copies the plan as it was last saved." "Delete plan" asks "Delete this plan?", "**Full body A** will be gone for good. Sessions started from it keep what they had.", with "Delete plan" and "Keep it". With unsaved changes the sentence adds ", with the changes you have not saved". The button on a session's page in History is now "Save as plan", the name the Plans page gives it, and the plan it makes opens in the editor. The list of plans no longer has the old page's two columns on a wide screen with the editor beside the list: the list is the page, and a plan opens on its own page, as the prototype draws.
-- **Chosen:** both stay one tap away from the plan, as on the old page. Where "Duplicate" goes and what "Merge plans" does is #35's.
+- **What you see:** under a saved plan the editor has "Duplicate" and "Delete plan". "Delete plan" asks "Delete this plan?", "**Full body A** will be gone for good. Sessions started from it keep what they had.", with "Delete plan" and "Keep it". With unsaved changes the sentence adds ", with the changes you have not saved". The list of plans no longer has the old page's two columns on a wide screen with the editor beside the list: the list is the page, and a plan opens on its own page, as the prototype draws.
+- **Chosen:** both buttons stay one tap away from the plan, as on the old page.
 - **Other option:** put both in the list, on each row.
 - **Ticket:** #34.
 
@@ -293,13 +293,6 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **What you see:** a plan saved before version 3.4.0 can hold "Per side" on an exercise that tracks no weight, or "Left and right apart" without "Per side". The editor shows such an option as off, because an option under a switched-off parent is not drawn, and says "No changes". The next time you save the plan for any reason it is saved with the option off, and nothing is refused. This replaces what the entry "A plan the server will not save, on the Plans page of today" said of such a plan, that it says so the next time it is saved. In the copy of 24 December 2026 this is 1 of the 12 plans.
 - **Chosen:** an option that never had an effect is dropped without a word.
 - **Other option:** open the plan with the refusal already shown, for a fault you did not make and cannot see.
-- **Ticket:** #34.
-
-## "Save as plan" while an unsaved plan is kept
-
-- **What you see:** "Save as plan" on a session's page in History makes the plan at once and opens it in the editor. When an unsaved plan is kept on the phone, the editor asks "You have an unsaved plan" first, with "Resume it", "Discard it and open this plan" and "Cancel". Whatever you answer, the plan made from the session exists and is in the list.
-- **Chosen:** the same question as for any other plan opened over unsaved work.
-- **Other option:** ask on the session's page before the plan is made.
 - **Ticket:** #34.
 
 ## When the rest countdown stops by itself
@@ -486,3 +479,45 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** as above. The prototype does not draw these.
 - **Other option:** none worth naming.
 - **Ticket:** #31.
+
+## A copy, a merge or a plan from a session, while an unsaved plan is kept
+
+- **What you see:** "Duplicate", "Continue to the editor" on the merge page and "Save as plan" on a session ask "You have an unsaved plan" when the phone keeps one, with "Resume it", "Cancel" and a third button: "Discard it and copy this plan", "Discard it and merge these plans" or "Discard it and use this session". The merge asks at the end, when you have picked the plans, and "Cancel" keeps what you picked. "Duplicate" on a plan with unsaved changes asks about those changes, and its button says "Discard it and copy the saved plan": the copy is made of the plan as it is saved at that moment, also when it was changed on another device since you opened it. When the phone could not keep the changes, "Duplicate" does nothing and says "**Save or discard your changes first.**"
+- **Chosen:** the question you settled for starting another plan, asked at the moment the new draft would take the place of the old one.
+- **Other option:** ask as soon as you tap "Merge plans". Someone who discards there and then leaves the merge has lost a plan for nothing.
+- **Ticket:** #35.
+
+## A plan that changes while you pick it for a merge
+
+- **What you see:** "Continue to the editor" reads the picked plans again. When one holds another number of exercises by then, the page stays and says "**“Push day” was changed somewhere else.** It has 6 exercises now. Check the count, then continue." When one was deleted: "**“Push day” was deleted somewhere else.** It is no longer picked. Check the count, then continue." With no connection: "**The plans could not be read.** There is no connection." When another account signed in meanwhile: "**Another account is signed in on this browser.** Nothing was merged." What you picked stays each time. With fewer than two plans the page says "You have one plan. A merge takes two or more."
+- **Chosen:** the count you saw is always the count the editor opens with.
+- **Other option:** open the editor at once with the newer plan, and a count you had not seen.
+- **Ticket:** #35.
+
+## The name and the notes of a plan made from others or from a session
+
+- **What you see:** a merge is named after its plans, "Push day + Leg day", as in the prototype. With long names that can pass the 120 characters a name may have, and "Save plan" then asks for a shorter one. A plan from a session is named "Sun 20 Dec session", and "Mon 3 Nov 2025 session" for an earlier year, as History writes its days. It takes the notes you wrote on the exercises along, as "Save as plan" always did, under "Note for next time". The note on the whole session stays with the session.
+- **Chosen:** as above. The year keeps two sessions of the same day in different years apart.
+- **Other option:** leave the notes out, because some speak of that one day.
+- **Ticket:** #35.
+
+## "Save as plan" on a session that still runs
+
+- **What you see:** a session has "Save as plan" once it has ended. While it runs, its page in History shows "Delete" only.
+- **Chosen:** a plan made halfway holds only the exercises done so far.
+- **Other option:** keep the button on a running session too, as "Save as template" was.
+- **Ticket:** #35.
+
+## A note of several lines in a plan
+
+- **What you see:** the note of an exercise is one line in the plan editor. A note of several lines, written on Today, shows there with a space where each line ended. Your line breaks stay as long as you do not change that note. Once you change it, it is saved as one line. Before, the last word of a line and the first of the next ran together.
+- **Chosen:** the one-line field of the prototype.
+- **Other option:** a field that grows with the note and keeps its lines.
+- **Ticket:** #35.
+
+## What an old page says after an update
+
+- **What you see:** when the app was updated while you had it open, "Duplicate" or "Save as plan" on the old page can answer "SwoleMate has nothing at this address. If this page was open since before an update, load it again." You stay signed in.
+- **Chosen:** as above. Without it the old page would sign you out.
+- **Other option:** keep the two old addresses for a while after the update.
+- **Ticket:** #35.

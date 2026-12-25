@@ -193,14 +193,6 @@ export interface UpdateWorkoutTemplateRequest {
 	version: number;
 }
 
-export interface DuplicateWorkoutTemplateRequest {
-	name?: string | null;
-}
-
-export interface CreateWorkoutTemplateFromWorkoutRequest {
-	name: string;
-}
-
 export interface StartWorkoutFromTemplateRequest {
 	date: string;
 	start_time: string;

@@ -3,16 +3,17 @@
 	import { auth } from '$lib/auth';
 	import DraftQuestion from '$lib/components/plans/DraftQuestion.svelte';
 	import { Btn, PageHero } from '$lib/components/ui';
-	import { draftAddress, planAddress } from '$lib/plans/address';
+	import { MERGE_PLANS, draftAddress, planAddress } from '$lib/plans/address';
 	import { exercisesText, holdsWork, type PlanDraft } from '$lib/plans/draft';
 	import { dropDraft, readDraft } from '$lib/plans/draftStore';
+	import type { ListedPlans } from '$lib/plans/loadPlans';
 	import { isNetworkFailure } from '$lib/today/controller/utils';
 	import { dayLabel } from '$lib/today/format';
 	import { planStartFor, startPlanSession, type PlanStart } from '$lib/today/planStart';
 	import type { WorkoutTemplate } from '$lib/types';
 
 	interface Props {
-		data: { templates: WorkoutTemplate[]; failed?: boolean };
+		data: ListedPlans;
 	}
 	let { data }: Props = $props();
 
@@ -108,6 +109,7 @@
 		{#snippet title()}Repeatable <em>workouts.</em>{/snippet}
 		{#snippet actions()}
 			<Btn variant="primary" size="sm" onclick={() => open(null, '')}>+ New plan</Btn>
+			<Btn variant="on-deep" size="sm" href={MERGE_PLANS}>Merge plans</Btn>
 		{/snippet}
 	</PageHero>
 

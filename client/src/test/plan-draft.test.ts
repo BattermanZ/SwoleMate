@@ -419,6 +419,12 @@ describe('what is left of a draft after a save', () => {
 		expect(afterSaving(structuredClone(sent), sent, savedAs(sent))).toBeNull();
 	});
 
+	it('no source: the plan is a saved one from then on, also when it is deleted later', () => {
+		const sent = { ...newDraft(), name: 'Full body A (copy)', from: 'copy' as const };
+		const typedOn = { ...sent, name: 'Full body C' };
+		expect(afterSaving(typedOn, sent, savedPlanOf(fullBody()))?.from).toBeUndefined();
+	});
+
 	it('the newer text, as unsaved changes to the plan that was saved', () => {
 		const sent = legDay();
 		const draft = { ...structuredClone(sent), name: 'Leg day, longer' };

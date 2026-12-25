@@ -1265,104 +1265,6 @@ async fn a_stored_plan_that_breaks_a_rule_still_opens_and_starts_a_session() {
     assert_eq!(read_plan!(app, cookie, id), opened);
 }
 
-/// "Duplicate" and "Save as plan" save a plan too, and pass through the same
-/// rules as a plan typed in.
-#[actix_web::test]
-async fn duplicate_and_save_as_plan_are_held_to_the_same_rules() {
-    let _env = ScratchEnv::new();
-    let (db, app, cookie) = signed_in_app!();
-    let pool = db.pool().await;
-    let broken = store_a_plan_that_breaks_the_rules(&pool, admin_id(&pool).await).await;
-
-    let (status, body) = call!(
-        app,
-        cookie,
-        post,
-        format!("/api/templates/{broken}/duplicate"),
-        json!({})
-    );
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(
-        refusals_of(&body),
-        vec![
-            refusal("per_side_needs_weight", "per_side_weight", Some(0), None),
-            refusal("split_needs_per_side", "split_weight", Some(1), None),
-        ]
-    );
-
-    // A session with no exercise would make a plan with none.
-    let start = now();
-    let (status, session) = call!(
-        app,
-        cookie,
-        post,
-        "/api/workouts",
-        json!({ "date": start, "start_time": start })
-    );
-    assert_eq!(status, 201, "{session}");
-    let (status, body) = call!(
-        app,
-        cookie,
-        post,
-        format!("/api/workouts/{}/template", session["id"]),
-        json!({ "name": " " })
-    );
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(
-        refusals_of(&body),
-        vec![
-            refusal("plan_name", "name", None, None),
-            refusal("exercise_count", "exercises", None, None),
-        ]
-    );
-
-    let plans = read!(app, cookie, "/api/templates");
-    assert_eq!(
-        plans.as_array().expect("plans").len(),
-        1,
-        "only the stored one: {plans}"
-    );
-
-    // A plan the rules accept is duplicated as before, and the copy starts at
-    // its own first version.
-    let original = save_plan!(app, cookie, push_day());
-    let (status, copy) = call!(
-        app,
-        cookie,
-        post,
-        format!("/api/templates/{}/duplicate", id_of(&original)),
-        json!({})
-    );
-    assert_eq!(status, 201, "{copy}");
-    assert_eq!(copy["template"]["name"], "Push day Copy");
-    assert_eq!(version_of(&copy), 1);
-    assert_eq!(copy["template"]["exercise_count"], 3);
-
-    // The name a copy is given is held to the rule for a plan's name, in the
-    // same words. The Plans page sends one with every "Duplicate".
-    for (name, message) in [
-        (
-            "n".repeat(121),
-            "The plan's name is too long: 120 characters at most.",
-        ),
-        (" ".to_string(), "Give the plan a name."),
-    ] {
-        let (status, body) = call!(
-            app,
-            cookie,
-            post,
-            format!("/api/templates/{}/duplicate", id_of(&original)),
-            json!({ "name": name })
-        );
-        assert_eq!(status, 400, "{body}");
-        assert_eq!(
-            refusals_of(&body),
-            vec![refusal("plan_name", "name", None, None)]
-        );
-        assert_eq!(body["refusals"][0]["message"], message);
-    }
-}
-
 /// The plan a device sends with a session it started with no connection is a
 /// record of what the plan was, not a plan being saved. A copy taken before a
 /// rule existed still comes in, and the session with it.
@@ -1525,16 +1427,14 @@ async fn another_account_cannot_read_update_or_learn_the_version_of_a_plan() {
     assert!(body.get("current").is_none(), "{body}");
 
     // The other ways in.
-    for (uri, request) in [
-        (format!("/api/templates/{id}/duplicate"), json!({})),
-        (
-            format!("/api/templates/{id}/start"),
-            json!({ "date": now(), "start_time": now() }),
-        ),
-    ] {
-        let (status, body) = call!(app, other, post, uri, request);
-        assert_eq!(status, 404, "{uri}: {body}");
-    }
+    let (status, body) = call!(
+        app,
+        other,
+        post,
+        format!("/api/templates/{id}/start"),
+        json!({ "date": now(), "start_time": now() })
+    );
+    assert_eq!(status, 404, "{body}");
     let (status, body) = call!(
         app,
         other,
@@ -1553,8 +1453,10 @@ async fn another_account_cannot_read_update_or_learn_the_version_of_a_plan() {
 
     // The agent door, with the second account's token.
     let token = door_token!(app, other);
-    let read = door!(app, token, "get_template", json!({ "id": id }));
-    assert_eq!(read["error"]["data"]["code"], "not_found", "{read}");
+    for tool in ["get_template", "duplicate_template"] {
+        let answer = door!(app, token, tool, json!({ "id": id }));
+        assert_eq!(answer["error"]["data"]["code"], "not_found", "{answer}");
+    }
     for arguments in [
         json!({ "id": id, "name": "Taken over", "exercises": [{ "exercise_type": "Curl" }] }),
         json!({ "id": id, "name": "Taken over", "exercises": [{ "exercise_type": "Curl" }], "version": 2 }),
@@ -1708,6 +1610,224 @@ async fn the_agent_door_holds_plans_to_the_same_rules() {
         deleted["result"]["structuredContent"],
         json!({ "message": "Template deleted successfully" })
     );
+}
+
+/// The door copies a plan, and makes one from a session, in one step. Both save
+/// a plan, and pass through the same rules as a plan typed in.
+#[actix_web::test]
+async fn the_one_step_tools_of_the_agent_door_are_held_to_the_same_rules() {
+    let _env = ScratchEnv::new();
+    let (db, app, cookie) = signed_in_app!();
+    let pool = db.pool().await;
+    let broken = store_a_plan_that_breaks_the_rules(&pool, admin_id(&pool).await).await;
+    let token = door_token!(app, cookie);
+    let rules_of = |answer: &Value| -> Vec<String> {
+        answer["error"]["data"]["refusals"]
+            .as_array()
+            .unwrap_or_else(|| panic!("refusals: {answer}"))
+            .iter()
+            .map(|refusal| refusal["rule"].as_str().expect("rule").to_string())
+            .collect()
+    };
+
+    let answer = door!(app, token, "duplicate_template", json!({ "id": broken }));
+    assert_eq!(
+        rules_of(&answer),
+        ["per_side_needs_weight", "split_needs_per_side"]
+    );
+
+    // A session with no exercise would make a plan with none.
+    let start = now();
+    let (status, session) = call!(
+        app,
+        cookie,
+        post,
+        "/api/workouts",
+        json!({ "date": start, "start_time": start })
+    );
+    assert_eq!(status, 201, "{session}");
+    let answer = door!(
+        app,
+        token,
+        "create_template_from_workout",
+        json!({ "workout_id": session["id"], "name": " " })
+    );
+    assert_eq!(rules_of(&answer), ["plan_name", "exercise_count"]);
+
+    let original = save_plan!(app, cookie, push_day());
+    for (name, message) in [
+        (
+            "n".repeat(121),
+            "The plan's name is too long: 120 characters at most.",
+        ),
+        (" ".to_string(), "Give the plan a name."),
+    ] {
+        let answer = door!(
+            app,
+            token,
+            "duplicate_template",
+            json!({ "id": id_of(&original), "name": name })
+        );
+        assert_eq!(rules_of(&answer), ["plan_name"]);
+        assert_eq!(
+            answer["error"]["data"]["refusals"][0]["message"], message,
+            "{answer}"
+        );
+    }
+
+    let plans = read!(app, cookie, "/api/templates");
+    assert_eq!(
+        plans.as_array().expect("plans").len(),
+        2,
+        "only the two that were stored: {plans}"
+    );
+}
+
+/// The exercises of a plan as an editor sends them, without the numbers the
+/// server gave them.
+fn exercises_of(plan: &Value) -> Vec<Value> {
+    let settings = |exercise: &Value| -> Vec<Value> {
+        exercise["settings"]
+            .as_array()
+            .expect("settings")
+            .iter()
+            .map(|setting| json!({ "key": setting["key"], "value": setting["value"] }))
+            .collect()
+    };
+    plan["exercises"]
+        .as_array()
+        .unwrap_or_else(|| panic!("exercises: {plan}"))
+        .iter()
+        .map(|exercise| {
+            json!({
+                "exercise_type": exercise["exercise_type"],
+                "notes": exercise["notes"],
+                "per_side_weight": exercise["per_side_weight"],
+                "split_weight": exercise["split_weight"],
+                "settings": settings(exercise),
+            })
+        })
+        .collect()
+}
+
+/// What the one-step tools of the door make: everything an exercise holds
+/// comes along, and a copy starts at its own first version.
+#[actix_web::test]
+async fn the_one_step_tools_of_the_agent_door_carry_everything_over() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let token = door_token!(app, cookie);
+    let original = save_plan!(app, cookie, push_day());
+
+    let answer = door!(
+        app,
+        token,
+        "duplicate_template",
+        json!({ "id": id_of(&original) })
+    );
+    let copy = &answer["result"]["structuredContent"];
+    assert_eq!(copy["template"]["name"], "Push day Copy", "{answer}");
+    assert_eq!(version_of(copy), 1);
+    assert_eq!(copy["template"]["exercise_count"], 3);
+    assert_eq!(exercises_of(copy), exercises_of(&original));
+
+    let start = now();
+    let (status, session) = call!(
+        app,
+        cookie,
+        post,
+        "/api/workouts",
+        json!({ "date": start, "start_time": start })
+    );
+    assert_eq!(status, 201, "{session}");
+    for mut exercise in exercises_of(&original) {
+        exercise["start_time"] = json!(start);
+        let uri = format!("/api/workouts/{}/exercises", session["id"]);
+        let (status, body) = call!(app, cookie, post, uri, exercise);
+        assert_eq!(status, 201, "{body}");
+    }
+    let answer = door!(
+        app,
+        token,
+        "create_template_from_workout",
+        json!({ "workout_id": session["id"], "name": "From a session" })
+    );
+    let made = &answer["result"]["structuredContent"];
+    assert_eq!(made["template"]["name"], "From a session", "{answer}");
+    assert_eq!(exercises_of(made), exercises_of(&original));
+}
+
+/// A merge as the client saves it: it reads the plans and sends one new plan
+/// with the exercises of both. The two it was made from stay byte for byte
+/// what they were.
+#[actix_web::test]
+async fn a_merged_plan_holds_both_plans_and_leaves_them_as_they_were() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    macro_rules! bytes_of {
+        ($id:expr) => {{
+            let resp = send!(
+                app,
+                test::TestRequest::get()
+                    .uri(&format!("/api/templates/{}", $id))
+                    .cookie(cookie.clone())
+            );
+            assert_eq!(resp.status(), 200);
+            test::read_body(resp).await
+        }};
+    }
+    let push = save_plan!(app, cookie, push_day());
+    let mut other = push_day();
+    other["name"] = json!("Push day, short");
+    other["exercises"]
+        .as_array_mut()
+        .expect("exercises")
+        .truncate(2);
+    let short = save_plan!(app, cookie, other);
+    let (push_before, short_before) = (bytes_of!(id_of(&push)), bytes_of!(id_of(&short)));
+
+    let joined = [exercises_of(&short), exercises_of(&push)].concat();
+    let merged = save_plan!(
+        app,
+        cookie,
+        json!({ "name": "Push day, short + Push day", "exercises": joined })
+    );
+
+    assert_eq!(
+        exercises_of(&merged),
+        joined,
+        "in order, duplicates kept: {merged}"
+    );
+    assert_eq!(merged["template"]["exercise_count"], 5);
+    assert_eq!(bytes_of!(id_of(&push)), push_before);
+    assert_eq!(bytes_of!(id_of(&short)), short_before);
+}
+
+/// The client builds a copy, and a plan from a session, and saves it whole.
+/// The routes that did both in one step are gone.
+#[actix_web::test]
+async fn the_one_step_web_routes_are_gone() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let plan = save_plan!(app, cookie, push_day());
+    let start = now();
+    let (_, session) = call!(
+        app,
+        cookie,
+        post,
+        "/api/workouts",
+        json!({ "date": start, "start_time": start })
+    );
+
+    for uri in [
+        format!("/api/templates/{}/duplicate", id_of(&plan)),
+        format!("/api/workouts/{}/template", session["id"]),
+    ] {
+        let (status, body) = call!(app, cookie, post, uri, json!({ "name": "One step" }));
+        assert_eq!(status, 404, "{uri}: {body}");
+    }
+    let plans = read!(app, cookie, "/api/templates");
+    assert_eq!(plans.as_array().expect("plans").len(), 1, "{plans}");
 }
 
 /// The door says in its list of tools that `update_template` takes a version

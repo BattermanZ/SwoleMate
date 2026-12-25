@@ -2,6 +2,7 @@
 	import { Btn } from '$lib/components/ui';
 	import {
 		canTrack,
+		noteOnOneLine,
 		summaryOf,
 		type DraftExercise,
 		type Mark,
@@ -149,7 +150,7 @@
 					class="input"
 					class:bad={textsAt('notes').length > 0}
 					aria-invalid={textsAt('notes').length > 0}
-					value={exercise.notes}
+					value={noteOnOneLine(exercise.notes)}
 					placeholder="Cues, tempo…"
 					oninput={(event) => onnotes(valueOf(event))}
 				/>

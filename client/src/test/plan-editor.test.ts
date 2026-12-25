@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
 	createWorkoutTemplate: vi.fn(),
 	deleteWorkoutTemplate: vi.fn(),
-	duplicateWorkoutTemplate: vi.fn(),
 	getExerciseTypes: vi.fn(),
 	getLastExerciseData: vi.fn(),
 	getWorkoutTemplate: vi.fn(),
@@ -1421,33 +1420,303 @@ describe('The same account in two tabs', () => {
 	});
 });
 
-describe('Duplicate and Delete, as before', () => {
-	it('"Duplicate" copies the saved plan on the server and opens the copy', async () => {
-		const copy = fullBody(1, 'Full body A copy');
+describe('"Duplicate"', () => {
+	const duplicateButton = () => screen.getByRole('button', { name: 'Duplicate' });
+	const nothingIsWritten = () => {
+		expect(api.createWorkoutTemplate).not.toHaveBeenCalled();
+		expect(api.updateWorkoutTemplate).not.toHaveBeenCalled();
+	};
+
+	it('opens the editor on an unsaved copy, and nothing is stored on the server before Save', async () => {
+		const view = await openSaved();
+
+		await fireEvent.click(duplicateButton());
+
+		await waitFor(() => expect(goto).toHaveBeenLastCalledWith('/templates/new'));
+		await view.rerender({ target: 'new', accountId: ME });
+		expect(screen.getByRole('heading', { name: 'New plan from a copy' })).toBeInTheDocument();
+		expect(planName()).toHaveValue('Full body A (copy)');
+		expect(order()).toEqual(['1. Leg press', '2. Dumbbell press', '3. Plank']);
+		expect(lineButton('Dumbbell press')).toHaveTextContent('Weight, left and right apart');
+		expect(state()).toHaveTextContent('Not saved yet, kept on this phone');
+		nothingIsWritten();
+
+		const copy = fullBody(1, 'Full body A (copy)');
 		copy.template.id = 12;
-		api.duplicateWorkoutTemplate.mockResolvedValue(copy);
-		await openSaved();
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
-
-		await waitFor(() => expect(goto).toHaveBeenCalledWith('/templates/12'));
-		expect(api.duplicateWorkoutTemplate).toHaveBeenCalledWith(4, { name: 'Full body A copy' });
+		api.createWorkoutTemplate.mockResolvedValue(copy);
+		await fireEvent.click(saveButton());
+		await waitFor(() => expect(state()).toHaveTextContent('Saved.'));
+		expect(api.createWorkoutTemplate).toHaveBeenCalledTimes(1);
+		expect(api.createWorkoutTemplate.mock.calls[0][0]).toMatchObject({
+			name: 'Full body A (copy)',
+			exercises: [
+				{ exercise_type: 'Leg press' },
+				{ exercise_type: 'Dumbbell press', per_side_weight: true, split_weight: true },
+				{ exercise_type: 'Plank' }
+			]
+		});
+		expect(api.updateWorkoutTemplate).not.toHaveBeenCalled();
+		expect(screen.getByRole('heading', { name: 'Edit plan' })).toBeInTheDocument();
 	});
 
-	it('"Duplicate" asks for the changes to be saved or discarded first', async () => {
+	it('the copy stays as it was made when the plan is changed or deleted afterwards', async () => {
+		const view = await openSaved();
+		await fireEvent.click(duplicateButton());
+		await waitFor(() => expect(goto).toHaveBeenLastCalledWith('/templates/new'));
+		const made = readDraft(ME);
+		view.unmount();
+
+		for (const now of [
+			() => api.getWorkoutTemplate.mockResolvedValue(fullBody(9, 'Something else')),
+			() => api.getWorkoutTemplate.mockRejectedValue(notFound())
+		]) {
+			now();
+			const again = openNew();
+			await settle();
+			expect(planName()).toHaveValue('Full body A (copy)');
+			expect(order()).toHaveLength(3);
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+			expect(readDraft(ME)).toEqual(made);
+			again.unmount();
+		}
+	});
+
+	it('asks about unsaved changes to the plan first, then copies the plan as it was last saved', async () => {
 		await openSaved();
 		await type(planName(), 'Full body B');
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+		await fireEvent.click(duplicateButton());
+		const dialog = await screen.findByRole('dialog', { name: 'You have an unsaved plan' });
+		expect(dialog).toHaveTextContent('Full body B, 3 exercises');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		expect(readDraft(ME)?.name).toBe('Full body B');
+		expect(planName()).toHaveValue('Full body B');
+		expect(goto).not.toHaveBeenCalled();
 
-		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'Save or discard your changes first. “Duplicate” copies the plan as it was last saved.'
+		await fireEvent.click(duplicateButton());
+		await fireEvent.click(
+			await screen.findByRole('button', { name: 'Discard it and copy the saved plan' })
 		);
-		expect(api.duplicateWorkoutTemplate).not.toHaveBeenCalled();
+		expect(goto).toHaveBeenLastCalledWith('/templates/new');
+		expect(readDraft(ME)).toMatchObject({ name: 'Full body A (copy)', saved: null });
+	});
+
+	it('"Resume it" goes on with the unsaved changes', async () => {
+		await openSaved();
+		await type(planName(), 'Full body B');
+		await fireEvent.click(duplicateButton());
+
+		await fireEvent.click(await screen.findByRole('button', { name: 'Resume it' }));
+
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(planName()).toHaveValue('Full body B');
 		expect(readDraft(ME)?.name).toBe('Full body B');
 	});
 
-	it('"Delete plan" asks, then deletes the plan with its draft', async () => {
+	it('copies the plan as it is saved now, when it was changed somewhere else meanwhile', async () => {
+		await openSaved();
+		api.getWorkoutTemplate.mockResolvedValue(fullBody(8, 'Full body, newer'));
+
+		await fireEvent.click(duplicateButton());
+
+		await waitFor(() => expect(goto).toHaveBeenLastCalledWith('/templates/new'));
+		expect(readDraft(ME)?.name).toBe('Full body, newer (copy)');
+	});
+
+	it('waits for the reading before anything else is answered', async () => {
+		api.updateWorkoutTemplate.mockRejectedValueOnce(
+			changedElsewhere(fullBody(8, 'Full body, newer'))
+		);
+		await openSaved();
+		await type(planName(), 'Full body B');
+		await fireEvent.click(saveButton());
+		await screen.findByRole('button', { name: 'Save mine over it' });
+		const answer = pending<WorkoutTemplateDetail>();
+		api.getWorkoutTemplate.mockReturnValue(answer.promise);
+
+		await fireEvent.click(duplicateButton());
+
+		const waiting = ['Save mine over it', 'Discard mine and show the saved plan', 'Cancel'];
+		for (const name of waiting) expect(screen.getByRole('button', { name })).toBeDisabled();
+
+		answer.resolve(fullBody(8, 'Full body, newer'));
+		const dialog = await screen.findByRole('dialog', { name: 'You have an unsaved plan' });
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		for (const name of waiting) expect(screen.getByRole('button', { name })).toBeEnabled();
+	});
+
+	it('says so when the plan was deleted, or cannot be read', async () => {
+		await openSaved();
+		api.getWorkoutTemplate.mockRejectedValueOnce(noConnection());
+		await fireEvent.click(duplicateButton());
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'The plan could not be duplicated. There is no connection.'
+		);
+		expect(readDraft(ME)).toBeNull();
+
+		api.getWorkoutTemplate.mockRejectedValueOnce(notFound());
+		await fireEvent.click(duplicateButton());
+		await waitFor(() =>
+			expect(screen.getByRole('alert')).toHaveTextContent('This plan was deleted somewhere else.')
+		);
+		expect(readDraft(ME)).toMatchObject({ name: 'Full body A', saved: null });
+	});
+
+	it('makes no copy when the person left before the plan was read', async () => {
+		const answer = pending<WorkoutTemplateDetail>();
+		await openSaved();
+		api.getWorkoutTemplate.mockReturnValue(answer.promise);
+		await fireEvent.click(duplicateButton());
+		expect(saveButton()).toBeDisabled();
+
+		navigationStartsTo('/progress');
+		answer.resolve(fullBody());
+		await settle();
+
+		expect(readDraft(ME)).toBeNull();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it("asks about another tab's unsaved plan before the copy takes its place", async () => {
+		await openSaved();
+		const theirs = newDraft();
+		theirs.name = 'Leg day';
+		localStorage.setItem(DRAFT_KEY, JSON.stringify(theirs));
+
+		await fireEvent.click(duplicateButton());
+
+		const dialog = await screen.findByRole('dialog', { name: 'You have an unsaved plan' });
+		expect(dialog).toHaveTextContent('Leg day, 0 exercises');
+		expect(readDraft(ME)).toEqual(theirs);
+		await fireEvent.click(
+			within(dialog).getByRole('button', { name: 'Discard it and copy this plan' })
+		);
+		expect(readDraft(ME)?.name).toBe('Full body A (copy)');
+	});
+
+	it('does not drop changes that are on the screen only', async () => {
+		await openSaved();
+		const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new DOMException('full', 'QuotaExceededError');
+		});
+		try {
+			await type(planName(), 'Full body B');
+			await fireEvent.click(duplicateButton());
+
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Save or discard your changes first. “Duplicate” copies the plan as it was last saved.'
+			);
+			expect(planName()).toHaveValue('Full body B');
+			expect(goto).not.toHaveBeenCalled();
+		} finally {
+			full.mockRestore();
+		}
+	});
+
+	it('still opens the copy when the phone cannot keep it, and says so', async () => {
+		const view = await openSaved();
+		const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new DOMException('full', 'QuotaExceededError');
+		});
+		try {
+			// As in the app: `goto` is over once the page it leads to is drawn.
+			goto.mockImplementationOnce(async () => {
+				await view.rerender({ target: 'new', accountId: ME });
+			});
+			await fireEvent.click(duplicateButton());
+
+			await waitFor(() => expect(planName()).toHaveValue('Full body A (copy)'));
+			expect(state()).toHaveTextContent(
+				'Not saved yet. This phone could not keep it: save before you leave'
+			);
+		} finally {
+			full.mockRestore();
+		}
+	});
+
+	it('waits for a save that is on its way', async () => {
+		const answer = pending<WorkoutTemplateDetail>();
+		api.updateWorkoutTemplate.mockReturnValue(answer.promise);
+		await openSaved();
+		await type(planName(), 'Full body B');
+		await fireEvent.click(saveButton());
+
+		expect(duplicateButton()).toBeDisabled();
+
+		answer.resolve(fullBody(4, 'Full body B'));
+		await waitFor(() => expect(duplicateButton()).toBeEnabled());
+	});
+});
+
+describe('A merged plan over the limit', () => {
+	it('opens with every exercise, and is saved only once it fits', async () => {
+		const long = newDraft();
+		long.name = 'Long circuit + Travel circuit';
+		long.from = 'merge';
+		for (let n = 1; n <= 65; n++) long.exercises.push(blankExercise(`Station ${n}`));
+		keepDraft(ME, long);
+		openNew();
+		expect(screen.getByRole('heading', { name: 'New plan from a merge' })).toBeInTheDocument();
+		expect(screen.getByText('65 of 64')).toBeInTheDocument();
+		expect(order()).toHaveLength(65);
+
+		// The server's words for a plan over the limit (`plan_rules.rs`).
+		const message = 'A plan holds 64 exercises at most. Remove 1.';
+		api.createWorkoutTemplate.mockRejectedValueOnce(
+			refused({
+				rule: 'exercise_count',
+				field: 'exercises',
+				exercise: null,
+				setting: null,
+				message
+			})
+		);
+		await fireEvent.click(saveButton());
+		expect(await screen.findByRole('alert')).toHaveTextContent(message);
+		expect(api.createWorkoutTemplate.mock.calls[0][0].exercises).toHaveLength(65);
+		expect(readDraft(ME)?.exercises).toHaveLength(65);
+
+		const last = await openLine('Station 65');
+		await fireEvent.click(last.getByRole('button', { name: 'Remove from plan' }));
+		expect(screen.getByText('64 of 64')).toBeInTheDocument();
+		await fireEvent.click(saveButton());
+		expect(api.createWorkoutTemplate.mock.calls[1][0].exercises).toHaveLength(64);
+	});
+});
+
+describe('A plan from a session', () => {
+	it('is called that until it is saved', () => {
+		const made = newDraft();
+		made.name = 'Sun 20 Dec session';
+		made.from = 'session';
+		keepDraft(ME, made);
+		openNew();
+		expect(screen.getByRole('heading', { name: 'New plan from a session' })).toBeInTheDocument();
+	});
+});
+
+describe('A note of several lines', () => {
+	it('keeps its words apart when it is edited in the one-line field', async () => {
+		const detail = fullBody();
+		detail.exercises[0].notes = 'Feet high\nSlow down';
+		await openSaved(detail);
+		const legPress = await openLine('Leg press');
+		const note = legPress.getByPlaceholderText('Cues, tempo…') as HTMLInputElement;
+
+		expect(note).toHaveValue('Feet high Slow down');
+		expect(state()).toHaveTextContent('No changes');
+
+		await type(note, `${note.value}!`);
+		expect(readDraft(ME)?.exercises[0].notes).toBe('Feet high Slow down!');
+
+		// Put back, it reads as it did when the plan was opened.
+		await type(note, 'Feet high Slow down');
+		expect(state()).toHaveTextContent('No changes');
+	});
+});
+
+describe('"Delete plan"', () => {
+	it('asks, then deletes the plan with its draft', async () => {
 		api.deleteWorkoutTemplate.mockResolvedValue(undefined);
 		await openSaved();
 		await type(planName(), 'Full body B');

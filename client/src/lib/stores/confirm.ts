@@ -6,8 +6,7 @@ export type ConfirmRequest = {
 	confirmLabel: string;
 	cancelLabel: string;
 	danger: boolean;
-	input: { label?: string; placeholder?: string; value: string } | null;
-	resolve: (value: boolean | string | null) => void;
+	resolve: (sure: boolean) => void;
 };
 
 /** The active dialog request, or null when nothing is open. Rendered by ConfirmHost. */
@@ -30,33 +29,7 @@ export function openConfirm(opts: ConfirmOptions): Promise<boolean> {
 			confirmLabel: opts.confirmLabel ?? 'Confirm',
 			cancelLabel: opts.cancelLabel ?? 'Cancel',
 			danger: opts.danger ?? false,
-			input: null,
-			resolve: (value) => resolve(value === true)
-		});
-	});
-}
-
-type PromptOptions = ConfirmOptions & {
-	inputLabel?: string;
-	placeholder?: string;
-	defaultValue?: string;
-};
-
-/** In-app replacement for window.prompt. Resolves the entered string, or null if cancelled. */
-export function openPrompt(opts: PromptOptions): Promise<string | null> {
-	return new Promise((resolve) => {
-		confirmRequest.set({
-			title: opts.title,
-			message: opts.message,
-			confirmLabel: opts.confirmLabel ?? 'Save',
-			cancelLabel: opts.cancelLabel ?? 'Cancel',
-			danger: opts.danger ?? false,
-			input: {
-				label: opts.inputLabel,
-				placeholder: opts.placeholder,
-				value: opts.defaultValue ?? ''
-			},
-			resolve: (value) => resolve(typeof value === 'string' ? value : null)
+			resolve
 		});
 	});
 }
