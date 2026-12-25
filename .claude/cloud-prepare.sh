@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Prepares a fresh Claude Code cloud machine for this repo: the outside
 # libraries of both halves, downloaded and, for the server, compiled. The setup
-# script of the machine (scripts/cloud-setup.sh of BattermanZ/batterskills)
-# runs it as root from the repo's root, stops it after 200 seconds and keeps
-# the disk for later sessions. What is not finished by then, a session's first
-# `just check` or `just test` does. Safe to run again.
+# script of the machine (scripts/cloud-setup.sh of the batterskills repo) runs
+# it as root, stops it at a time limit and keeps the disk for later sessions.
+# What is not finished by then, a session's first `just check` or `just test`
+# does. It is for those machines only, and safe to run again on one.
 #
 # It holds no secret, and builds none of this repo's own code.
 set -euo pipefail
@@ -16,13 +16,17 @@ PATH="$HOME/.cargo/bin:$PATH"
 # npm refuses to install the client's packages under another Node than the one
 # .nvmrc names. The machine starts with another one, and keeps this one in
 # /opt. The links make it the Node of the sessions too: ~/.local/bin comes
-# first on their PATH.
+# first on their PATH. What `npm install -g` adds goes to ~/.local too, because
+# this Node's own folder is not on that PATH.
 major=$(<.nvmrc)
 if [ -x "/opt/node$major/bin/node" ]; then
     mkdir -p "$HOME/.local/bin"
     ln -sfn "/opt/node$major/bin/"{node,npm,npx} "$HOME/.local/bin/"
+    PATH="$HOME/.local/bin:$PATH"
+    npm config set prefix "$HOME/.local" --location=global || echo "error: npm install -g will add to a folder off the PATH" >&2
+else
+    echo "error: no Node $major in /opt; the client's packages need it" >&2
 fi
-PATH="$HOME/.local/bin:$PATH"
 echo "node $(node --version), $(cargo --version)"
 
 # The downloads come first, both at once. Each half goes on without the other.
@@ -30,6 +34,7 @@ failed=0
 just _client-deps &
 client=$!
 (cd server && cargo fetch --locked) || failed=1
+wait "$client" || failed=1
 
 # Then the server's libraries, as `just check-server` and `just test-server`
 # compile them. They are compiled for an empty package that has the server's
@@ -56,9 +61,10 @@ server_libraries() (
     cargo clippy --offline --lib --tests
     cargo test --offline --lib --no-run
 )
-server_libraries & server=$!
-wait "$server" || failed=1
+# In the background, because `server_libraries || failed=1` would switch off its
+# `set -e`.
+server_libraries &
+wait $! || failed=1
 
-wait "$client" || failed=1
 echo "done after $SECONDS s, failed=$failed"
 exit "$failed"
