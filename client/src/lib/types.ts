@@ -11,6 +11,12 @@ export interface Workout {
 	exercise_count?: number;
 	/** Every set logged in the session. Only the list of sessions gives it. */
 	set_count?: number;
+	// What the search of History looks in. Only the list of sessions gives them.
+	/** Of the plan the session was started from, as it was then. `null` when it recorded none. */
+	plan_name?: string | null;
+	/** In the order of the session. */
+	exercise_names?: string[];
+	exercise_notes?: string[];
 	timezone_offset_minutes?: number | null;
 	// The server's three facts of a session. Read them through $lib/sessions/facts.
 	running: boolean; // not ended, and not closed by the app
@@ -119,6 +125,9 @@ export interface CreateSetRequest {
 	/** When the set was logged, on this device's clock. The server refuses a time in the future. */
 	logged_at?: string;
 }
+
+/** A session as its page gets it: one the server has given its number. */
+export type OpenSession = WorkoutWithExercises & { id: number };
 
 export interface WorkoutWithExercises extends Workout {
 	exercises: Array<{

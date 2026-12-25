@@ -1,3 +1,5 @@
+import { startOfLastDays } from '$lib/sessions/facts';
+
 export type DateRangePreset = 'all' | '30d' | '90d' | '365d' | 'custom';
 
 export type DateRange = {
@@ -5,26 +7,16 @@ export type DateRange = {
 	endExclusiveMs?: number;
 };
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const PRESET_DAYS = { '30d': 30, '90d': 90, '365d': 365 } as const;
 
-function parseLocalDateInput(value: string): { year: number; month: number; day: number } | null {
+/** Midnight on this device of a day typed as 2026-12-24, or so many days later. */
+function dayStart(value: string, daysLater = 0): number | undefined {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-	if (!match) return null;
-	const year = Number(match[1]);
-	const month = Number(match[2]);
-	const day = Number(match[3]);
-	if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
-	if (month < 1 || month > 12) return null;
-	if (day < 1 || day > 31) return null;
-	return { year, month, day };
-}
-
-function localDayStartMs(value: string): number | null {
-	const parsed = parseLocalDateInput(value);
-	if (!parsed) return null;
-	const date = new Date(parsed.year, parsed.month - 1, parsed.day, 0, 0, 0, 0);
-	const ms = date.getTime();
-	return Number.isFinite(ms) ? ms : null;
+	if (!match) return undefined;
+	const [year, month, day] = match.slice(1).map(Number);
+	// Counted in days of the calendar: a day has 23 or 25 hours when the clock changes.
+	const start = new Date(year, month - 1, day + daysLater).getTime();
+	return Number.isFinite(start) ? start : undefined;
 }
 
 export function resolveDateRange(
@@ -34,18 +26,11 @@ export function resolveDateRange(
 	nowMs: number = Date.now()
 ): DateRange {
 	if (preset === 'all') return {};
-
-	if (preset !== 'custom') {
-		const days = preset === '30d' ? 30 : preset === '90d' ? 90 : preset === '365d' ? 365 : 0;
-		if (!days) return {};
-		return { startInclusiveMs: nowMs - days * MS_PER_DAY };
+	if (preset === 'custom') {
+		return { startInclusiveMs: dayStart(from), endExclusiveMs: dayStart(to, 1) };
 	}
-
-	const startInclusiveMs = localDayStartMs(from) ?? undefined;
-	const toStartMs = localDayStartMs(to);
-	const endExclusiveMs = toStartMs !== null ? toStartMs + MS_PER_DAY : undefined;
-
-	return { startInclusiveMs, endExclusiveMs };
+	// From the moment the figure "in the last 30 days" starts, so that the two agree.
+	return { startInclusiveMs: startOfLastDays(PRESET_DAYS[preset], nowMs) };
 }
 
 export function isWithinRange(isoDateTime: string, range: DateRange): boolean {

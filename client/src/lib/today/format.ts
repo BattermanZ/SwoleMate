@@ -53,10 +53,37 @@ export function dayAndYearLabel(date: Date): string {
 	return year === new Date().getFullYear() ? dayLabel(date) : `${dayLabel(date)} ${year}`;
 }
 
-/**
- * A time of day as the new screens draw it, whatever the device's own form:
- * 18:10. Screens not drawn again yet use `formatTime` (`$lib/utils/date`).
- */
+/** A time of day as the screens draw it, whatever the device's own form: 18:10. */
 export function clockTime(date: Date): string {
 	return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** A day in numbers, on this device's clock, as a date field holds it: 2026-12-20. */
+export function dayNumbers(date: Date): string {
+	const [month, day] = [date.getMonth() + 1, date.getDate()];
+	return [
+		String(date.getFullYear()).padStart(4, '0'),
+		String(month).padStart(2, '0'),
+		String(day).padStart(2, '0')
+	].join('-');
+}
+
+const LONG_MONTHS = [
+	'January',
+	'February',
+	'March',
+	'April',
+	'May',
+	'June',
+	'July',
+	'August',
+	'September',
+	'October',
+	'November',
+	'December'
+];
+
+/** A month and its year, as the heading over its sessions: December 2026. */
+export function monthLabel(date: Date): string {
+	return `${LONG_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }

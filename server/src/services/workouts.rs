@@ -2,7 +2,7 @@ use crate::{
     db::{Database, WhenOneRuns},
     errors::AppError,
     models::{
-        CreateWorkoutRequest, Exercise, SessionPlan, Set, UpdateWorkoutRequest,
+        CreateWorkoutRequest, Exercise, ListedSession, SessionPlan, Set, UpdateWorkoutRequest,
         UpdateWorkoutTimesRequest, Workout,
     },
     session_activity::HandEnd,
@@ -140,6 +140,23 @@ pub async fn get_workout_detail(
 
 pub async fn list_workouts(db: &Database, user_id: i64) -> Result<Vec<Workout>, AppError> {
     db.get_workouts(user_id).await
+}
+
+/// Every session with what was done in it. The agent door lists the sessions
+/// alone (`list_workouts`).
+pub async fn list_sessions(db: &Database, user_id: i64) -> Result<Vec<ListedSession>, AppError> {
+    let workouts = db.get_workouts(user_id).await?;
+    let mut contents = db.session_contents(user_id).await?;
+    Ok(workouts
+        .into_iter()
+        .map(|workout| ListedSession {
+            contents: workout
+                .id
+                .and_then(|id| contents.remove(&id))
+                .unwrap_or_default(),
+            workout,
+        })
+        .collect())
 }
 
 pub async fn delete_workout(db: &Database, user_id: i64, workout_id: i64) -> Result<(), AppError> {

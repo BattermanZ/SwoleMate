@@ -16,7 +16,7 @@ const RECENT_BEST_WINDOW_DAYS: i64 = 90;
 #[derive(Debug, Clone)]
 struct SetFact {
     exercise_type: String,
-    exercise_start_time: DateTime<Utc>,
+    session_start_time: DateTime<Utc>,
     set_id: i64,
     reps: i64,
     effective_weight: f64,
@@ -313,7 +313,7 @@ fn maybe_record_recent_best(
         return;
     }
 
-    let window_start = fact.exercise_start_time - Duration::days(RECENT_BEST_WINDOW_DAYS);
+    let window_start = fact.session_start_time - Duration::days(RECENT_BEST_WINDOW_DAYS);
     let history = histories.entry(key).or_default();
     history.retain(|(occurred_at, _)| *occurred_at >= window_start);
 
@@ -328,7 +328,7 @@ fn maybe_record_recent_best(
         }
     }
 
-    history.push((fact.exercise_start_time, value));
+    history.push((fact.session_start_time, value));
 }
 
 fn maybe_record_pr(
@@ -360,7 +360,7 @@ fn pr_event(fact: &SetFact, pr_type: &'static str, new_value: f64, previous_valu
     PrEvent {
         exercise_type: fact.exercise_type.clone(),
         pr_type,
-        occurred_at: fact.exercise_start_time,
+        occurred_at: fact.session_start_time,
         set_id: fact.set_id,
         new_value,
         previous_value,
@@ -393,7 +393,7 @@ impl Database {
         &self,
         user_id: i64,
         exercise_type: &str,
-    ) -> Result<Vec<(Exercise, Vec<Set>)>, AppError> {
+    ) -> Result<Vec<(DateTime<Utc>, Exercise, Vec<Set>)>, AppError> {
         debug!(target: "database", "Fetching progress data for exercise type: {}", exercise_type);
 
         let spellings = self.spellings_of(user_id, exercise_type).await?;
@@ -401,18 +401,20 @@ impl Database {
         let rows = sqlx::query!(
             r#"
             SELECT 
-                id as "id?",
-                workout_id,
-                exercise_type,
-                start_time as "start_time: DateTime<Utc>",
-                end_time as "end_time: DateTime<Utc>",
-                notes,
-                per_side_weight as "per_side_weight: bool",
-                split_weight as "split_weight: bool"
-            FROM exercises
-            WHERE user_id = ?
-              AND exercise_type IN (SELECT value FROM json_each(?))
-            ORDER BY start_time ASC
+                e.id as "id?",
+                e.workout_id,
+                w.start_time as "session_start: DateTime<Utc>",
+                e.exercise_type,
+                e.start_time as "start_time: DateTime<Utc>",
+                e.end_time as "end_time: DateTime<Utc>",
+                e.notes,
+                e.per_side_weight as "per_side_weight: bool",
+                e.split_weight as "split_weight: bool"
+            FROM exercises e
+            JOIN workouts w ON w.id = e.workout_id
+            WHERE e.user_id = ?
+              AND e.exercise_type IN (SELECT value FROM json_each(?))
+            ORDER BY w.start_time ASC, w.id ASC, e.start_time ASC, e.id ASC
             "#,
             user_id,
             spellings
@@ -457,6 +459,7 @@ impl Database {
                     .unwrap_or_default(),
             };
             result.push((
+                row.session_start,
                 exercise,
                 sets_by_exercise.remove(&exercise_id).unwrap_or_default(),
             ));
@@ -1074,7 +1077,7 @@ impl Database {
             r#"
             SELECT
                 e.exercise_type,
-                e.start_time as exercise_start_time,
+                w.start_time as session_start_time,
                 s.id as set_id,
                 s.reps,
                 CASE
@@ -1093,7 +1096,7 @@ impl Database {
             WHERE s.user_id = ?
               AND e.user_id = ?
               AND w.user_id = ?
-            ORDER BY e.start_time ASC, s.id ASC
+            ORDER BY w.start_time ASC, s.id ASC
             "#,
         )
         .bind(user_id)
@@ -1107,7 +1110,7 @@ impl Database {
         })? {
             let fact = SetFact {
                 exercise_type: row.try_get("exercise_type").map_err(map_fact_err)?,
-                exercise_start_time: row.try_get("exercise_start_time").map_err(map_fact_err)?,
+                session_start_time: row.try_get("session_start_time").map_err(map_fact_err)?,
                 set_id: row.try_get("set_id").map_err(map_fact_err)?,
                 reps: row.try_get("reps").map_err(map_fact_err)?,
                 effective_weight: row.try_get("effective_weight").map_err(map_fact_err)?,
@@ -1132,7 +1135,7 @@ impl Database {
             r#"
             WITH exercise_stats AS (
                 SELECT 
-                    e.start_time,
+                    w.start_time,
                     s.reps,
                     CASE
                         WHEN e.per_side_weight = 1 THEN
@@ -1173,6 +1176,7 @@ impl Database {
                     END as estimated_1rm
                 FROM exercises e
                 JOIN sets s ON e.id = s.exercise_id
+                JOIN workouts w ON w.id = e.workout_id
                 WHERE e.user_id = ?
                   AND e.exercise_type IN (SELECT value FROM json_each(?))
             ),
@@ -1212,7 +1216,7 @@ impl Database {
         let monthly_volume = sqlx::query!(
             r#"
             SELECT 
-                strftime('%Y-%m', e.start_time) as month,
+                strftime('%Y-%m', w.start_time) as month,
                 SUM(
                     s.reps * (
                         CASE
@@ -1225,7 +1229,7 @@ impl Database {
                             ELSE s.weight
                         END
                     )
-                ) as total_volume,
+                ) as "total_volume?: f64",
                 MAX(
                     CASE
                         WHEN e.per_side_weight = 1 THEN
@@ -1236,14 +1240,15 @@ impl Database {
                             END
                         ELSE s.weight
                     END
-                ) as max_weight,
+                ) as "max_weight?: f64",
                 SUM(s.reps) as total_reps,
                 COUNT(*) as total_sets
             FROM exercises e
             JOIN sets s ON e.id = s.exercise_id
+            JOIN workouts w ON w.id = e.workout_id
             WHERE e.user_id = ?
               AND e.exercise_type IN (SELECT value FROM json_each(?))
-            GROUP BY strftime('%Y-%m', e.start_time)
+            GROUP BY strftime('%Y-%m', w.start_time)
             ORDER BY month ASC
             "#,
             user_id,
@@ -1431,7 +1436,7 @@ mod tests {
     fn fact(exercise_type: &str, at: DateTime<Utc>, set_id: i64, weight: f64) -> SetFact {
         SetFact {
             exercise_type: exercise_type.to_string(),
-            exercise_start_time: at,
+            session_start_time: at,
             set_id,
             reps: 5,
             effective_weight: weight,

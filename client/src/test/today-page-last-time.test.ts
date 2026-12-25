@@ -106,7 +106,8 @@ describe('the Today page, opened on a device that was away for a while', () => {
 	}, 15_000);
 
 	it('asks for last time when the newest sessions do not hold the exercise', async () => {
-		const older = workout(3, '2026-01-07', { reps: 5, weight: 70 }).exercises[0]!;
+		const { workout: session, exercises } = workout(3, '2026-01-07', { reps: 5, weight: 70 });
+		const older = { session_start: session.start_time, ...exercises[0]! };
 		vi.mocked(getLastExerciseData).mockResolvedValue(older);
 		const release = serve([
 			workout(5, '2026-01-12', { reps: 5, weight: 100 }, 'Squat'),

@@ -21,6 +21,7 @@ vi.mock('$lib/api', () => ({
 }));
 
 const lastExercisePayload = {
+	session_start: '2026-05-20T10:00:00Z',
 	exercise: {
 		id: 500,
 		user_id: 1,
@@ -60,6 +61,8 @@ describe('today controller last-time fetching', () => {
 		});
 		const cached = get(controller.lastTimeByExercise)[nameKey('Shoulder press')];
 		expect(cached).toMatchObject({
+			// The session's start, and not the time the exercise was logged at.
+			startedAt: '2026-05-20T10:00:00Z',
 			notes: 'Kept core tight, slow eccentric.',
 			perSideWeight: true,
 			splitWeight: false,

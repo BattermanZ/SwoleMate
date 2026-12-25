@@ -3,8 +3,8 @@ import type { Workout } from '$lib/types';
 /**
  * What the server says of a session. It works the three facts out once, in the
  * view `workout_facts` (server/src/session_rules.rs), and sends them with every
- * session. Read them here: no other place in the client compares a session's
- * start with its end.
+ * session. Read them here: no other place in the client works one of them out
+ * from a session's start and end.
  *
  * A session the app closed with nothing logged ends when it started, as a
  * running session does. Only `running` tells the two apart.
@@ -24,6 +24,13 @@ export function sessionCounts(session: SessionFacts): boolean {
 /** Whole minutes, and null for a session that does not count. */
 export function sessionMinutes(session: SessionFacts): number | null {
 	return sessionCounts(session) ? (session.duration_minutes ?? null) : null;
+}
+
+/** How long a session was, in words: "52 min". */
+export function lengthText(session: SessionFacts): string {
+	if (sessionIsRunning(session)) return 'still running';
+	const minutes = sessionMinutes(session);
+	return minutes === null ? 'no length' : `${minutes} min`;
 }
 
 /** How many of the sessions count, and their whole minutes added up. */
@@ -63,9 +70,8 @@ export function startedBetween(sessions: Workout[], from: number, to: number): W
 }
 
 /**
- * The figures of a list of sessions. History shows them for the sessions its
- * filters leave, and Progress for all of them. The agent door gives the same
- * for all: it sums the same minutes over the same sessions and rounds the same
+ * The figures of a list of sessions. History and Progress show them for all
+ * the sessions of the account. The agent door gives the same: it sums the same minutes over the same sessions and rounds the same
  * way.
  */
 export function summariseSessions(sessions: Workout[], now: number): SessionSummary {

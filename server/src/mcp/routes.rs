@@ -179,7 +179,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_last_exercise_data",
-            "description": "Fetch the most recent logged exercise instance and sets for one exercise_type. Call list_exercise_types first if unsure of spelling.",
+            "description": "Fetch the most recent logged exercise instance and sets for one exercise_type. session_start is when its workout started, as update_workout_times may have changed it; the exercise keeps the time it was logged at. Call list_exercise_types first if unsure of spelling.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -191,7 +191,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_exercise_progress",
-            "description": "Fetch progress history for one exercise_type. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
+            "description": "Fetch progress history for one exercise_type, in the order of session_start: when the workout of each entry started, as update_workout_times may have changed it. The exercise keeps the time it was logged at. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

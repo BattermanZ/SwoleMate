@@ -427,14 +427,14 @@ impl Database {
     }
 
     /// The exercise as it was in the latest session that counts and in which
-    /// it got a set, with every set it got there. These are the sessions the
+    /// it got a set, with the start of that session and every set it got there. These are the sessions the
     /// standing counts (`db/exercise_standing.rs`).
     pub async fn get_last_exercise_data(
         &self,
         user_id: i64,
         exercise_type: &str,
         exclude_workout_id: Option<i64>,
-    ) -> Result<Option<(Exercise, Vec<Set>)>, AppError> {
+    ) -> Result<Option<(DateTime<Utc>, Exercise, Vec<Set>)>, AppError> {
         debug!(target: "database", "Fetching last data for exercise type: {}", exercise_type);
 
         let spellings = self.spellings_of(user_id, exercise_type).await?;
@@ -442,21 +442,25 @@ impl Database {
         let row = sqlx::query!(
             r#"
             SELECT
-                id as "id?",
-                workout_id,
-                exercise_type,
-                start_time as "start_time: DateTime<Utc>",
-                end_time as "end_time: DateTime<Utc>",
-                notes,
-                per_side_weight as "per_side_weight: bool",
-                split_weight as "split_weight: bool"
-            FROM exercises
-            WHERE user_id = ?
-              AND exercise_type IN (SELECT value FROM json_each(?))
-              AND (?3 IS NULL OR workout_id != ?3)
-              AND workout_id IN (SELECT workout_id FROM workout_facts WHERE counts = 1)
-              AND EXISTS (SELECT 1 FROM sets WHERE sets.exercise_id = exercises.id)
-            ORDER BY start_time DESC, id DESC
+                e.id as "id?",
+                e.workout_id,
+                w.start_time as "session_start: DateTime<Utc>",
+                e.exercise_type,
+                e.start_time as "start_time: DateTime<Utc>",
+                e.end_time as "end_time: DateTime<Utc>",
+                e.notes,
+                e.per_side_weight as "per_side_weight: bool",
+                e.split_weight as "split_weight: bool"
+            FROM exercises e
+            JOIN workouts w ON w.id = e.workout_id
+            WHERE e.user_id = ?
+              AND e.exercise_type IN (SELECT value FROM json_each(?))
+              AND (?3 IS NULL OR e.workout_id != ?3)
+              AND e.workout_id IN (SELECT workout_id FROM workout_facts WHERE counts = 1)
+              AND EXISTS (SELECT 1 FROM sets WHERE sets.exercise_id = e.id)
+            -- The session's start says which is the latest, as in the standing:
+            -- it can be changed afterwards, and the exercise keeps its own time.
+            ORDER BY w.start_time DESC, w.id DESC, e.start_time DESC, e.id DESC
             LIMIT 1
             "#,
             user_id,
@@ -491,7 +495,7 @@ impl Database {
             };
 
             exercise.settings = self.get_settings_for_exercise(user_id, exercise_id).await?;
-            Ok(Some((exercise, sets)))
+            Ok(Some((row.session_start, exercise, sets)))
         } else {
             Ok(None)
         }

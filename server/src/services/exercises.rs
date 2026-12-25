@@ -5,12 +5,16 @@ use crate::{
     exercise_standing::{standing, Standing},
     models::{CreateExerciseRequest, CreateSetRequest, Exercise, Set, UpdateExerciseRequest},
 };
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 const MAX_SETS_PER_EXERCISE_REPLACE: usize = 100;
 
 #[derive(Debug, Serialize)]
 pub struct LastExerciseData {
+    /// The session's own start. The exercise keeps the time it was logged at
+    /// when the session's times are changed.
+    pub session_start: DateTime<Utc>,
     pub exercise: Exercise,
     pub sets: Vec<Set>,
 }
@@ -95,7 +99,13 @@ pub async fn get_last_exercise_data(
     let data = db
         .get_last_exercise_data(user_id, exercise_type, exclude_workout_id)
         .await?;
-    Ok(data.map(|(exercise, sets)| LastExerciseData { exercise, sets }))
+    Ok(
+        data.map(|(session_start, exercise, sets)| LastExerciseData {
+            session_start,
+            exercise,
+            sets,
+        }),
+    )
 }
 
 /// Where an exercise stands before the session now running: the sessions in a

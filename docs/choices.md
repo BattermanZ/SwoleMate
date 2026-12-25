@@ -29,8 +29,8 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 
 ## A session with nothing logged does not count
 
-- **What you see:** Progress and History show the same number of sessions and the same average length, in whole minutes. A session the app closed by itself with nothing logged after its start, and the session that is still running, are in none of these figures: History's "Total", "Avg duration" and "Last 30d", and Progress's total, average, sessions per month, calendar, and the sessions and time of its last 30 days. History still lists them, the closed one with its "Auto-closed" label and "—m" for its length, so "Total" can be lower than the number of rows under it. Sorted by length they come last. Today's "Past 2 sessions" skips them too.
-- **Chosen:** a session counts once it has ended with a length above zero. A session closed with nothing logged ends when it started, so it has no length. On the copy of 24 December 2026 that is 2 of the 27 auto-closed sessions, and no session was running. Before, History counted every session, and Progress left those with no length out of its total and average but counted them per month and in the two cards. History's "Last 30d" now starts where Progress's 30 days start, at midnight 29 days ago. The number of sets still adds up every session in the period, the running one included: what was logged is never left out.
+- **What you see:** Progress and History show the same number of sessions and the same average length, in whole minutes. A session the app closed by itself with nothing logged after its start, and the session that is still running, are in none of these figures: the line at the top of History, and Progress's total, average, sessions per month, calendar, and the sessions and time of its last 30 days. History still lists them, the closed one with its "Auto-closed" label and "no length", so the number of sessions at the top can be lower than the number of rows under it. Sorted by length they come last. Today's "Past 2 sessions" skips them too.
+- **Chosen:** a session counts once it has ended with a length above zero. A session closed with nothing logged ends when it started, so it has no length. On the copy of 24 December 2026 that is 2 of the 27 auto-closed sessions, and no session was running. Before, History counted every session, and Progress left those with no length out of its total and average but counted them per month and in the two cards. History's last 30 days now start where Progress's 30 days start, at midnight 29 days ago. The number of sets still adds up every session in the period, the running one included: what was logged is never left out.
 - **Other option:** count every ended session, the empty ones as sessions of 0 minutes, which pulls the average length down.
 - **Ticket:** #22.
 
@@ -445,3 +445,44 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** as above.
 - **Other option:** leave the months on the clock of Greenwich. A session just after midnight on the first then stood in one month for you and in another for your agent. That can still happen for a session you logged in another time zone, because Progress uses the clock of the device you hold.
 - **Ticket:** #30.
+
+## "Edit times" on a session
+
+- **What you see:**
+  - A button on every ended session in History. It opens a sheet from the bottom of the screen with two fields, "Start" and "End", and the buttons "Save times" and "Cancel".
+  - It refuses an end that is not after the start, a session longer than a day, an end that is still to come and an empty field. It says which under the fields, and keeps what you typed.
+  - The session, its place in the list and every figure follow, "Last time" on Today included. The exercises in it keep the times at which you logged them.
+  - On a session the app closed by itself, the label "Auto-closed" goes once you save times, for the end is then yours. Until then the session says "You did not end this session, so it ends at the last set you logged", or at the last exercise you added when no set came after it, or that it has no length when nothing was logged. A session where you tapped "End session" more than 30 minutes after the last set reads the same, because the app keeps one mark for both.
+  - A running session has no such button: "End session" on Today gives it its end.
+- **Chosen:** as above.
+- **Other option:** move the exercises along with the session. A wrong end is the usual reason to edit, and the exercises are then right as they are.
+- **Ticket:** #31. The agent door stays as it was: an agent may still state a session longer than a day, or one that ends where it starts.
+
+## What the search of History looks in
+
+- **What you see:** the search looks in your note on the session, the names of its exercises, the notes on those exercises, the name of its plan and its date. A date can be typed as the row writes it ("Sun 20 Dec"), as the heading does ("December 2026") or in numbers ("2026-12-20"). It finds the words as you typed them, next to each other. "Today" and "yesterday" no longer find anything, because the rows give dates now.
+- **Chosen:** as above. The plan's name is the one it had when the session started, as on the row. A session from before the app kept the plan with the session names none.
+- **Other option:** leave out the notes on exercises. Most of what you write stands there.
+- **Ticket:** #31.
+
+## The list of History
+
+- **What you see:**
+  - The whole list at once, where it used to load in parts. On a computer, beside an open session, the list scrolls by itself and starts at the row of that session.
+  - The button "Refresh" is gone: opening History, a session or the list again loads it anew. When that fails, what was there stays, under a line that says so.
+  - Beside an open session the filters stand in two columns, where the prototype draws three. "Newest first" does not fit in a third of that width.
+  - The line at the top always counts all your sessions, as Progress does: ended, and with a length above zero. With a search or a filter on, a second line such as "4 of 38 sessions" counts rows, and rows also hold a session that still runs or has no length. The two totals can differ by those.
+  - Such a row says "still running" or "no length" in place of the minutes.
+  - "Last 30 days", "Last 90 days" and "Last year" start at midnight, where the figure at the top starts.
+  - Sorted by length the list has no months, and a row of an earlier year gives the year. A session without a length stands last both ways.
+  - Search and filters are kept when you open a session, or an exercise from it, and come back. Going back from one session to another keeps what you typed since. Coming to History from another page through the menu starts without them.
+- **Chosen:** as above.
+- **Other option:** count rows at the top. History and Progress would then give two numbers of sessions.
+- **Ticket:** #31.
+
+## History with nothing in it, or not loaded
+
+- **What you see:** a new account reads "No sessions yet", with a button to Today. When the list or a session cannot be loaded, the page says so, with "Try again". An address of a session that does not exist, or that you deleted, says "No such session."
+- **Chosen:** as above. The prototype does not draw these.
+- **Other option:** none worth naming.
+- **Ticket:** #31.

@@ -1,4 +1,9 @@
-import { cancelExercise, createExercise, getLastExerciseData } from '$lib/api';
+import {
+	cancelExercise,
+	createExercise,
+	getLastExerciseData,
+	type LastExerciseData
+} from '$lib/api';
 import { nameKey, sameExercise } from '$lib/exercises/names';
 import { toUiExercise } from '$lib/today/backend';
 import { findLastTime } from '$lib/today/lastTime';
@@ -9,12 +14,11 @@ import type { TodayState } from '../../state';
 import { getErrorMessage, isNetworkFailure, makeLocalNumericId } from '../../utils';
 import type { ExerciseSeedOptions, LastTime, SeedSet } from '../types';
 import { trackingFieldsSetting } from '$lib/today/tracking';
-import type { Exercise, Set } from '$lib/types';
 
-function lastTimeFromExercise(exercise: Exercise, sets: Set[]): LastTime {
+function lastTimeFrom({ session_start, exercise, sets }: LastExerciseData): LastTime {
 	const ui = toUiExercise(exercise, sets);
 	return {
-		startedAt: ui.startedAt,
+		startedAt: session_start,
 		notes: ui.notes,
 		sets: ui.sets,
 		settings: ui.settings,
@@ -70,7 +74,7 @@ export function createExerciseCoreActions(args: {
 				excludeWorkoutId:
 					activeSessionId != null && activeSessionId > 0 ? activeSessionId : undefined
 			});
-			const last = data ? lastTimeFromExercise(data.exercise, data.sets) : null;
+			const last = data ? lastTimeFrom(data) : null;
 			state.lastTimeByExercise.update((current) => ({ ...current, [key]: last }));
 		} catch {
 			state.lastTimeByExercise.update((current) => ({ ...current, [key]: null }));

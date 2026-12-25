@@ -10,6 +10,7 @@
 //! `exercise_page/mod.rs` holds the tests of the exercise's page and of the agent
 //! door's `get_exercise_figures`, which read the same sessions, and
 //! `exercise_list/mod.rs` those of the list Progress opens on.
+//! `session_history/mod.rs` holds those of the list History shows.
 //!
 //! Every row here is invented.
 
@@ -369,6 +370,9 @@ mod exercise_page;
 
 /// The list of every exercise, which Progress opens on.
 mod exercise_list;
+
+/// The list of sessions History shows, and what follows a change of times.
+mod session_history;
 
 /// Five sessions end on 30 kg x 12, under three spellings of the name that
 /// differ by capitals and by spaces at the ends. A name that differs by an

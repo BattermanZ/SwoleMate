@@ -1,0 +1,68 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT\n                e.id as \"id?\",\n                e.workout_id,\n                w.start_time as \"session_start: DateTime<Utc>\",\n                e.exercise_type,\n                e.start_time as \"start_time: DateTime<Utc>\",\n                e.end_time as \"end_time: DateTime<Utc>\",\n                e.notes,\n                e.per_side_weight as \"per_side_weight: bool\",\n                e.split_weight as \"split_weight: bool\"\n            FROM exercises e\n            JOIN workouts w ON w.id = e.workout_id\n            WHERE e.user_id = ?\n              AND e.exercise_type IN (SELECT value FROM json_each(?))\n              AND (?3 IS NULL OR e.workout_id != ?3)\n              AND e.workout_id IN (SELECT workout_id FROM workout_facts WHERE counts = 1)\n              AND EXISTS (SELECT 1 FROM sets WHERE sets.exercise_id = e.id)\n            -- The session's start says which is the latest, as in the standing:\n            -- it can be changed afterwards, and the exercise keeps its own time.\n            ORDER BY w.start_time DESC, w.id DESC, e.start_time DESC, e.id DESC\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id?",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "workout_id",
+        "ordinal": 1,
+        "type_info": "Integer"
+      },
+      {
+        "name": "session_start: DateTime<Utc>",
+        "ordinal": 2,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "exercise_type",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "start_time: DateTime<Utc>",
+        "ordinal": 4,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "end_time: DateTime<Utc>",
+        "ordinal": 5,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "notes",
+        "ordinal": 6,
+        "type_info": "Text"
+      },
+      {
+        "name": "per_side_weight: bool",
+        "ordinal": 7,
+        "type_info": "Integer"
+      },
+      {
+        "name": "split_weight: bool",
+        "ordinal": 8,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "bd06355a028d2cc672f51185487713e93d4b2b76ea3cd3ce0c21e4dfcb8b8a9c"
+}

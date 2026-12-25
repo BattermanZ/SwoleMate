@@ -1,9 +1,12 @@
 use crate::{db::Database, errors::AppError, models::Exercise};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
 
 #[derive(Debug, Serialize)]
 pub struct ExerciseProgressEntry {
+    /// Of the session, as in `LastExerciseData`.
+    pub session_start: DateTime<Utc>,
     pub exercise: Exercise,
     pub sets: Vec<crate::models::Set>,
 }
@@ -16,7 +19,11 @@ pub async fn get_exercise_progress(
     let progress = db.get_exercise_progress(user_id, exercise_type).await?;
     Ok(progress
         .into_iter()
-        .map(|(exercise, sets)| ExerciseProgressEntry { exercise, sets })
+        .map(|(session_start, exercise, sets)| ExerciseProgressEntry {
+            session_start,
+            exercise,
+            sets,
+        })
         .collect())
 }
 

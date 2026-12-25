@@ -401,20 +401,25 @@ export async function getExerciseTypes(fetcher: Fetcher = fetch): Promise<string
 	return handleResponse(response);
 }
 
+export interface LastExerciseData {
+	/** Of the session, which can be changed afterwards. The exercise keeps the time it was logged at. */
+	session_start: string;
+	exercise: Exercise;
+	sets: Set[];
+}
+
 export async function getLastExerciseData(
 	exerciseType: string,
 	options: { excludeWorkoutId?: number } = {},
 	fetcher: Fetcher = fetch
-): Promise<{ exercise: Exercise; sets: Set[] } | null> {
+): Promise<LastExerciseData | null> {
 	const query =
 		options.excludeWorkoutId != null ? `?exclude_workout_id=${options.excludeWorkoutId}` : '';
 	const response = await fetcher(
 		`${API_BASE}/api/exercises/last/${encodeURIComponent(exerciseType)}${query}`,
 		withCredentials(undefined)
 	);
-	const data = await handleResponse<{ exercise: Exercise; sets: Set[] }>(response);
-	if (!data) return null;
-	return { exercise: data.exercise, sets: data.sets };
+	return handleResponse<LastExerciseData | null>(response);
 }
 
 /**
