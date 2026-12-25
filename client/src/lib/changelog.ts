@@ -73,7 +73,9 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'Sets logged without a connection keep the time you logged them. A session sent hours later is as long as your training, not as long as the wait.',
 			'When the app has closed your session and you log again within two hours from the page that still shows it, the session carries on.',
 			'Marking an exercise done or typing a note no longer keeps a session open. Only a set you log or an exercise you add does.',
-			'A phone whose clock runs more than five minutes ahead is told so when it starts a session or logs a set.'
+			'A phone whose clock runs more than five minutes ahead is told so when it starts a session or logs a set.',
+			'After an update, an address the app does not know no longer loads the page again and again. It says "404 Not Found".',
+			'The app opens with no connection in three cases where it did not: after you signed out and in again, after a page that failed to load, and on a page you had not opened yet since an update.'
 		]
 	},
 	{

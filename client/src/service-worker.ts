@@ -7,9 +7,9 @@ import { build, files, prerendered, version } from '$service-worker';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-// Keep the `swolemate-cache-` prefix so the logout cache sweep in
-// $lib/auth (CACHE_STORAGE_PREFIX) still matches. `version` busts the cache on
-// every deploy automatically.
+// `version` busts the cache on every deploy automatically. The cache holds the
+// app's own files and nothing a person did, so signing out leaves it alone: it
+// is filled on install only, and the app does not open offline without it.
 const CACHE = `swolemate-cache-${version}`;
 
 // Deterministic precache of the *entire* build: every hashed JS/CSS chunk for
@@ -61,9 +61,19 @@ sw.addEventListener('activate', (event) => {
 	);
 });
 
+// Whether an answer to a navigation is the app's page: not an error of the
+// proxy, and not a file someone opened by its address.
+function isShell(response: Response, pathname: string): boolean {
+	const type = response.headers.get('content-type') ?? '';
+	return response.ok && type.startsWith('text/html') && !files.includes(pathname);
+}
+
 async function cacheFirst(request: Request): Promise<Response> {
 	const cache = await caches.open(CACHE);
-	const cached = await cache.match(request);
+	// The page can be of a newer version than this worker, which stays until every
+	// tab is closed. That version's own worker is waiting by then, and has put its
+	// files in a cache of its own: look there too before asking the network.
+	const cached = (await cache.match(request)) ?? (await caches.match(request));
 	if (cached) return cached;
 	const response = await fetch(request);
 	if (response.ok && response.type === 'basic') cache.put(request, response.clone());
@@ -93,6 +103,11 @@ sw.addEventListener('fetch', (event) => {
 		return;
 	}
 
+	// SvelteKit asks this file which version is out, and loads the page again when
+	// it is not the one running. A kept copy would answer with an older version
+	// for as long as this worker stays, and the page would load without end.
+	if (url.pathname === '/_app/version.json') return;
+
 	// Cache-first for immutable hashed build assets.
 	if (url.pathname.startsWith('/_app/immutable/')) {
 		event.respondWith(cacheFirst(event.request));
@@ -107,8 +122,10 @@ sw.addEventListener('fetch', (event) => {
 			(async () => {
 				try {
 					const response = await fetch(event.request);
-					const cache = await caches.open(CACHE);
-					cache.put('/', response.clone());
+					if (isShell(response, url.pathname)) {
+						const cache = await caches.open(CACHE);
+						cache.put('/', response.clone());
+					}
 					return response;
 				} catch {
 					const cache = await caches.open(CACHE);
