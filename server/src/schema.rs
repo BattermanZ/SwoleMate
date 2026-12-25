@@ -1,5 +1,5 @@
-use crate::auth::password;
 use crate::backup;
+use crate::first_admin;
 use chrono::{Datelike, Duration, NaiveDate, TimeZone, Utc};
 use sqlx::Row;
 use sqlx::{Pool, Sqlite};
@@ -1031,29 +1031,8 @@ async fn backfill_amsterdam_timezone_offsets(pool: &Pool<Sqlite>) -> Result<(), 
 }
 
 async fn migrate_multi_user_schema(pool: &Pool<Sqlite>) -> Result<(), sqlx::Error> {
-    let app_env = std::env::var("APP_ENV")
-        .unwrap_or_else(|_| "development".to_string())
-        .to_lowercase();
-
-    let bootstrap_username = std::env::var("BOOTSTRAP_ADMIN_USERNAME")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .unwrap_or_else(|| "admin".to_string());
-    let bootstrap_password = std::env::var("BOOTSTRAP_ADMIN_PASSWORD")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
-
-    let allow_default_bootstrap = matches!(app_env.as_str(), "development" | "test" | "local");
-    if !allow_default_bootstrap && bootstrap_password.is_none() {
-        return Err(sqlx::Error::Protocol(
-            "schema v5 requires BOOTSTRAP_ADMIN_PASSWORD outside development/test/local".into(),
-        ));
-    }
-
-    let password_plain = bootstrap_password.unwrap_or_else(|| "admin".to_string());
-    let password_hash = password::hash_password(&password_plain).map_err(|e| {
-        sqlx::Error::Protocol(format!("Failed to hash bootstrap admin password: {e}"))
-    })?;
+    let admin =
+        first_admin::from_env().map_err(|refusal| sqlx::Error::Configuration(refusal.into()))?;
 
     let mut tx = pool.begin().await?;
 
@@ -1117,8 +1096,8 @@ async fn migrate_multi_user_schema(pool: &Pool<Sqlite>) -> Result<(), sqlx::Erro
             VALUES (?, ?, 'admin', 1)
             "#,
         )
-        .bind(bootstrap_username)
-        .bind(password_hash)
+        .bind(admin.username)
+        .bind(admin.password_hash)
         .execute(&mut *tx)
         .await?;
     }
