@@ -36,6 +36,10 @@ function standIn(t, needed, present) {
 	for (const folder of [inside('bin'), data, temporary]) fs.mkdirSync(folder, { recursive: true });
 	fs.writeFileSync(inside('bin/cargo'), CARGO, { mode: 0o755 });
 	fs.writeFileSync(inside('checkout/server/queries.json'), JSON.stringify(needed));
+	const source = inside('checkout/server/src/lib.rs');
+	fs.mkdirSync(path.dirname(source));
+	fs.writeFileSync(source, '');
+	fs.utimesSync(source, 1000, 1000);
 	for (const [name, content] of Object.entries(present)) {
 		fs.writeFileSync(path.join(data, name), content);
 	}
@@ -53,7 +57,9 @@ function standIn(t, needed, present) {
 				fs.readdirSync(data).map((name) => [name, fs.readFileSync(path.join(data, name), 'utf8')])
 			),
 		calls: () => fs.readFileSync(inside('log'), 'utf8').trim().split('\n').map(JSON.parse),
-		left: () => fs.readdirSync(temporary)
+		left: () => fs.readdirSync(temporary),
+		/** Whether cargo will compile the server again, in every build made before. */
+		compilesAgain: () => fs.statSync(source).mtimeMs > 1_000_000
 	};
 }
 
@@ -85,6 +91,16 @@ test('the check names each file that differs and the recipe, and changes nothing
 	assert.doesNotMatch(stderr, /query-a\.json/);
 	assert.deepEqual(project.data(), BEHIND);
 	assert.deepEqual(project.left(), []);
+});
+
+test('a refresh that changed something has the server compiled again', async (t) => {
+	const behind = standIn(t, NEEDED, BEHIND);
+	const level = standIn(t, NEEDED, NEEDED);
+
+	for (const project of [behind, level]) assert.equal((await project.run('refresh')).code, 0);
+
+	assert.equal(behind.compilesAgain(), true);
+	assert.equal(level.compilesAgain(), false);
 });
 
 for (const [what, present] of [

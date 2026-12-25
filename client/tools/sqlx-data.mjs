@@ -90,14 +90,20 @@ function differences(present, needed) {
 	});
 }
 
-function refresh(folder, needed, found) {
+function refresh(server, folder, needed, found) {
 	fs.mkdirSync(folder, { recursive: true });
 	for (const { name } of found) {
 		const file = path.join(folder, name);
 		if (needed.has(name)) fs.writeFileSync(file, needed.get(name));
 		else fs.rmSync(file);
 	}
-	const count = (...kinds) => found.filter(({ wrong }) => kinds.includes(wrong)).length;
+	if (found.length > 0) {
+		// Cargo does not know that the server is compiled from these files. With
+		// a source newer than its builds, the next one takes the new files in.
+		const now = new Date();
+		fs.utimesSync(path.join(server, 'src', 'lib.rs'), now, now);
+	}
+	const count = (kind) => found.filter(({ wrong }) => wrong === kind).length;
 	console.log(
 		`server/.sqlx holds the ${needed.size} files the queries need: ${count('missing')} added, ` +
 			`${count('out of date')} replaced, ${count('no query needs it')} removed`
@@ -120,13 +126,13 @@ await run(([verb, checkout = ROOT]) => {
 	const server = path.join(checkout, 'server');
 	const folder = path.join(server, '.sqlx');
 
-	// Ctrl+C reaches cargo too. This process waits for it, then clears up.
-	process.on('SIGINT', () => {});
+	// Ctrl+C reaches cargo too. This process waits for cargo to end, then clears up.
+	for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {});
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'swolemate-sqlx-'));
 	try {
 		const needed = neededBy(server, scratch);
 		const found = differences(filesOf(folder), needed);
-		if (verb === 'refresh') refresh(folder, needed, found);
+		if (verb === 'refresh') refresh(server, folder, needed, found);
 		else check(needed, found);
 	} finally {
 		fs.rmSync(scratch, { recursive: true, force: true });

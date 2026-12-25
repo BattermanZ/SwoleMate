@@ -7,7 +7,8 @@ pub mod schema;
 pub mod session_activity;
 pub mod session_rules;
 
-// The rest of the server.
+// The rest of the server. A new module goes here, behind `app`, unless the
+// schema setup calls it.
 #[cfg(feature = "app")]
 pub mod best_set;
 #[cfg(feature = "app")]
@@ -41,7 +42,8 @@ pub mod services;
 
 // The checked queries read these variables while they compile, and cargo does
 // not know it. Named here, a change of one compiles the queries again: without
-// it, `just sqlx-refresh` would be handed an earlier build and no query data.
+// it, `just sqlx-refresh` and `just check-server` would be handed an earlier
+// build and no query data.
 const _: [Option<&str>; 3] = [
     option_env!("DATABASE_URL"),
     option_env!("SQLX_OFFLINE"),

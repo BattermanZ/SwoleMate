@@ -287,8 +287,9 @@ CREATE TABLE IF NOT EXISTS schema_version (
 
 /// Brings a database, an empty one included, to the current version.
 ///
-/// `just sqlx-refresh` runs it to make the database the checked queries are
-/// checked against, so it runs before those queries can compile. No query here,
+/// `just sqlx-refresh` and `just check-server` run it to make the database the
+/// checked queries are checked against, so it runs before those queries can
+/// compile. No query here,
 /// or in a module this calls, is a checked one (`query!` and its variants), and
 /// no such module stands behind the `app` feature in `lib.rs`.
 pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::Error> {

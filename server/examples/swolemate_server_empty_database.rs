@@ -1,5 +1,5 @@
 //! Makes a database at the current schema that holds nobody's data, for
-//! `just sqlx-refresh` to check the queries against:
+//! `just sqlx-refresh` and `just check-server` to check the queries against:
 //!
 //! `cargo run --no-default-features --example swolemate_server_empty_database -- <new file>`
 
