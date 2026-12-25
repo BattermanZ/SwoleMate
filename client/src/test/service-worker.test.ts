@@ -9,14 +9,14 @@ const source = readFileSync('src/service-worker.ts', 'utf8');
 const [imported] = /^import .* from '\$service-worker';$/m.exec(source) ?? [];
 if (!imported) throw new Error('the import of $service-worker is not found');
 const runWorker = new Function(
-	...['build', 'files', 'prerendered', 'version', 'self', 'caches', 'fetch'],
+	...['build', 'files', 'prerendered', 'version', 'self', 'caches', 'fetch', 'Request'],
 	ts.transpile(source.replace(imported, ''), { target: ts.ScriptTarget.ESNext })
 );
 
 const ORIGIN = 'https://app.test';
 const OWN_CACHE = 'swolemate-cache-old';
 
-type Asked = { url: string; method: string; mode: string };
+type Asked = { url: string; method?: string; mode?: string; cache?: string };
 const addressOf = (asked: string | Asked) =>
 	new URL(typeof asked === 'string' ? asked : asked.url, ORIGIN).pathname;
 
@@ -24,7 +24,15 @@ const addressOf = (asked: string | Asked) =>
 let stored: Map<string, Map<string, Response>>;
 /** What the network answers. Null is no connection. */
 let network: ((address: string) => Response) | null;
+/** What the browser kept by itself, as nginx lets it for 30 days. */
+let browserKept: Map<string, Response>;
 let listeners: Map<string, (event: unknown) => void>;
+
+/** The network's answer, or the one the browser itself kept, unless told to ask again. */
+function fromBrowser(asked: string | Asked): Response {
+	const again = typeof asked !== 'string' && asked.cache === 'no-cache';
+	return (!again && browserKept.get(addressOf(asked))?.clone()) || reach(addressOf(asked));
+}
 
 function reach(address: string): Response {
 	if (!network) throw new TypeError('Failed to fetch');
@@ -39,8 +47,13 @@ function cacheNamed(name: string) {
 		put: async (asked: string | Asked, response: Response) => {
 			entries.set(addressOf(asked), response);
 		},
-		addAll: async (addresses: string[]) => {
-			const answers = addresses.map((address) => [address, reach(address)] as const);
+		// Only the worker before this fix calls it: with it, the tests fail there
+		// for the faults, and not for the stand-in.
+		add: async (address: string) => {
+			entries.set(address, reach(address));
+		},
+		addAll: async (asked: (string | Asked)[]) => {
+			const answers = asked.map((one) => [addressOf(one), fromBrowser(one)] as const);
 			if (answers.some(([, response]) => !response.ok)) throw new TypeError('Request failed');
 			for (const [address, response] of answers) entries.set(address, response);
 		}
@@ -86,6 +99,7 @@ const release = (page: string) => (address: string) => {
 beforeEach(async () => {
 	stored = new Map();
 	listeners = new Map();
+	browserKept = new Map();
 	network = release('the app');
 	runWorker(
 		['/_app/immutable/entry/start.old.js'],
@@ -94,11 +108,13 @@ beforeEach(async () => {
 		'old',
 		{
 			location: { origin: ORIGIN },
+			clients: { claim: async () => undefined },
 			addEventListener: (name: string, listener: (event: unknown) => void) =>
 				listeners.set(name, listener)
 		},
 		{
 			keys: async () => [...stored.keys()],
+			delete: async (name: string) => stored.delete(name),
 			open: async (name: string) => cacheNamed(name),
 			match: async (asked: string | Asked) => {
 				for (const name of stored.keys()) {
@@ -107,7 +123,16 @@ beforeEach(async () => {
 				}
 			}
 		},
-		async (asked: string | Asked) => reach(addressOf(asked))
+		async (asked: string | Asked) => reach(addressOf(asked)),
+		class {
+			constructor(
+				public url: string,
+				{ cache }: { cache?: string } = {}
+			) {
+				this.cache = cache;
+			}
+			cache?: string;
+		}
 	);
 	await send('install', {});
 });
@@ -161,5 +186,29 @@ describe('the service worker', () => {
 		expect(await ask('/_app/immutable/entry/start.old.js')).toBe(
 			'/_app/immutable/entry/start.old.js'
 		);
+	});
+
+	it('does not fill it from two versions', async () => {
+		const file = '/_app/immutable/entry/start.old.js';
+		stored.clear();
+		browserKept.set(file, answer('kept by the browser', 'text/javascript'));
+		network = (address) =>
+			address === file ? answer('Not Found', 'text/html', 404) : release('the newer app')(address);
+		await open('/more');
+		expect([...stored.values()].flatMap((entries) => [...entries.keys()])).toEqual([]);
+	});
+
+	it('removes the older version when it takes over, once its own files are here', async () => {
+		stored = new Map([['swolemate-cache-older', new Map()], ...stored]);
+		await cacheNamed('swolemate-cache-older').put('/', answer('the older app'));
+		const own = stored.get(OWN_CACHE)!;
+		stored.set(OWN_CACHE, new Map());
+		await send('activate', {});
+		network = null;
+		expect(await open('/more')).toBe('the older app');
+
+		stored.set(OWN_CACHE, own);
+		await send('activate', {});
+		expect([...stored.keys()]).toEqual([OWN_CACHE]);
 	});
 });

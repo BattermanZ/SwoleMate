@@ -24,11 +24,16 @@ const CACHE = `swolemate-cache-${version}`;
 // newer version whose files are not on the device yet.
 const PRECACHE = [...build, ...files, ...prerendered, '/'];
 
+const isFull = async () => !!(await (await caches.open(CACHE)).match('/'));
+
 // All of them or none. A cache that was emptied is filled again: 3.3.0 and older
 // did that when someone signed out, also to a worker that was still waiting.
+// `no-cache` asks the server about each file. Otherwise the browser gives the
+// ones it kept, also after a release, beside the new version's page.
 async function fillCache(): Promise<void> {
+	if (await isFull()) return;
 	const cache = await caches.open(CACHE);
-	if (!(await cache.match('/'))) await cache.addAll(PRECACHE);
+	await cache.addAll(PRECACHE.map((address) => new Request(address, { cache: 'no-cache' })));
 }
 
 // NOTE: we deliberately do NOT skipWaiting() here. Activating a new worker
@@ -54,7 +59,9 @@ sw.addEventListener('message', (event) => {
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
-			for (const key of await caches.keys()) {
+			// The older version is all there is to open offline while the own cache
+			// is empty. What stays then goes when the next version takes over.
+			for (const key of (await isFull()) ? await caches.keys() : []) {
 				if (key !== CACHE) await caches.delete(key);
 			}
 			await sw.clients.claim();
