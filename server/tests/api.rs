@@ -253,11 +253,13 @@ async fn setup_test_app_raw_with_cfg_and_concurrency(
             .wrap(swolemate_server::middleware::ApiConcurrency::from_env())
             .app_data(web::Data::new(database.clone()))
             .app_data(web::Data::new(session_cfg))
-            .configure(routes::config)
+            // Before the app's own: those end with an answer to every address
+            // under /api that is left.
             .service(test_slow_route)
             .service(test_logs_slow)
             .service(test_backups_slow)
-            .service(test_restore_slow),
+            .service(test_restore_slow)
+            .configure(routes::config),
     )
     .await;
 
