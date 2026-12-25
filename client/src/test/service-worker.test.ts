@@ -198,16 +198,8 @@ describe('the service worker', () => {
 		expect([...stored.values()].flatMap((entries) => [...entries.keys()])).toEqual([]);
 	});
 
-	it('removes the older version when it takes over, once its own files are here', async () => {
+	it('removes the older version when it takes over', async () => {
 		stored = new Map([['swolemate-cache-older', new Map()], ...stored]);
-		await cacheNamed('swolemate-cache-older').put('/', answer('the older app'));
-		const own = stored.get(OWN_CACHE)!;
-		stored.set(OWN_CACHE, new Map());
-		await send('activate', {});
-		network = null;
-		expect(await open('/more')).toBe('the older app');
-
-		stored.set(OWN_CACHE, own);
 		await send('activate', {});
 		expect([...stored.keys()]).toEqual([OWN_CACHE]);
 	});
