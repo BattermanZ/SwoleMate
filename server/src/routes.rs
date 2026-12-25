@@ -1,6 +1,6 @@
 use crate::backup::{self, BackupType};
 use crate::middleware::{AdminUser, CurrentUser};
-use crate::services::{exercise_page, exercises, progress, templates, workouts};
+use crate::services::{exercise_list, exercise_page, exercises, templates, workouts};
 use crate::{best_set::Measures, db::Database, errors::AppError, models::*};
 use actix_web::{delete, get, post, put, web, HttpRequest, HttpResponse};
 use log::{debug, error, info, warn};
@@ -10,19 +10,6 @@ use serde_json::json;
 pub mod admin;
 pub mod auth;
 pub mod mcp_tokens;
-
-#[derive(Debug, Deserialize)]
-pub struct ExerciseTypeQuery {
-    pub exercise_type: String,
-    #[serde(default)]
-    pub exclude_workout_id: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ProgressOverviewQuery {
-    #[serde(default)]
-    pub timezone_offset_minutes: Option<i64>,
-}
 
 #[get("/api/health")]
 pub async fn health_check() -> HttpResponse {
@@ -708,60 +695,14 @@ pub async fn delete_backup(
     })))
 }
 
-#[get("/api/progress/exercise/{exercise_type}")]
-pub async fn get_exercise_progress(
-    user: CurrentUser,
-    db: web::Data<Database>,
-    exercise_type: web::Path<String>,
-) -> Result<HttpResponse, AppError> {
-    let decoded_type = urlencoding::decode(&exercise_type)
-        .map_err(|e| AppError::BadRequest(format!("Invalid exercise type: {}", e)))?
-        .into_owned();
-    let progress = progress::get_exercise_progress(db.get_ref(), user.0.id, &decoded_type).await?;
-    Ok(HttpResponse::Ok().json(progress))
-}
-
-#[get("/api/progress/workout-stats")]
-pub async fn get_workout_stats(
+/// Every exercise with its trend, and the latest new bests.
+#[get("/api/progress/exercises")]
+pub async fn get_exercise_list(
     user: CurrentUser,
     db: web::Data<Database>,
 ) -> Result<HttpResponse, AppError> {
-    let stats = progress::get_workout_stats(db.get_ref(), user.0.id).await?;
-    Ok(HttpResponse::Ok().json(stats))
-}
-
-#[get("/api/progress/overview")]
-pub async fn get_progress_overview(
-    user: CurrentUser,
-    db: web::Data<Database>,
-    query: web::Query<ProgressOverviewQuery>,
-) -> Result<HttpResponse, AppError> {
-    let stats = progress::get_progress_overview(
-        db.get_ref(),
-        user.0.id,
-        query.timezone_offset_minutes.unwrap_or(0),
-    )
-    .await?;
-    Ok(HttpResponse::Ok().json(stats))
-}
-
-#[get("/api/progress/volume")]
-pub async fn get_volume_stats(
-    user: CurrentUser,
-    db: web::Data<Database>,
-    query: web::Query<ExerciseTypeQuery>,
-) -> Result<HttpResponse, AppError> {
-    let decoded_type = urlencoding::decode(&query.exercise_type)
-        .map_err(|e| AppError::BadRequest(format!("Invalid exercise type: {}", e)))?
-        .into_owned();
-    let stats = progress::get_volume_stats(
-        db.get_ref(),
-        user.0.id,
-        &decoded_type,
-        query.exclude_workout_id,
-    )
-    .await?;
-    Ok(HttpResponse::Ok().json(stats))
+    let list = exercise_list::get_exercise_list(db.get_ref(), user.0.id).await?;
+    Ok(HttpResponse::Ok().json(list))
 }
 
 pub fn config(cfg: &mut web::ServiceConfig) {
@@ -806,10 +747,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(create_manual_backup)
         .service(restore_backup)
         .service(delete_backup)
-        .service(get_exercise_progress)
-        .service(get_progress_overview)
-        .service(get_workout_stats)
-        .service(get_volume_stats)
+        .service(get_exercise_list)
         .service(mcp_tokens::list_mcp_tokens)
         .service(mcp_tokens::create_mcp_token)
         .service(mcp_tokens::revoke_mcp_token)

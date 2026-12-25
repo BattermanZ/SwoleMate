@@ -1,8 +1,8 @@
 /** How the screens write a number of kilograms, reps, a length of time, a day and a time of day. */
 
-/** A number with the decimal comma: 27,5. */
-export function decimal(value: number): string {
-	return String(value).replace('.', ',');
+/** A number with the decimal comma: 27,5. With `places`, always that many decimals: 2,0. */
+export function decimal(value: number, places?: number): string {
+	return (places === undefined ? String(value) : value.toFixed(places)).replace('.', ',');
 }
 
 /** A number of reps in words: 12 reps, 1 rep. */
@@ -27,7 +27,20 @@ export function parseClock(text: string): number | null {
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS = [
+	'Jan',
+	'Feb',
+	'Mar',
+	'Apr',
+	'May',
+	'Jun',
+	'Jul',
+	'Aug',
+	'Sep',
+	'Oct',
+	'Nov',
+	'Dec'
+];
 
 /** A day as Today names it: Sun 20 Dec. */
 export function dayLabel(date: Date): string {

@@ -24,7 +24,7 @@ pub enum Change {
 /// absent.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ToBeat {
-    /// The weight moved in all, as Progress adds it up.
+    /// The weight moved in all, both sides added up.
     pub weight: Option<f64>,
     pub reps: Option<i64>,
     pub duration_seconds: Option<i64>,

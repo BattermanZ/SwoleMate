@@ -114,8 +114,7 @@ describe('api client behavior', () => {
 	});
 
 	it('encodes exercise type params and maps the response for getLastExerciseData', async () => {
-		const { getLastExerciseData, getVolumeStats, getExerciseProgress, getProgressOverview } =
-			await import('$lib/api');
+		const { getLastExerciseData } = await import('$lib/api');
 		const seenUrls: string[] = [];
 
 		const fetcher = vi.fn(async (input: URL | RequestInfo) => {
@@ -144,36 +143,6 @@ describe('api client behavior', () => {
 		const encoded = encodeURIComponent(exerciseType);
 		expect(seenUrls[0]).toContain(`/api/exercises/last/${encoded}`);
 		expect(seenUrls[0]).toContain('exclude_workout_id=99');
-
-		const volumeFetcher = vi.fn(async (input: URL | RequestInfo) => {
-			seenUrls.push(String(input));
-			return jsonResponse({
-				weekly_volume: [],
-				monthly_volume: [],
-				personal_records: { all_time_max_weight: 0, max_volume: 0, estimated_max_1rm: 0 }
-			});
-		});
-		await getVolumeStats(
-			exerciseType,
-			{ excludeWorkoutId: 42 },
-			volumeFetcher as unknown as typeof fetch
-		);
-		expect(seenUrls[1]).toContain(`exercise_type=${encoded}`);
-		expect(seenUrls[1]).toContain('exclude_workout_id=42');
-
-		const progressFetcher = vi.fn(async (input: URL | RequestInfo) => {
-			seenUrls.push(String(input));
-			return jsonResponse([]);
-		});
-		await getExerciseProgress(exerciseType, progressFetcher as unknown as typeof fetch);
-		expect(seenUrls[2]).toContain(`/api/progress/exercise/${encoded}`);
-
-		const overviewFetcher = vi.fn(async (input: URL | RequestInfo) => {
-			seenUrls.push(String(input));
-			return jsonResponse({ last_7_days: {}, last_30_days: {}, recent_prs: [], recent_bests: [] });
-		});
-		await getProgressOverview(overviewFetcher as unknown as typeof fetch);
-		expect(seenUrls[3]).toContain('/api/progress/overview?timezone_offset_minutes=');
 	});
 
 	it('creates, lists, rotates, and revokes MCP personal tokens through the API client', async () => {

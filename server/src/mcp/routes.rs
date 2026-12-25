@@ -19,7 +19,7 @@ use url::Url;
 
 const PROTOCOL_VERSION: &str = "2025-11-25";
 const FALLBACK_PROTOCOL_VERSION: &str = "2025-03-26";
-const SERVER_INSTRUCTIONS: &str = "SwoleMate exposes one user's workout log. Start read workflows with list_workouts or list_templates, then call get_workout or get_template to find IDs for nested exercises. Use list_exercise_types before exercise-specific progress queries if you are unsure of an exercise's name. Use ISO 8601 date-time strings; UTC is safest. timezone_offset_minutes is the user's local offset from UTC in minutes when known. Weight values are kilograms. Timed sets use duration_seconds. For split implements, provide weight_left and weight_right together. replace_sets is destructive: it replaces every set on that exercise with exactly the provided array.";
+const SERVER_INSTRUCTIONS: &str = "SwoleMate exposes one user's workout log. Start read workflows with list_workouts or list_templates, then call get_workout or get_template to find IDs for nested exercises. Use list_exercise_types before exercise-specific progress queries if you are unsure of an exercise's name. Use ISO 8601 date-time strings; UTC is safest. timezone_offset_minutes is the minutes from the user's local time to UTC, as JavaScript's getTimezoneOffset gives it, when known: -60 one hour ahead of UTC, 300 five hours behind. Weight values are kilograms. Timed sets use duration_seconds. For split implements, provide weight_left and weight_right together. replace_sets is destructive: it replaces every set on that exercise with exactly the provided array.";
 
 #[derive(Debug, Deserialize)]
 struct RpcRequest {
@@ -203,7 +203,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_workout_stats",
-            "description": "Fetch aggregate workout statistics for the authenticated user. Only workouts that count enter them: ended, with a length above zero, the ones the app closed by itself included. average_duration_minutes is in whole minutes. Requires progress.read scope.",
+            "description": "Fetch aggregate workout statistics for the authenticated user. Only workouts that count enter them: ended, with a length above zero, the ones the app closed by itself included. average_duration_minutes is in whole minutes. total_workouts and average_duration_minutes are the figures of the Progress screen. sessions_per_month counts a workout in the month it started in by its own timezone_offset_minutes, or in UTC without one; the Progress screen counts by the clock of the device it is opened on, so the two can differ for a workout logged in another time zone. Requires progress.read scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -212,7 +212,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_volume_stats",
-            "description": "Fetch volume statistics for one exercise_type. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
+            "description": "Fetch volume statistics for one exercise_type. Volume is the total kilos moved: reps times weight, added up over the sets, both sides together. No screen of the app shows it. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -252,7 +252,7 @@ fn tool_definitions() -> Value {
                     "date": { "type": "string", "format": "date-time", "description": "Workout date/time as ISO 8601." },
                     "start_time": { "type": "string", "format": "date-time", "description": "Workout start time as ISO 8601. A time in the future is refused." },
                     "notes": { "type": "string", "description": "Optional user-visible workout notes." },
-                    "timezone_offset_minutes": { "type": "integer", "description": "Optional local offset from UTC in minutes, such as -300 or 60." }
+                    "timezone_offset_minutes": { "type": "integer", "description": "Optional. The minutes from the user's local time to UTC, as JavaScript's getTimezoneOffset gives it: -60 one hour ahead of UTC, 300 five hours behind." }
                 },
                 "required": ["date", "start_time"],
                 "additionalProperties": false
@@ -382,7 +382,7 @@ fn tool_definitions() -> Value {
                     "template_id": { "type": "integer" },
                     "date": { "type": "string", "format": "date-time" },
                     "start_time": { "type": "string", "format": "date-time" },
-                    "timezone_offset_minutes": { "type": "integer" }
+                    "timezone_offset_minutes": { "type": "integer", "description": "Optional. The minutes from the user's local time to UTC, as JavaScript's getTimezoneOffset gives it: -60 one hour ahead of UTC, 300 five hours behind." }
                 },
                 "required": ["template_id", "date", "start_time"],
                 "additionalProperties": false
@@ -505,11 +505,11 @@ fn tool_definitions() -> Value {
         }
         entries.push(json!({
             "name": "get_progress_overview",
-            "description": "Fetch an overall training progress summary for the authenticated user: last-7-day and last-30-day period summaries with comparisons against the preceding period, plus recent personal records (recent_prs) and recent best efforts (recent_bests). Requires progress.read scope.",
+            "description": "Fetch an overall training progress summary for the authenticated user: last-7-day and last-30-day period summaries with comparisons against the preceding period, plus recent personal records (recent_prs) and recent best efforts (recent_bests). total_volume is the total kilos moved: reps times weight, added up over the sets, both sides together. workouts, total_training_minutes and sets of the last 30 days, with their deltas, are the figures of the Progress screen when timezone_offset_minutes is given. recent_prs and recent_bests also count estimated one-rep maxes, most weight at a number of reps and most kilos in one set; the new bests on the Progress screen follow the rule of get_exercise_figures instead. Requires progress.read scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "timezone_offset_minutes": { "type": "integer", "description": "The user's local offset from UTC in minutes, used to bucket activity by local day and time-of-day. Defaults to 0 (UTC) when omitted." }
+                    "timezone_offset_minutes": { "type": "integer", "description": "The minutes from the user's local time to UTC, as JavaScript's getTimezoneOffset gives it: -60 one hour ahead of UTC, 300 five hours behind. Used to bucket activity by local day and time-of-day. Defaults to 0 (UTC) when omitted." }
                 },
                 "additionalProperties": false
             }
@@ -1138,7 +1138,7 @@ async fn call_tool(
                 .get("exercise_type")
                 .and_then(Value::as_str)
                 .ok_or_else(|| invalid_params("exercise_type is required and must be a string"))?;
-            let data = progress::get_volume_stats(db, principal.user_id, exercise_type, None)
+            let data = progress::get_volume_stats(db, principal.user_id, exercise_type)
                 .await
                 .map_err(rpc_error_from_app_error)?;
             Ok(tool_success(data))

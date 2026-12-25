@@ -790,6 +790,37 @@ async fn mcp_call(
     json_body(resp).await
 }
 
+/// A token of the agent door that may read the sessions and the progress.
+async fn progress_token(
+    app: &impl actix_web::dev::Service<
+        actix_http::Request,
+        Response = actix_web::dev::ServiceResponse,
+        Error = actix_web::Error,
+    >,
+    cookie: &actix_web::cookie::Cookie<'static>,
+) -> String {
+    let scopes = ["workouts.read", "progress.read"];
+    let created = create_mcp_personal_token(app, cookie, "Figures", &scopes, Some(30)).await;
+    created["token"].as_str().expect("token").to_string()
+}
+
+/// What a progress tool of the agent door answers.
+async fn door_answer(
+    app: &impl actix_web::dev::Service<
+        actix_http::Request,
+        Response = actix_web::dev::ServiceResponse,
+        Error = actix_web::Error,
+    >,
+    cookie: &actix_web::cookie::Cookie<'static>,
+    tool: &str,
+    arguments: Value,
+) -> Value {
+    let token = progress_token(app, cookie).await;
+    let answer = mcp_call(app, &token, 1, tool, arguments).await;
+    assert!(answer["error"].is_null(), "{tool}: {answer}");
+    answer["result"]["structuredContent"].clone()
+}
+
 async fn latest_mcp_audit_entries(
     db: &Database,
     limit: i64,
@@ -871,13 +902,7 @@ async fn workout_stats_empty_workouts_returns_empty_arrays() {
     create_user_as_admin(&app, &admin_cookie, username, password).await;
     let user_cookie = login_cookie_active(&app, username, password).await;
 
-    let req = with_cookie(test::TestRequest::get(), &user_cookie)
-        .uri("/api/progress/workout-stats")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-
-    let body = json_body(resp).await;
+    let body = door_answer(&app, &user_cookie, "get_workout_stats", json!({})).await;
     assert!(
         body["popular_hours"].as_array().is_some(),
         "popular_hours should be an array, got: {body}"
@@ -924,10 +949,7 @@ async fn workout_stats_exclude_in_progress_zero_duration_workouts() {
     // One in-progress workout (created, never ended -> end_time == start_time).
     create_running_workout(&app, &cookie, start).await;
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/workout-stats")
-        .to_request();
-    let body = json_body(test::call_service(&app, req).await).await;
+    let body = door_answer(&app, &cookie, "get_workout_stats", json!({})).await;
 
     // The completed and the auto-closed session count, and the average is their
     // real length: 40 and 50 minutes. The in-progress one does not drag it down.
@@ -936,7 +958,7 @@ async fn workout_stats_exclude_in_progress_zero_duration_workouts() {
 }
 
 #[actix_web::test]
-async fn the_agent_door_reports_the_session_figures_of_the_api() {
+async fn the_agent_door_reports_the_figures_of_the_listed_sessions() {
     let _env = TestEnv::new();
     let (db, admin_cookie, app) = setup_test_app().await;
 
@@ -959,30 +981,11 @@ async fn the_agent_door_reports_the_session_figures_of_the_api() {
     );
     create_running_workout(&app, &cookie, chrono::Utc::now()).await;
 
-    let created = create_mcp_personal_token(
-        &app,
-        &cookie,
-        "Figures",
-        &["workouts.read", "progress.read"],
-        Some(30),
-    )
-    .await;
-    let token = created["token"].as_str().unwrap().to_string();
-
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/workout-stats")
-        .to_request();
-    let api_stats = json_body(test::call_service(&app, req).await).await;
+    let token = progress_token(&app, &cookie).await;
     let door_stats = mcp_call(&app, &token, 1, "get_workout_stats", json!({})).await;
     let door_stats = &door_stats["result"]["structuredContent"];
-
-    assert_eq!(api_stats["total_workouts"], 2);
-    assert_eq!(api_stats["average_duration_minutes"], 45);
-    assert_eq!(door_stats["total_workouts"], api_stats["total_workouts"]);
-    assert_eq!(
-        door_stats["average_duration_minutes"],
-        api_stats["average_duration_minutes"]
-    );
+    assert_eq!(door_stats["total_workouts"], 2);
+    assert_eq!(door_stats["average_duration_minutes"], 45);
 
     // Session by session, the door says what the API says.
     let req = with_cookie(test::TestRequest::get(), &cookie)
@@ -1013,16 +1016,16 @@ async fn the_agent_door_reports_the_session_figures_of_the_api() {
     assert_eq!(lengths, vec![Some(40), Some(50), None, None]);
     assert_eq!(api_facts.iter().filter(|row| row.1).count(), 1);
 
-    // The count and the average of Progress are those of the listed sessions
-    // that count, which is how History works its own out.
+    // The count and the average are those of the listed sessions that count,
+    // which is how History and Progress work theirs out.
     let counted: Vec<i64> = api_facts
         .iter()
         .filter(|row| row.2)
         .filter_map(|row| row.3)
         .collect();
-    assert_eq!(api_stats["total_workouts"], counted.len());
+    assert_eq!(door_stats["total_workouts"], counted.len());
     let mean = counted.iter().sum::<i64>() as f64 / counted.len() as f64;
-    assert_eq!(api_stats["average_duration_minutes"], mean.round() as i64);
+    assert_eq!(door_stats["average_duration_minutes"], mean.round() as i64);
 }
 
 #[actix_web::test]
@@ -1910,10 +1913,7 @@ async fn a_session_auto_closed_with_nothing_logged_is_not_running_and_does_not_c
     assert_eq!(listed["counts"], false);
     assert!(listed["duration_minutes"].is_null());
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/workout-stats")
-        .to_request();
-    let stats = json_body(test::call_service(&app, req).await).await;
+    let stats = door_answer(&app, &cookie, "get_workout_stats", json!({})).await;
     assert_eq!(stats["total_workouts"], 0);
 
     // Saving its times back as they are, as an agent adding a note does, types no
@@ -2995,20 +2995,22 @@ async fn exercise_and_progress_endpoints_are_covered() {
     let last = json_body(resp).await;
     assert!(last.is_null(), "{last}");
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/exercise/Incline%20Bench")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-    let progress = json_body(resp).await;
+    let progress = door_answer(
+        &app,
+        &cookie,
+        "get_exercise_progress",
+        json!({ "exercise_type": "Incline Bench" }),
+    )
+    .await;
     assert!(!progress.as_array().unwrap().is_empty());
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/volume?exercise_type=Incline%20Bench")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-    let volume = json_body(resp).await;
+    let volume = door_answer(
+        &app,
+        &cookie,
+        "get_volume_stats",
+        json!({ "exercise_type": "Incline Bench" }),
+    )
+    .await;
     assert!(volume["weekly_volume"].is_array());
     assert!(volume["monthly_volume"].is_array());
     assert!(volume["personal_records"].is_object());
@@ -3097,12 +3099,13 @@ async fn progress_overview_reports_periods_timed_stats_and_pr_feed() {
     create_set_for_exercise(&app, &cookie, current_plank, 0, 0.0, Some(45)).await;
     create_set_for_exercise(&app, &cookie, current_plank, 0, 0.0, Some(75)).await;
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/overview?timezone_offset_minutes=0")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-    let overview = json_body(resp).await;
+    let overview = door_answer(
+        &app,
+        &cookie,
+        "get_progress_overview",
+        json!({ "timezone_offset_minutes": 0 }),
+    )
+    .await;
 
     assert_eq!(overview["last_7_days"]["label"], "Last 7 days");
     assert_eq!(overview["last_7_days"]["workouts"], 1);
@@ -3135,12 +3138,13 @@ async fn progress_overview_reports_periods_timed_stats_and_pr_feed() {
             && pr["previous_value"].as_f64() == Some(45.0)
     }));
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/volume?exercise_type=Plank")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-    let volume = json_body(resp).await;
+    let volume = door_answer(
+        &app,
+        &cookie,
+        "get_volume_stats",
+        json!({ "exercise_type": "Plank" }),
+    )
+    .await;
     assert_eq!(volume["timed_records"]["longest_set_seconds"], 75);
     assert_eq!(
         volume["timed_records"]["best_session_duration_seconds"],
@@ -3249,12 +3253,13 @@ async fn volume_estimated_1rm_ignores_high_rep_sets() {
     create_set_for_exercise(&app, &cookie, exercise, 20, 12.0, None).await;
     create_set_for_exercise(&app, &cookie, exercise, 10, 15.0, None).await;
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/volume?exercise_type=Abs%20crunches")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-    let volume = json_body(resp).await;
+    let volume = door_answer(
+        &app,
+        &cookie,
+        "get_volume_stats",
+        json!({ "exercise_type": "Abs crunches" }),
+    )
+    .await;
 
     assert_eq!(
         volume["personal_records"]["estimated_max_1rm"].as_f64(),
@@ -3269,80 +3274,6 @@ async fn volume_estimated_1rm_ignores_high_rep_sets() {
 }
 
 #[actix_web::test]
-async fn volume_stats_can_exclude_the_active_workout() {
-    // The Today PR baseline must exclude the in-progress workout, otherwise a
-    // current-session PR set would be compared against a baseline already
-    // containing it and the marker would vanish on reload.
-    let _env = TestEnv::new();
-    let (_db, admin_cookie, app) = setup_test_app().await;
-
-    create_user_as_admin(&app, &admin_cookie, "volume-exclude", "passwordpassword").await;
-    let cookie = login_cookie_active(&app, "volume-exclude", "passwordpassword").await;
-
-    let prev_start = chrono::Utc::now() - chrono::Duration::days(7);
-    let prev_workout = create_workout_with_times(
-        &app,
-        &cookie,
-        prev_start,
-        prev_start + chrono::Duration::minutes(30),
-    )
-    .await;
-    let prev_exercise = create_exercise_for_workout(
-        &app,
-        &cookie,
-        prev_workout,
-        "Deadlift",
-        prev_start,
-        prev_start + chrono::Duration::minutes(20),
-    )
-    .await;
-    // 5 reps @ 100kg -> estimated 1RM 112.5
-    create_set_for_exercise(&app, &cookie, prev_exercise, 5, 100.0, None).await;
-
-    // In the past, so that no time below lies in the future.
-    let now = chrono::Utc::now() - chrono::Duration::minutes(40);
-    let current_workout =
-        create_workout_with_times(&app, &cookie, now, now + chrono::Duration::minutes(30)).await;
-    let current_exercise = create_exercise_for_workout(
-        &app,
-        &cookie,
-        current_workout,
-        "Deadlift",
-        now,
-        now + chrono::Duration::minutes(20),
-    )
-    .await;
-    // 5 reps @ 120kg -> estimated 1RM 135.0 (a fresh PR in the active session)
-    create_set_for_exercise(&app, &cookie, current_exercise, 5, 120.0, None).await;
-
-    // Default: baseline includes the current PR set.
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/volume?exercise_type=Deadlift")
-        .to_request();
-    let volume = json_body(test::call_service(&app, req).await).await;
-    assert_eq!(
-        volume["personal_records"]["estimated_max_1rm"].as_f64(),
-        Some(135.0)
-    );
-
-    // Excluding the active workout yields the prior-session baseline only.
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri(&format!(
-            "/api/progress/volume?exercise_type=Deadlift&exclude_workout_id={current_workout}"
-        ))
-        .to_request();
-    let volume = json_body(test::call_service(&app, req).await).await;
-    assert_eq!(
-        volume["personal_records"]["estimated_max_1rm"].as_f64(),
-        Some(112.5)
-    );
-    assert_eq!(
-        volume["personal_records"]["all_time_max_weight"].as_f64(),
-        Some(100.0)
-    );
-}
-
-#[actix_web::test]
 async fn progress_overview_empty_and_invalid_timezone_are_handled() {
     let _env = TestEnv::new();
     let (_db, admin_cookie, app) = setup_test_app().await;
@@ -3350,22 +3281,28 @@ async fn progress_overview_empty_and_invalid_timezone_are_handled() {
     create_user_as_admin(&app, &admin_cookie, "overview-empty", "passwordpassword").await;
     let cookie = login_cookie_active(&app, "overview-empty", "passwordpassword").await;
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/overview?timezone_offset_minutes=0")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
-    let overview = json_body(resp).await;
+    let overview = door_answer(
+        &app,
+        &cookie,
+        "get_progress_overview",
+        json!({ "timezone_offset_minutes": 0 }),
+    )
+    .await;
     assert_eq!(overview["last_7_days"]["workouts"], 0);
     assert_eq!(overview["last_30_days"]["sets"], 0);
     assert_eq!(overview["recent_prs"].as_array().unwrap().len(), 0);
     assert_eq!(overview["recent_bests"].as_array().unwrap().len(), 0);
 
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/overview?timezone_offset_minutes=900")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 400);
+    let token = progress_token(&app, &cookie).await;
+    let refused = mcp_call(
+        &app,
+        &token,
+        1,
+        "get_progress_overview",
+        json!({ "timezone_offset_minutes": 900 }),
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
 }
 
 #[actix_web::test]
@@ -3672,12 +3609,6 @@ async fn negative_contract_paths_return_expected_errors() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), 404);
-
-    let req = with_cookie(test::TestRequest::get(), &cookie)
-        .uri("/api/progress/volume")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 400);
 }
 
 #[actix_web::test]

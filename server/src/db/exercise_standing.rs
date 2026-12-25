@@ -1,5 +1,6 @@
 //! Reads the sessions of one exercise, for `exercise_standing` and for its
-//! page (`services/exercise_page.rs`).
+//! page (`services/exercise_page.rs`), or of every exercise at once, for the
+//! list of Progress (`services/exercise_list.rs`).
 
 use super::{exercise_names::failed, Database};
 use crate::{
@@ -11,7 +12,7 @@ use crate::{
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::Row;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// One session of an exercise, as its page lists it.
 pub struct LoggedSession {
@@ -43,24 +44,51 @@ impl Database {
         exclude_workout_id: Option<i64>,
     ) -> Result<Vec<LoggedSession>, AppError> {
         let spellings = self.spellings_of(user_id, name).await?;
+        let mut sessions = self
+            .logged_sessions(user_id, Some(&spellings), exclude_workout_id)
+            .await?;
+        Ok(sessions
+            .remove(&exercise_names::key(name))
+            .unwrap_or_default())
+    }
+
+    /// The same for every exercise the account logged, under the key of its
+    /// name (`exercise_names::key`).
+    pub async fn sessions_of_every_exercise(
+        &self,
+        user_id: i64,
+    ) -> Result<HashMap<String, Vec<LoggedSession>>, AppError> {
+        self.logged_sessions(user_id, None, None).await
+    }
+
+    /// The sessions of the exercises logged under `spellings`, a JSON array,
+    /// and of every exercise without it.
+    async fn logged_sessions(
+        &self,
+        user_id: i64,
+        spellings: Option<&str>,
+        exclude_workout_id: Option<i64>,
+    ) -> Result<HashMap<String, Vec<LoggedSession>>, AppError> {
         let pool = self.pool().await;
         let rows = sqlx::query(
             r#"
-            SELECT e.id, e.workout_id, e.notes, e.per_side_weight, e.split_weight, w.start_time
+            SELECT e.id, e.workout_id, e.exercise_type, e.notes,
+                   e.per_side_weight, e.split_weight, w.start_time
             FROM exercises e
             JOIN workouts w ON w.id = e.workout_id
             JOIN workout_facts f ON f.workout_id = w.id
             WHERE e.user_id = ?
               AND w.user_id = ?
               AND f.counts = 1
-              AND e.exercise_type IN (SELECT value FROM json_each(?))
+              AND (? IS NULL OR e.exercise_type IN (SELECT value FROM json_each(?)))
               AND (? IS NULL OR e.workout_id != ?)
             ORDER BY w.start_time ASC, w.id ASC, e.start_time ASC, e.id ASC
             "#,
         )
         .bind(user_id)
         .bind(user_id)
-        .bind(&spellings)
+        .bind(spellings)
+        .bind(spellings)
         .bind(exclude_workout_id)
         .bind(exclude_workout_id)
         .fetch_all(&pool)
@@ -71,8 +99,10 @@ impl Database {
         let mut sets_of = self.get_sets_for_exercises(user_id, &ids).await?;
         let mut settings_of = self.get_settings_for_exercises(user_id, &ids).await?;
 
-        let mut sessions: Vec<LoggedSession> = Vec::new();
+        let mut sessions_of: HashMap<String, Vec<LoggedSession>> = HashMap::new();
         for row in rows {
+            let name: String = row.get("exercise_type");
+            let sessions = sessions_of.entry(exercise_names::key(&name)).or_default();
             let id: i64 = row.get("id");
             let workout_id: i64 = row.get("workout_id");
             let per_side_weight: bool = row.get("per_side_weight");
@@ -127,7 +157,7 @@ impl Database {
             });
         }
 
-        Ok(sessions)
+        Ok(sessions_of)
     }
 
     /// How many plans of the account hold the exercise `name`. One that holds

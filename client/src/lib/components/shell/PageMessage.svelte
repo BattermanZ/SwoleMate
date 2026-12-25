@@ -2,20 +2,21 @@
 	import type { Snippet } from 'svelte';
 	import { Card, PageHero } from '$lib/components/ui';
 
-	/** The page of an exercise when it has no figures to show: what is so, and what to do. */
+	/** A page with nothing to show: what is so, and what to do. */
 	interface Props {
+		kicker: string;
 		heading: string;
 		sub?: string;
 		children: Snippet;
 		actions?: Snippet;
 	}
-	let { heading, sub, children, actions }: Props = $props();
+	let { kicker, heading, sub, children, actions }: Props = $props();
 </script>
 
 {#snippet subLine()}{sub}{/snippet}
 
 <div class="page">
-	<PageHero kicker="► Exercise" slim sub={sub ? subLine : undefined}>
+	<PageHero {kicker} slim sub={sub ? subLine : undefined}>
 		{#snippet title()}<span class="heading">{heading}</span>{/snippet}
 	</PageHero>
 	<Card>

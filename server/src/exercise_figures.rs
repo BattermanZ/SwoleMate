@@ -1,12 +1,13 @@
 //! The figures of one exercise over all its sessions: the best set ever, the
 //! trend, how many sessions in a row ended on the same best set, and the
-//! estimated one-rep max. Its page and the agent door both read them here.
+//! estimated one-rep max. Its page, the list of Progress and the agent door all
+//! read them here.
 //!
 //! Which set is the best is `best_set`'s to say, the row of sessions
 //! `exercise_standing`'s and the trend `exercise_trend`'s. The exercise is
 //! judged by what its latest session tracked, as on the card of Today.
 
-use crate::best_set::{best_of, comparable_best, ExerciseSession, LoggedSet, Measures};
+use crate::best_set::{best_of, comparable_best, rank, ExerciseSession, LoggedSet, Measures, Rank};
 use crate::exercise_standing::standing;
 use crate::exercise_trend::{trend, Trend};
 use serde::Serialize;
@@ -58,6 +59,31 @@ pub fn figures(sessions: &[ExerciseSession]) -> ExerciseFigures {
         trend: trend(&bests, by),
         one_rep_max_kg: best.and_then(|set| one_rep_max_kg(set, by)),
     }
+}
+
+/// How many sessions the small line of an exercise goes back.
+const LINE_SESSIONS: usize = 12;
+
+/// The small line of the last 12 sessions in the list of Progress, oldest
+/// first: how high each session stands among them, 0 for the lowest. Two
+/// sessions whose best sets tie stand as high. Only the order is in it, no kilos
+/// and no reps, so that the line rises exactly where the rule for the best
+/// set says better, one rep more at the same weight included.
+pub fn line(sessions: &[ExerciseSession], by: Measures) -> Vec<usize> {
+    let mut last: Vec<Rank> = sessions
+        .iter()
+        .rev()
+        .filter_map(|session| comparable_best(session, by))
+        .take(LINE_SESSIONS)
+        .map(|set| rank(set, by))
+        .collect();
+    last.reverse();
+    let mut steps = last.clone();
+    steps.sort();
+    steps.dedup();
+    last.iter()
+        .map(|rank| steps.partition_point(|step| step < rank))
+        .collect()
 }
 
 /// What the person could lift once, estimated from `set`. Brzycki's formula up
@@ -136,6 +162,38 @@ mod tests {
         assert_eq!((found.sessions, found.compared), (6, 3));
         assert_eq!(found.best, Some(lift(5.0, 9)));
         assert_eq!(found.trend.direction, Direction::New);
+    }
+
+    #[test]
+    fn the_line_rises_and_falls_as_the_rule_says() {
+        let of = |bests: &[LoggedSet]| line(&history(WEIGHT, bests), WEIGHT);
+        // One rep more at the same weight is a step up, and so is more weight
+        // for fewer reps.
+        assert_eq!(
+            of(&[
+                lift(80.0, 8),
+                lift(80.0, 9),
+                lift(82.5, 5),
+                lift(80.0, 8),
+                lift(82.5, 5),
+            ]),
+            vec![0, 1, 2, 0, 2]
+        );
+        assert_eq!(of(&[lift(30.0, 12), lift(30.0, 12)]), vec![0, 0], "flat");
+        assert_eq!(of(&[lift(30.0, 12)]), vec![0], "one session");
+        assert_eq!(of(&[]), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn the_line_goes_back_twelve_sessions_that_can_be_compared() {
+        let mut sessions = history(WEIGHT, &[lift(100.0, 1), lift(20.0, 5)]);
+        sessions.extend(history(
+            WEIGHT,
+            &(1..=11).map(|n| lift(20.0, 5 + n)).collect::<Vec<_>>(),
+        ));
+        sessions.push(session(REPS, vec![reps(40)]));
+        sessions.push(session(WEIGHT, vec![]));
+        assert_eq!(line(&sessions, WEIGHT), (0..12).collect::<Vec<_>>());
     }
 
     #[test]

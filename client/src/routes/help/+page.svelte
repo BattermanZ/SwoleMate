@@ -10,7 +10,7 @@
 		if (
 			!(await openConfirm({
 				title: 'Reset local UI preferences?',
-				message: 'Clears theme, progress selection, and legacy settings.',
+				message: 'Clears theme and legacy settings.',
 				confirmLabel: 'Reset'
 			}))
 		) {
@@ -67,8 +67,8 @@
 			<div class="step">
 				<div class="t">Progress</div>
 				<div>
-					Pick a focus exercise to see PRs and charts; overall cards show frequency and time-of-day
-					patterns.
+					See whether each exercise goes up, holds or goes down, and tap one for its own page.
+					Overview shows your training calendar, the last 30 days and your newest bests.
 				</div>
 			</div>
 		</div>

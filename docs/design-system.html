@@ -655,7 +655,7 @@
   .demo-metric .delta.up { color: var(--sage); }
   .demo-metric .delta.down { color: var(--clay-text); }
 
-  /* PR row mini */
+  /* New best mini */
   .demo-prrow {
     position: relative; overflow: hidden;
     background: var(--card-3); border: 1px solid var(--line);
@@ -667,13 +667,6 @@
   }
   .demo-prrow .ex-name { font: 800 14px/1 'Onest'; letter-spacing: -0.01em; }
   .demo-prrow .body { margin-top: 6px; font: 500 13px/1.4 'Onest'; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
-  .demo-prrow .pr-tag {
-    font: 700 9px/1 'Onest'; letter-spacing: 0.15em; text-transform: uppercase;
-    padding: 4px 8px; border-radius: 999px; white-space: nowrap;
-    background: color-mix(in oklab, var(--gold) 24%, var(--card)); color: var(--clay-text);
-    border: 1px solid color-mix(in oklab, var(--gold) 40%, var(--line));
-  }
-  .demo-prrow .new-v { font: 800 16px/1 'Onest'; color: var(--ink); letter-spacing: -0.015em; }
 
   /* Input field demo */
   .demo-input {
@@ -777,11 +770,10 @@
       <h3>Surfaces</h3>
       <a href="#card">Card / section</a>
       <a href="#metric">Metric tile</a>
-      <a href="#pr-row">PR row</a>
+      <a href="#pr-row">New best</a>
 
       <h3>Pills &amp; data</h3>
       <a href="#spill">Spill (set pill)</a>
-      <a href="#rpill">Rep PR pill</a>
       <a href="#chip">Chips &amp; badges</a>
 
       <h3>Forms</h3>
@@ -794,8 +786,8 @@
       <a href="#buttons">All variants</a>
 
       <h3>Data viz</h3>
-      <a href="#charts">Chart card</a>
-      <a href="#heatmap">Session heatmap</a>
+      <a href="#charts">Charts</a>
+      <a href="#heatmap">Training calendar</a>
 
       <h3>Product patterns</h3>
       <a href="#responsive-compositions">Route compositions</a>
@@ -901,7 +893,7 @@
         <div class="swatch-grid">
           <div class="swatch surface" style="--surface: var(--clay);">
             <div class="sample"><span class="vlabel lite">#ff5e1f</span><span class="vlabel dim">#ff7a3d</span></div>
-            <div class="meta"><div class="name">--clay</div><div class="role">Primary accent. CTAs, live state, PR cell heatmap.</div></div>
+            <div class="meta"><div class="name">--clay</div><div class="role">Primary accent. CTAs, live state, training calendar.</div></div>
           </div>
           <div class="swatch surface" style="--surface: var(--clay-2);">
             <div class="sample"><span class="vlabel lite">#ff7a2a</span><span class="vlabel dim">#ff924d</span></div>
@@ -1356,7 +1348,7 @@ body {
           <div class="preview">
             <div class="demo-card">
               <div class="title">Records <em style="font: italic 400 13px/1 'Instrument Serif'; color: var(--ink-soft); margin-left: 4px;">— milestones</em></div>
-              <div class="meta">All-time PRs that ever stood, plus rolling 90-day bests.</div>
+              <div class="meta">The latest sets that beat every session before.</div>
             </div>
           </div>
         </div>
@@ -1366,19 +1358,19 @@ body {
       <section class="doc" id="metric">
         <h2>Metric tile <em>— rail-coloured stat</em></h2>
         <p class="lede">
-          Small stat boxes used in period cards and exercise focus stats. Each has a colored left
+          Small stat boxes used on an exercise's page, in History and in the last 30 days of Progress. Each has a colored left
           rail (3px wide) indicating the metric family.
         </p>
         <div class="cmp">
           <div class="head">
             <div class="title">MetricTile <em>— 4 rail colors</em></div>
-            <div class="role">Rail = clay (primary) · warn (time) · sage (volume) · gold (records)</div>
+            <div class="role">Rail = clay (primary) · warn (time) · sage (sets) · gold (records)</div>
           </div>
           <div class="preview">
             <div class="preview-row">
               <div class="demo-metric" style="--rail: var(--clay);"><div class="k">Workouts</div><div class="v">18</div><div class="delta up">+ 4</div></div>
               <div class="demo-metric" style="--rail: var(--warn);"><div class="k">Time</div><div class="v">15:36<small>h</small></div><div class="delta up">+ 1h 12m</div></div>
-              <div class="demo-metric" style="--rail: var(--sage);"><div class="k">Volume</div><div class="v">82,140<small>kg</small></div><div class="delta up">+ 8,420</div></div>
+              <div class="demo-metric" style="--rail: var(--sage);"><div class="k">Sets</div><div class="v">117</div><div class="delta up">+12</div></div>
               <div class="demo-metric" style="--rail: var(--gold);"><div class="k">Records</div><div class="v">6 <small>PRs</small></div><div class="delta">9 recent bests</div></div>
             </div>
           </div>
@@ -1396,28 +1388,22 @@ body {
 
       <!-- PR ROW -->
       <section class="doc" id="pr-row">
-        <h2>PR row <em>— record entry</em></h2>
+        <h2>New best <em>record entry</em></h2>
         <p class="lede">
-          Each row in the Records feed. Gold rail + gold "All-time PR" tag for permanent records,
-          sage rail + sage "Recent best" tag for 90-day rolling bests.
+          Each row of "New bests" on Progress, <code>progress/NewBests.svelte</code>: a gold rail, the exercise,
+          the day, the set and the set it beat.
         </p>
         <div class="cmp">
           <div class="head">
-            <div class="title">PRRow <em>— 5 PR types</em></div>
-            <div class="role">Max weight · Estimated 1RM · Rep PR · Timed duration · Single-set volume</div>
+            <div class="title">New best</div>
           </div>
           <div class="preview">
             <div class="demo-prrow">
               <div style="display: flex; align-items: baseline; justify-content: space-between;">
-                <div class="ex-name">Bench Press</div>
-                <span style="font: 700 10px/1 'Onest'; color: var(--ink-soft); border: 1px solid var(--line); background: var(--card); padding: 4px 9px; border-radius: 999px;">Tue · 14 May</span>
+                <div class="ex-name">Bench press</div>
+                <span style="font: 600 11px/1.2 'Onest'; color: var(--ink-soft);">Thu 14 May</span>
               </div>
-              <div class="body">
-                <span class="pr-tag">All-time PR</span>
-                <span style="font-weight: 700;">Max weight</span>
-                <span class="new-v">105.0 kg</span>
-                <span style="color: var(--ink-soft); font-style: italic; font-family: 'Instrument Serif'; font-size: 13px;">from <b style="font-style: normal; font-family: 'Onest'; font-weight: 700;">102.5 kg</b></span>
-              </div>
+              <div class="body"><span><b>82,5 kg × 8</b>, up from 80 kg × 8</span></div>
             </div>
           </div>
         </div>
@@ -1474,30 +1460,6 @@ body {
               one pill with a count prefix. Non-matching sets get separate pills. Intensity scale uses
               total weight within the group: <code>0.38 + ((total - min) / (max - min)) × 0.47</code>.
             </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- RPILL -->
-      <section class="doc" id="rpill">
-        <h2>Rep PR pill <em>— rep · weight</em></h2>
-        <p class="lede">
-          Used in the Exercise focus panel's "Rep PRs" band. Same DNA as Spill but always 2 segments
-          (reps + weight) and the weight cell is saturated clay (not intensity-scaled).
-        </p>
-        <div class="cmp">
-          <div class="head">
-            <div class="title">RPill</div>
-            <div class="role">Always reps + weight · no count · saturated weight</div>
-          </div>
-          <div class="preview">
-            <div class="preview-row" style="justify-content: flex-start;">
-              <span class="spill"><span class="reps">1 rep</span><span class="weight" style="--w:75%">110 kg</span></span>
-              <span class="spill"><span class="reps">3 reps</span><span class="weight" style="--w:75%">107.5 kg</span></span>
-              <span class="spill"><span class="reps">5 reps</span><span class="weight" style="--w:75%">107.5 kg</span></span>
-              <span class="spill"><span class="reps">8 reps</span><span class="weight" style="--w:75%">105 kg</span></span>
-              <span class="spill"><span class="reps">10 reps</span><span class="weight" style="--w:75%">95 kg</span></span>
-            </div>
           </div>
         </div>
       </section>
@@ -1687,35 +1649,16 @@ body {
       <!-- CHARTS                                                      -->
       <!-- ═══════════════════════════════════════════════════════════ -->
       <section class="doc" id="charts">
-        <h2>Charts <em>— Chart.js theme integration</em></h2>
+        <h2>Charts <em>drawn as plain SVG</em></h2>
         <p class="lede">
-          This page uses static SVG for a portable preview. The application renders
-          <code>chart.js</code> with theme integration via <code>lib/progress/charting.ts</code>'s
-          <code>ChartTheme</code> and <code>observeTheme</code> helpers. Two universal rules:
+          No chart library. Three small drawings read the theme's variables directly:
+          <code>exercise/BestSetChart.svelte</code>, <code>progress/SmallLine.svelte</code> and the bars of
+          <code>progress/SessionsPerMonth.svelte</code>.
         </p>
         <ul>
-          <li><b>Series 1 (primary)</b> uses <code>--clay</code> with a vertical gradient fill (clay-2 top, clay 60% bottom).</li>
-          <li><b>Series 2 (overlay trend / secondary)</b> uses <code>--ink</code> stroke + dots, so it reads against any underlying fill in both modes.</li>
-          <li><b>Bar value labels</b> ALWAYS sit above bars, with a card-bg halo via <code>paint-order: stroke; stroke: var(--card); stroke-width: 3px</code>.</li>
-          <li><b>Grid lines</b> use <code>color-mix(in oklab, var(--ink-soft) 28%, transparent)</code> — readable in both modes.</li>
-          <li><b>Axis labels</b> use Onest 700 10px in <code>--ink-2</code>.</li>
-          <li><b>Yax notes</b> use Instrument Serif italic 12px in <code>--ink-2</code> with bold <code>--ink</code> inline values.</li>
+          <li><b>The small line</b> of an exercise shows the order of its last 12 sessions and no figures. It takes the colour of its trend: <code>--sage</code> up, <code>--clay-deep</code> down, <code>--ink-soft</code> holding, <code>--ink-dim</code> for a single session. It is hidden from screen readers, because the words beside it say the same.</li>
+          <li><b>Bars</b> use <code>--clay</code>, with their number above and their month under them.</li>
         </ul>
-
-        <h3 class="sub">ChartTheme mapping</h3>
-        <table class="table">
-          <thead><tr><th>charting.ts key</th><th>Mapping</th></tr></thead>
-          <tbody>
-            <tr><td><code>text</code></td><td><code>var(--ink-2)</code></td></tr>
-            <tr><td><code>mutedText</code></td><td><code>var(--ink-soft)</code></td></tr>
-            <tr><td><code>grid</code></td><td><code>color-mix(--ink-soft 28%, transparent)</code></td></tr>
-            <tr><td><code>primary</code></td><td><code>var(--clay)</code></td></tr>
-            <tr><td><code>secondary</code></td><td><code>var(--ink)</code> · for trend overlays</td></tr>
-            <tr><td><code>tertiary</code></td><td><code>var(--gold)</code> · for PR markers</td></tr>
-            <tr><td><code>success</code></td><td><code>var(--sage)</code></td></tr>
-            <tr><td><code>warning</code></td><td><code>var(--warn)</code></td></tr>
-          </tbody>
-        </table>
       </section>
 
       <!-- ═══════════════════════════════════════════════════════════ -->
@@ -1769,17 +1712,15 @@ body {
       </section>
 
       <section class="doc" id="heatmap">
-        <h2>Session heatmap <em>— consistency over intensity</em></h2>
+        <h2>Training calendar <em>one square per day</em></h2>
         <p class="lede">
-          A rolling 53-week calendar of training days. Four adaptive bands use exercise count quartiles,
-          so a lighter routine and a high-volume routine both produce a meaningful range. Empty and future
-          cells remain visually distinct.
+          <code>progress/TrainingCalendar.svelte</code> draws the last 6 months. A darker square is a day with
+          more exercises: up to 3, up to 5, or more.
         </p>
         <ul>
-          <li>Weeks run Monday–Sunday; month labels attach to the first visible Monday of a month.</li>
-          <li>Mobile scrolls horizontally and opens at the newest weeks. Edge fades indicate hidden history.</li>
-          <li>Desktop shows the year in context with totals, active days, and current/longest weekly streaks.</li>
-          <li>Every populated cell exposes date, session count, and exercise count as accessible text.</li>
+          <li>One column per week, Monday to Sunday.</li>
+          <li>Where the weeks do not all fit, the box scrolls sideways and opens at the newest week.</li>
+          <li>The box says how many days were trained as accessible text.</li>
         </ul>
       </section>
 
@@ -1790,7 +1731,7 @@ body {
           <tbody>
             <tr><td>Today</td><td>Notices → session strip → exercise card → rest of the plan → add an exercise → done exercises → session note</td><td>Strip above two columns: the exercise card left; the plan, the add field, the done exercises and the session note right</td></tr>
             <tr><td>History</td><td>Hero → metrics → filters → chronological cards</td><td>Summary and filters above a two-up session grid; detail uses master/detail</td></tr>
-            <tr><td>Progress</td><td>Hero → tabs for overview/exercise</td><td>Metric rail → heatmap → exercise analysis beside aggregate story</td></tr>
+            <tr><td>Progress</td><td>Heading card → tabs Exercises and Overview</td><td>Heading card → the exercises beside the overview</td></tr>
             <tr><td>Plans</td><td>Template list and editor as sequential states</td><td>Master/detail workspace; exercise cards may flow two-up</td></tr>
             <tr><td>Settings</td><td>Account, preferences, tools, AI access stacked</td><td>Grouped cards in a scan-friendly workspace</td></tr>
             <tr><td>Admin / Backups</td><td>High-consequence tools stacked with notices</td><td>Actions separated from records and status panels</td></tr>
@@ -1846,7 +1787,6 @@ body {
             <tr><td><code>Chk</code></td><td>Label, bindable checked state, disabled state, change callback</td><td>Boolean tracking/preferences with a full-row hit target</td></tr>
             <tr><td><code>StepperPill</code></td><td>Numeric value, increment/decrement behavior, bounds, unit/label</td><td>Fast gym-floor entry; buttons and direct input remain available</td></tr>
             <tr><td><code>Spill / SetPillList</code></td><td><code>sm | xs</code>, set modes, grouping, PR state</td><td>Dense read-only set history; editing uses explicit controls</td></tr>
-            <tr><td><code>PRRow / RPill</code></td><td>Gold/sage record tone; rep and weight values</td><td>Milestones and rep-specific performance summaries</td></tr>
             <tr><td><code>Logo</code></td><td>Size with derived or explicit radius/font size; accessible label</td><td>Same mark in app bar, side rail, login, and install assets</td></tr>
             <tr><td><code>BottomNav / SideNav</code></td><td>Shared navigation items and active-route logic</td><td>Mutually exclusive responsive navigation frames</td></tr>
             <tr><td><code>DesktopTopBar</code></td><td>Title, optional italic subtitle, actions slot</td><td>Desktop page context; does not duplicate the route hero</td></tr>
@@ -1862,10 +1802,10 @@ body {
           <thead><tr><th>Layer</th><th>Canonical source</th><th>Responsibilities</th></tr></thead>
           <tbody>
             <tr><td>Tokens and reset</td><td><code>client/src/app.css</code></td><td>Theme values, safe areas, base typography, global input safeguards</td></tr>
-            <tr><td>UI primitives</td><td><code>lib/components/ui/</code></td><td>Btn, Card, Chip, Badge, Chk, Spill, SetPillList, StepperPill, PageHero, SegmentedTabs, BottomNav, MetricTile, PRRow, RPill, Logo, MasterDetail, Notice</td></tr>
+            <tr><td>UI primitives</td><td><code>lib/components/ui/</code></td><td>Btn, Card, Chip, Badge, Chk, Spill, SetPillList, StepperPill, PageHero, SegmentedTabs, BottomNav, MetricTile, Logo, MasterDetail, Notice</td></tr>
             <tr><td>Global overlays</td><td><code>ConfirmHost</code>, <code>WhatsNewHost</code></td><td>Application-level modal hosts and their stores</td></tr>
             <tr><td>Shell</td><td><code>lib/components/shell/</code></td><td>AppBar, DesktopTopBar, SideNav, shared navigation and theme logic</td></tr>
-            <tr><td>Data visualisation</td><td><code>lib/progress/charting.ts</code></td><td>Chart.js colours, grid, labels, theme observation</td></tr>
+            <tr><td>Figures of Progress</td><td><code>lib/progress/figures.ts</code></td><td>Everything Progress works out from the listed sessions</td></tr>
             <tr><td>Desktop compositions</td><td><code>lib/components/*/*Desktop.svelte</code></td><td>Route-specific density and pane arrangements</td></tr>
             <tr><td>Responsive switch</td><td><code>lib/stores/viewport.ts</code> + shell CSS</td><td>Single shared <code>1024px</code> boundary</td></tr>
           </tbody>

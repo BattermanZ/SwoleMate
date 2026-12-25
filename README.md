@@ -25,7 +25,7 @@ SwoleMate is built for the gym floor, not for filling in a spreadsheet afterward
 - Phone-first session logging: exercises, sets, timed sets with countdown timers, a rest timer that starts by itself, notes, per-side weights, optional equipment settings.
 - Plans: ordered lists of exercises you can start a session from and log through one exercise at a time.
 - History with full session detail, including editable start/end times, notes, and rating.
-- Progress overview: recent PRs, recent bests, timed records, exercise focus, and trends, with charts.
+- Progress: every exercise with its trend (up, holding or down), its own page with a chart and every session, a training calendar, the last 30 days against the 30 before, and your newest bests.
 - Optional offline logging on the Today page (local-first queue that syncs once you're back online).
 - Automatic weekly backups with a retention policy, plus admin-triggered manual backups and restore.
 - Admin-only user management, so one person can run it for a household without giving everyone admin rights.

@@ -4,11 +4,12 @@
 //! same best set. The count comes from `GET /api/exercises/standing/{name}`,
 //! which reads every earlier session of the exercise under the one rule for
 //! names: capitals and spaces at the ends make no difference, anything else
-//! does. The list of names, "last time" and the Progress answers that take a
-//! name follow the same rule.
+//! does. The list of names, "last time" and the agent door's answers about one
+//! exercise follow the same rule.
 //!
 //! `exercise_page/mod.rs` holds the tests of the exercise's page and of the agent
-//! door's `get_exercise_figures`, which read the same sessions.
+//! door's `get_exercise_figures`, which read the same sessions, and
+//! `exercise_list/mod.rs` those of the list Progress opens on.
 //!
 //! Every row here is invented.
 
@@ -310,8 +311,64 @@ macro_rules! standing {
     };
 }
 
+/// Another account, signed in: its cookie.
+macro_rules! second_account {
+    ($app:expr, $admin:expr) => {{
+        let first = ["second", "account", "first", "word"].join("-");
+        let changed = ["second", "account", "changed", "word"].join("-");
+        let (status, body) = call!(
+            $app,
+            $admin,
+            post,
+            "/api/admin/users",
+            json!({ "username": "second", "password": first, "role": "user" })
+        );
+        assert_eq!(status, 201, "{body}");
+        sign_in!($app, "second", first, changed)
+    }};
+}
+
+/// Calls a tool of the agent door with a token that may read the figures.
+macro_rules! door {
+    ($app:expr, $cookie:expr, $method:expr, $params:expr) => {{
+        let (status, created) = call!(
+            $app,
+            $cookie,
+            post,
+            "/api/mcp/tokens",
+            json!({ "name": "Door", "scopes": ["workouts.read", "progress.read"], "expires_in_days": 30 })
+        );
+        assert_eq!(status, 201, "{created}");
+        let resp = send!(
+            $app,
+            test::TestRequest::post()
+                .uri("/mcp")
+                .insert_header((
+                    actix_web::http::header::AUTHORIZATION,
+                    format!("Bearer {}", created["token"].as_str().expect("token")),
+                ))
+                .set_json(json!({ "jsonrpc": "2.0", "id": 1, "method": $method, "params": $params }))
+        );
+        assert_eq!(resp.status(), 200);
+        serde_json::from_slice::<Value>(&test::read_body(resp).await).expect("json")
+    }};
+}
+
+/// What a tool of the agent door answers.
+macro_rules! door_answer {
+    ($app:expr, $cookie:expr, $tool:expr, $arguments:expr) => {{
+        let call = json!({ "name": $tool, "arguments": $arguments });
+        let answer = door!($app, $cookie, "tools/call", call);
+        assert!(answer["error"].is_null(), "{}: {answer}", $tool);
+        answer["result"]["structuredContent"].clone()
+    }};
+}
+
 /// The page of one exercise. After the macros above, which it uses.
 mod exercise_page;
+
+/// The list of every exercise, which Progress opens on.
+mod exercise_list;
 
 /// Five sessions end on 30 kg x 12, under three spellings of the name that
 /// differ by capitals and by spaces at the ends. A name that differs by an
@@ -456,8 +513,8 @@ async fn an_exercise_with_no_set_is_not_a_session() {
     );
 }
 
-/// Weight per side counts twice, and left and right apart are added up, as
-/// Progress adds them up. The best set comes back the way it was logged.
+/// Weight per side counts twice, and left and right apart are added up. The
+/// best set comes back the way it was logged.
 #[actix_web::test]
 async fn per_side_weights_are_compared_in_all_and_shown_as_logged() {
     let _env = ScratchEnv::new();
@@ -720,18 +777,15 @@ async fn last_time_and_progress_find_an_exercise_under_any_of_its_spellings() {
             "last time of {asked:?}: {last}"
         );
 
-        let history = read!(app, cookie, format!("/api/progress/exercise/{name}"));
+        let arguments = json!({ "exercise_type": asked });
+        let history = door_answer!(app, cookie, "get_exercise_progress", arguments);
         assert_eq!(
             history.as_array().expect("history").len(),
             2,
             "history of {asked:?}: {history}"
         );
 
-        let volume = read!(
-            app,
-            cookie,
-            format!("/api/progress/volume?exercise_type={name}")
-        );
+        let volume = door_answer!(app, cookie, "get_volume_stats", arguments);
         assert_eq!(
             volume["personal_records"]["all_time_max_weight"], 62.5,
             "volume of {asked:?}: {volume}"
@@ -739,10 +793,10 @@ async fn last_time_and_progress_find_an_exercise_under_any_of_its_spellings() {
     }
 }
 
-/// The records Progress lists name an exercise once, under the spelling used
+/// The records the agent door lists name an exercise once, under the spelling used
 /// most recently, whatever spelling each record was logged under.
 #[actix_web::test]
-async fn the_records_of_progress_show_the_latest_spelling() {
+async fn the_records_of_the_agent_door_show_the_latest_spelling() {
     let _env = ScratchEnv::new();
     let (_db, app, cookie) = signed_in_app!();
 
@@ -759,7 +813,7 @@ async fn the_records_of_progress_show_the_latest_spelling() {
         );
     }
 
-    let overview = read!(app, cookie, "/api/progress/overview");
+    let overview = door_answer!(app, cookie, "get_progress_overview", json!({}));
     for list in ["recent_prs", "recent_bests"] {
         let events = overview[list].as_array().expect("events");
         assert!(events.len() >= 2, "{list}: {overview}");

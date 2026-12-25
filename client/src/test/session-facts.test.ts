@@ -83,7 +83,7 @@ describe('session facts', () => {
 		});
 	});
 
-	it('starts the last 30 days where Progress does: at midnight, 29 days before today', () => {
+	it('starts the last 30 days at midnight, 29 days before today', () => {
 		// Times of this device, as the page reads them.
 		const now = new Date(2026, 5, 10, 12, 0).getTime();
 		const startingAt = (...at: [number, number, number, number, number]): Workout => ({

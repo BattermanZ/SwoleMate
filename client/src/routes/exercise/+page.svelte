@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
-	import { navigating } from '$app/state';
 	import BestSetChart from '$lib/components/exercise/BestSetChart.svelte';
-	import ExerciseMessage from '$lib/components/exercise/ExerciseMessage.svelte';
 	import ExerciseSessions from '$lib/components/exercise/ExerciseSessions.svelte';
+	import PageMessage from '$lib/components/shell/PageMessage.svelte';
 	import { Btn, Card, MetricTile, PageHero } from '$lib/components/ui';
 	import { CHART_SESSIONS } from '$lib/exercises/bestSetLine';
 	import { sessionsText, trendWords } from '$lib/exercises/trend';
+	import { reloading } from '$lib/reloading.svelte';
 	import { dayAndYearLabel } from '$lib/today/format';
 	import { standingSetText } from '$lib/today/standing';
 	import type { ExercisePage } from '$lib/types';
@@ -32,32 +31,7 @@
 		return `${sessionsText(count)} tracked something else and ${count === 1 ? 'is' : 'are'} not in the figures above.`;
 	}
 
-	let trying = $state(false);
-	async function tryAgain() {
-		trying = true;
-		try {
-			await invalidateAll();
-		} finally {
-			trying = false;
-		}
-	}
-
-	// SvelteKit loads a page when the pointer rests on its link, and hands a
-	// failure from then to the tap that comes later, when the connection may be
-	// back. Such a failure is asked about again before it is shown, a moment
-	// after the page has come: SvelteKit drops the end of its own work, such as
-	// the scroll to the top, when it is asked during it.
-	const OLD_MS = 2000;
-	const MOMENT_MS = 50;
-	let old = $derived(data.state === 'failed' && Date.now() - (data.failedAt ?? 0) > OLD_MS);
-	$effect(() => {
-		if (!old) return;
-		const soon = setTimeout(() => {
-			// Asking now would take the place of a page the person has tapped since.
-			if (!navigating.to) void tryAgain();
-		}, MOMENT_MS);
-		return () => clearTimeout(soon);
-	});
+	const reload = reloading(() => data.failedAt);
 </script>
 
 {#if exercise?.tracked && exercise.best && exercise.latest}
@@ -105,19 +79,23 @@
 		</div>
 	</div>
 {:else if exercise}
-	<ExerciseMessage heading={exercise.name} sub={subOf(exercise)}>
+	<PageMessage kicker="► Exercise" heading={exercise.name} sub={subOf(exercise)}>
 		<p>A session shows here once it has ended with at least one set of this exercise.</p>
-	</ExerciseMessage>
+	</PageMessage>
 {:else if data.state === 'on-device'}
-	<ExerciseMessage heading={data.name ?? data.asked} sub="Not sent to the server yet">
+	<PageMessage
+		kicker="► Exercise"
+		heading={data.name ?? data.asked}
+		sub="Not sent to the server yet"
+	>
 		<p>
 			The session with this exercise is still on this device. It shows here once it has ended and
 			been sent.
 		</p>
-	</ExerciseMessage>
+	</PageMessage>
 {:else if data.state === 'failed'}
-	<ExerciseMessage heading="Exercise">
-		{#if trying || old}
+	<PageMessage kicker="► Exercise" heading="Exercise">
+		{#if reload.loading}
 			<p>Loading…</p>
 		{:else}
 			<p role="alert">
@@ -125,12 +103,14 @@
 			</p>
 		{/if}
 		{#snippet actions()}
-			<Btn variant="primary" size="sm" disabled={trying} onclick={tryAgain}>Try again</Btn>
+			<Btn variant="primary" size="sm" disabled={reload.asked} onclick={reload.tryAgain}
+				>Try again</Btn
+			>
 			<Btn variant="soft" size="sm" href="/progress">Back to Progress</Btn>
 		{/snippet}
-	</ExerciseMessage>
+	</PageMessage>
 {:else}
-	<ExerciseMessage heading="No such exercise.">
+	<PageMessage kicker="► Exercise" heading="No such exercise.">
 		<p>
 			{data.asked.trim()
 				? `Nothing is logged under “${data.asked.trim()}”.`
@@ -139,7 +119,7 @@
 		{#snippet actions()}
 			<Btn variant="soft" size="sm" href="/progress">Back to Progress</Btn>
 		{/snippet}
-	</ExerciseMessage>
+	</PageMessage>
 {/if}
 
 <style>
