@@ -98,13 +98,13 @@
 		try {
 			const read = await Promise.all(asked.map((plan) => readPlan(plan.id)));
 			if (away) return;
-			const news = whatIsNew(asked, read);
+			const news = correctTheList(asked, read);
 			if (news) {
 				void say(news.strong, news.text);
 				return;
 			}
 			const sources = read.filter((plan) => plan !== null);
-			starter?.start(mergeOfPlans(sources.map((plan) => savedPlanOf(plan).content)));
+			void starter?.start(mergeOfPlans(sources.map((plan) => savedPlanOf(plan).content)));
 		} catch (e) {
 			if (!away) void say('The plans could not be read.', whyOf(e));
 		} finally {
@@ -117,7 +117,7 @@
 	 * number of exercises by now, and says so. The person sees the count of
 	 * what the editor will show before going on.
 	 */
-	function whatIsNew(asked: WorkoutTemplate[], read: Array<WorkoutTemplateDetail | null>) {
+	function correctTheList(asked: WorkoutTemplate[], read: Array<WorkoutTemplateDetail | null>) {
 		const deleted = asked.filter((_, at) => read[at] === null);
 		const resized = read
 			.filter((plan) => plan !== null)

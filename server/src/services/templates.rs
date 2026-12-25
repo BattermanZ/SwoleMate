@@ -22,8 +22,9 @@ pub async fn get_template(
     db.get_workout_template(user_id, template_id).await
 }
 
-/// Saves a new plan, for the web route and every tool of the agent door alike:
-/// the rules for a plan are checked here, once, before anything is written. With a key, a plan sent twice is saved once.
+/// Saves a new plan, for the web route and every tool of the agent door that
+/// makes one: the rules for a plan are checked here, once, before anything is
+/// written. With a key, a plan sent twice is saved once.
 pub async fn create_template(
     db: &Database,
     user_id: i64,

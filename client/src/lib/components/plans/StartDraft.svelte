@@ -3,7 +3,7 @@
 	import { draftAddress, planAddress } from '$lib/plans/address';
 	import type { PlanDraft } from '$lib/plans/draft';
 	import { dropDraft, readDraft } from '$lib/plans/draftStore';
-	import { handOver } from '$lib/plans/startDraft';
+	import { forgetHandedDraft, handOver } from '$lib/plans/handOver';
 	import DraftQuestion from './DraftQuestion.svelte';
 
 	/**
@@ -22,11 +22,21 @@
 	/** The draft that was made, and the unsaved work in its way. */
 	let asking = $state.raw<{ made: PlanDraft; other: PlanDraft } | null>(null);
 
-	export function start(made: PlanDraft) {
-		if (accountId === null) return;
+	/** The editor is on its way. A second tap must not ask about the draft it opens on. */
+	let opening = false;
+
+	export async function start(made: PlanDraft) {
+		if (accountId === null || opening) return;
 		const other = handOver(accountId, made);
 		asking = other ? { made, other } : null;
-		if (!other) void goto(planAddress(null));
+		if (other) return;
+		opening = true;
+		try {
+			await goto(planAddress(null));
+		} finally {
+			opening = false;
+			forgetHandedDraft(made);
+		}
 	}
 
 	function resume() {
@@ -35,7 +45,7 @@
 		// The work asked about can be gone by now, saved by an answer that came
 		// late. There is nothing to resume: on with the new draft.
 		if (readDraft(accountId)?.draftId !== other.draftId) {
-			start(made);
+			void start(made);
 			return;
 		}
 		asking = null;
@@ -46,7 +56,7 @@
 		if (!asking || accountId === null) return;
 		dropDraft(accountId, asking.other.draftId);
 		// Another tab may have put its own work there meanwhile: asked again.
-		start(asking.made);
+		void start(asking.made);
 	}
 </script>
 

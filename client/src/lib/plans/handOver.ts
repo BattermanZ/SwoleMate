@@ -22,6 +22,14 @@ export function handOver(accountId: number, draft: PlanDraft): PlanDraft | null 
 	return null;
 }
 
+/**
+ * The way to the editor is over. A draft nobody took was left behind: the
+ * person went to another page before the editor opened.
+ */
+export function forgetHandedDraft(draft: PlanDraft) {
+	if (handed?.draft === draft) handed = null;
+}
+
 /** The draft the device could not take, for the editor that opens now. Given once. */
 export function takeHandedDraft(accountId: number): PlanDraft | null {
 	const waiting = handed;

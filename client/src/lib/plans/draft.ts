@@ -223,9 +223,31 @@ export function requestOf(content: PlanContent): CreateWorkoutTemplateRequest {
 	};
 }
 
-/** Whether two plans would be saved as the same plan. */
+/**
+ * A note as the editor's one-line field shows it. A note written on Today can
+ * hold several lines, and such a field drops the breaks: "Feet high" and "Slow
+ * down" would be saved as "Feet highSlow down" at the first letter typed.
+ */
+export function noteOnOneLine(notes: string): string {
+	return notes.replace(/\s*[\r\n]\s*/g, ' ');
+}
+
+/**
+ * Whether two plans read the same in the editor. A note that differs only in
+ * its line breaks does: nobody sees or edits them there.
+ */
 export function sameContent(a: PlanContent, b: PlanContent): boolean {
-	return JSON.stringify(requestOf(a)) === JSON.stringify(requestOf(b));
+	const asShown = (content: PlanContent) =>
+		JSON.stringify(
+			requestOf({
+				...content,
+				exercises: content.exercises.map((exercise) => ({
+					...exercise,
+					notes: noteOnOneLine(exercise.notes)
+				}))
+			})
+		);
+	return asShown(a) === asShown(b);
 }
 
 /**
@@ -369,7 +391,7 @@ export function marksOf(refusals: Refusal[], content: PlanContent): Mark[] {
  */
 export function afterSaving(draft: PlanDraft, sent: PlanDraft, saved: SavedPlan): PlanDraft | null {
 	if (!cameBackChanged(sent, saved) && sameContent(draft, sent)) return null;
-	return { ...draft, saved: withLinesOf(saved, sent), sent: null };
+	return { ...draft, saved: withLinesOf(saved, sent), sent: null, from: undefined };
 }
 
 /**

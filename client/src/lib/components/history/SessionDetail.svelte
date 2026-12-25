@@ -80,7 +80,7 @@
 	/** Opens the editor on an unsaved plan with what was done in this session. */
 	function saveAsPlan() {
 		if (refusedOffline('a plan is written and saved online.')) return;
-		starter?.start(planOfSession(session));
+		void starter?.start(planOfSession(session));
 	}
 
 	function editTimes() {
@@ -124,9 +124,10 @@
 	{/if}
 	{#if session.notes}<p class="note">{session.notes}</p>{/if}
 	<div class="actions">
-		<Btn variant="soft" size="sm" onclick={saveAsPlan} disabled={deleting}>Save as plan</Btn>
-		<!-- A running session gets its end from "End session" on Today. -->
+		<!-- A running session gets its end from "End session" on Today, and it is
+		     no plan yet: more exercises may follow. -->
 		{#if !running}
+			<Btn variant="soft" size="sm" onclick={saveAsPlan} disabled={deleting}>Save as plan</Btn>
 			<Btn variant="soft" size="sm" onclick={editTimes} disabled={deleting}>Edit times</Btn>
 		{/if}
 		<Btn variant="danger" size="sm" onclick={remove} disabled={deleting}>

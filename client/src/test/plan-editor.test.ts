@@ -1432,7 +1432,7 @@ describe('"Duplicate"', () => {
 
 		await fireEvent.click(duplicateButton());
 
-		expect(goto).toHaveBeenLastCalledWith('/templates/new');
+		await waitFor(() => expect(goto).toHaveBeenLastCalledWith('/templates/new'));
 		await view.rerender({ target: 'new', accountId: ME });
 		expect(screen.getByRole('heading', { name: 'New plan from a copy' })).toBeInTheDocument();
 		expect(planName()).toHaveValue('Full body A (copy)');
@@ -1462,6 +1462,7 @@ describe('"Duplicate"', () => {
 	it('the copy stays as it was made when the plan is changed or deleted afterwards', async () => {
 		const view = await openSaved();
 		await fireEvent.click(duplicateButton());
+		await waitFor(() => expect(goto).toHaveBeenLastCalledWith('/templates/new'));
 		const made = readDraft(ME);
 		view.unmount();
 
@@ -1485,7 +1486,7 @@ describe('"Duplicate"', () => {
 		await type(planName(), 'Full body B');
 
 		await fireEvent.click(duplicateButton());
-		const dialog = screen.getByRole('dialog', { name: 'You have an unsaved plan' });
+		const dialog = await screen.findByRole('dialog', { name: 'You have an unsaved plan' });
 		expect(dialog).toHaveTextContent('Full body B, 3 exercises');
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 		expect(readDraft(ME)?.name).toBe('Full body B');
@@ -1494,7 +1495,7 @@ describe('"Duplicate"', () => {
 
 		await fireEvent.click(duplicateButton());
 		await fireEvent.click(
-			screen.getByRole('button', { name: 'Discard it and copy the saved plan' })
+			await screen.findByRole('button', { name: 'Discard it and copy the saved plan' })
 		);
 		expect(goto).toHaveBeenLastCalledWith('/templates/new');
 		expect(readDraft(ME)).toMatchObject({ name: 'Full body A (copy)', saved: null });
@@ -1505,26 +1506,53 @@ describe('"Duplicate"', () => {
 		await type(planName(), 'Full body B');
 		await fireEvent.click(duplicateButton());
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Resume it' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Resume it' }));
 
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(planName()).toHaveValue('Full body B');
 		expect(readDraft(ME)?.name).toBe('Full body B');
 	});
 
-	it('copies the plan as it is saved now, once the editor knows it was changed somewhere else', async () => {
-		api.updateWorkoutTemplate.mockRejectedValue(changedElsewhere(fullBody(8, 'Full body, newer')));
+	it('copies the plan as it is saved now, when it was changed somewhere else meanwhile', async () => {
 		await openSaved();
-		await type(planName(), 'Full body B');
-		await fireEvent.click(saveButton());
-		await screen.findByText(/changed somewhere else after you started/);
+		api.getWorkoutTemplate.mockResolvedValue(fullBody(8, 'Full body, newer'));
 
 		await fireEvent.click(duplicateButton());
-		await fireEvent.click(
-			screen.getByRole('button', { name: 'Discard it and copy the saved plan' })
-		);
 
+		await waitFor(() => expect(goto).toHaveBeenLastCalledWith('/templates/new'));
 		expect(readDraft(ME)?.name).toBe('Full body, newer (copy)');
+	});
+
+	it('says so when the plan was deleted, or cannot be read', async () => {
+		await openSaved();
+		api.getWorkoutTemplate.mockRejectedValueOnce(noConnection());
+		await fireEvent.click(duplicateButton());
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'The plan could not be duplicated. There is no connection.'
+		);
+		expect(readDraft(ME)).toBeNull();
+
+		api.getWorkoutTemplate.mockRejectedValueOnce(notFound());
+		await fireEvent.click(duplicateButton());
+		await waitFor(() =>
+			expect(screen.getByRole('alert')).toHaveTextContent('This plan was deleted somewhere else.')
+		);
+		expect(readDraft(ME)).toMatchObject({ name: 'Full body A', saved: null });
+	});
+
+	it('makes no copy when the person left before the plan was read', async () => {
+		const answer = pending<WorkoutTemplateDetail>();
+		await openSaved();
+		api.getWorkoutTemplate.mockReturnValue(answer.promise);
+		await fireEvent.click(duplicateButton());
+		expect(saveButton()).toBeDisabled();
+
+		navigationStartsTo('/progress');
+		answer.resolve(fullBody());
+		await settle();
+
+		expect(readDraft(ME)).toBeNull();
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it("asks about another tab's unsaved plan before the copy takes its place", async () => {
@@ -1535,7 +1563,7 @@ describe('"Duplicate"', () => {
 
 		await fireEvent.click(duplicateButton());
 
-		const dialog = screen.getByRole('dialog', { name: 'You have an unsaved plan' });
+		const dialog = await screen.findByRole('dialog', { name: 'You have an unsaved plan' });
 		expect(dialog).toHaveTextContent('Leg day, 0 exercises');
 		expect(readDraft(ME)).toEqual(theirs);
 		await fireEvent.click(
@@ -1569,10 +1597,13 @@ describe('"Duplicate"', () => {
 			throw new DOMException('full', 'QuotaExceededError');
 		});
 		try {
+			// As in the app: `goto` is over once the page it leads to is drawn.
+			goto.mockImplementationOnce(async () => {
+				await view.rerender({ target: 'new', accountId: ME });
+			});
 			await fireEvent.click(duplicateButton());
-			await view.rerender({ target: 'new', accountId: ME });
 
-			expect(planName()).toHaveValue('Full body A (copy)');
+			await waitFor(() => expect(planName()).toHaveValue('Full body A (copy)'));
 			expect(state()).toHaveTextContent(
 				'Not saved yet. This phone could not keep it: save before you leave'
 			);
@@ -1655,6 +1686,10 @@ describe('A note of several lines', () => {
 
 		await type(note, `${note.value}!`);
 		expect(readDraft(ME)?.exercises[0].notes).toBe('Feet high Slow down!');
+
+		// Put back, it reads as it did when the plan was opened.
+		await type(note, 'Feet high Slow down');
+		expect(state()).toHaveTextContent('No changes');
 	});
 });
 

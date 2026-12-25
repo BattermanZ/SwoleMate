@@ -44,7 +44,6 @@
 		type DraftExercise,
 		type DraftSource,
 		type Mark,
-		type PlanContent,
 		type PlanDraft,
 		type Refusal,
 		type SavedPlan,
@@ -55,7 +54,7 @@
 	import { copyOfPlan } from '$lib/plans/madeFrom';
 	import { focusArrow } from '$lib/plans/moveFocus';
 	import { ANOTHER_ACCOUNT, anotherAccountThan, whyOf } from '$lib/plans/requests';
-	import { takeHandedDraft } from '$lib/plans/startDraft';
+	import { takeHandedDraft } from '$lib/plans/handOver';
 	import { isNetworkFailure } from '$lib/today/controller/utils';
 	import type { WorkoutTemplateDetail } from '$lib/types';
 	import AddExercise from './AddExercise.svelte';
@@ -99,6 +98,8 @@
 	let heldBack = $state(false);
 	let justSaved = $state(false);
 	let saving = $state(false);
+	/** The plan is being read for its copy. */
+	let copying = $state(false);
 	let working = $state(false);
 	/**
 	 * `says`: where the text says the plan is, on this phone or on this screen
@@ -178,6 +179,7 @@
 		keptOnDevice = true;
 		heldBack = false;
 		saving = false;
+		copying = false;
 		leaving = false;
 		away = false;
 
@@ -397,7 +399,7 @@
 	// ── Saving ──────────────────────────────────────────────────────────────
 
 	async function save() {
-		if (!draft || saving || offline) return;
+		if (!draft || saving || copying || offline) return;
 		// Another account signed in from another tab of this browser: the
 		// request would go out as that account.
 		if (anotherAccountHere()) {
@@ -604,29 +606,53 @@
 	let starter = $state<StartDraft | null>(null);
 
 	/**
-	 * Opens the editor on a copy of the plan as it is saved, not saved itself.
-	 * Unsaved changes to the plan are asked about first, as any unsaved work.
+	 * Opens the editor on a copy of the plan, not saved itself. The plan is read
+	 * again for it: it may have been changed somewhere else since it was opened
+	 * here. Unsaved changes are asked about first, as any unsaved work.
 	 */
-	function duplicate() {
-		if (!draft?.saved || saving || working) return;
-		if (work && !onDevice) {
-			// The question would be about what the device holds, and these
-			// changes are not there: they would go without a word.
-			notice = {
-				strong: 'Save or discard your changes first.',
-				text: '“Duplicate” copies the plan as it was last saved.'
-			};
-			bringNoticesIntoView();
-			return;
-		}
+	async function duplicate() {
+		if (!draft?.saved || saving || copying || working) return;
+		if (changesOnlyHere()) return;
 		if (anotherAccountHere()) {
 			notice = { strong: ANOTHER_ACCOUNT, text: 'Nothing was copied.' };
 			bringNoticesIntoView();
 			return;
 		}
+		const token = opening;
+		const here = stillOn(draft.saved.id);
+		copying = true;
 		notice = null;
-		const saved = movedOn ?? draft.saved;
-		starter?.start(copyOfPlan($state.snapshot(saved.content) as PlanContent));
+		try {
+			const current = savedPlanOf(await getWorkoutTemplate(draft.saved.id));
+			// Something can have been typed while the plan was read.
+			if (!here() || changesOnlyHere()) return;
+			void starter?.start(copyOfPlan(current.content));
+		} catch (e) {
+			if (!here()) return;
+			if (isApiError(e) && e.status === 404) {
+				planVanished();
+				return;
+			}
+			notice = { strong: 'The plan could not be duplicated.', text: whyOf(e) };
+			bringNoticesIntoView();
+		} finally {
+			if (token === opening) copying = false;
+		}
+	}
+
+	/**
+	 * Whether there are changes the device does not hold, and says so. The
+	 * question about unsaved work is about what the device holds: these would
+	 * go without a word.
+	 */
+	function changesOnlyHere(): boolean {
+		if (!work || onDevice) return false;
+		notice = {
+			strong: 'Save or discard your changes first.',
+			text: '“Duplicate” copies the plan as it was last saved.'
+		};
+		bringNoticesIntoView();
+		return true;
 	}
 
 	async function deletePlan() {
@@ -1023,13 +1049,18 @@
 
 		{#if draft.saved}
 			<div class="chips">
-				<Btn variant="soft" size="sm" disabled={working || saving || offline} onclick={duplicate}>
+				<Btn
+					variant="soft"
+					size="sm"
+					disabled={working || saving || copying || offline}
+					onclick={duplicate}
+				>
 					Duplicate
 				</Btn>
 				<Btn
 					variant="danger"
 					size="sm"
-					disabled={working || offline}
+					disabled={working || copying || offline}
 					onclick={() => (confirming = 'delete')}
 				>
 					Delete plan
@@ -1062,7 +1093,7 @@
 			<Btn variant="soft" size="sm" disabled={saving} onclick={cancel}>
 				{work || !draft.saved ? 'Cancel' : 'Close'}
 			</Btn>
-			<Btn variant="primary" size="sm" disabled={saving || offline} onclick={save}>
+			<Btn variant="primary" size="sm" disabled={saving || copying || offline} onclick={save}>
 				{saving ? 'Saving…' : 'Save plan'}
 			</Btn>
 		</SaveBar>

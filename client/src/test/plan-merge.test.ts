@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // with an unsaved plan. The API is the seam: each test gives the server's answer.
 
 const api = vi.hoisted(() => ({
+	getExerciseTypes: vi.fn(async () => [] as string[]),
 	createWorkoutTemplate: vi.fn(),
 	deleteWorkoutTemplate: vi.fn(),
 	getWorkoutTemplate: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('$lib/auth', async () => {
 });
 
 import { ApiError } from '$lib/api';
+import PlanEditor from '$lib/components/plans/PlanEditor.svelte';
 import { setActiveUserId } from '$lib/auth/scope';
 import { blankExercise, newDraft, type PlanDraft } from '$lib/plans/draft';
 import { keepDraft, readDraft } from '$lib/plans/draftStore';
@@ -153,7 +155,11 @@ describe('Picking the plans', () => {
 	});
 
 	it('says so when there are not two plans to merge, or none could be loaded', () => {
-		show(legDay()).unmount();
+		const none = show();
+		expect(
+			screen.getByText('You have no plan yet. A merge takes two or more.')
+		).toBeInTheDocument();
+		none.unmount();
 		show(legDay());
 		expect(screen.getByText('You have one plan. A merge takes two or more.')).toBeInTheDocument();
 
@@ -313,16 +319,28 @@ describe('Going on to the editor', () => {
 	});
 
 	it('a source changed or deleted afterwards leaves the draft as it was made', async () => {
-		show(legDay(), pushDay());
+		const page = show(legDay(), pushDay());
 		await pickAll('Leg day', 'Push day');
 		await fireEvent.click(go());
 		await waitFor(() => expect(goto).toHaveBeenCalled());
-		const made = JSON.stringify(readDraft(ME));
+		page.unmount();
 
-		server.get(1)!.exercises[0].exercise_type = 'Hack squat';
+		server.set(1, detail(1, 'Leg day, new', ['Hack squat']));
 		server.delete(2);
+		render(PlanEditor, { props: { target: 'new', accountId: ME } });
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
-		expect(JSON.stringify(readDraft(ME))).toBe(made);
+		expect(screen.getByDisplayValue('Leg day + Push day')).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(order()).toEqual([
+			'1. Leg press',
+			'2. Plank',
+			'3. Dumbbell press',
+			'4. Leg press',
+			'5. Dips'
+		]);
+		// What the page announced is what the editor shows.
+		expect(screen.getByText('5 of 64')).toBeInTheDocument();
 	});
 
 	it('"Cancel" goes back to the plans', async () => {

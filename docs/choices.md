@@ -260,9 +260,9 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Other option:** check the rules in the editor too and grey "Save plan" out, which needs the rules written twice.
 - **Ticket:** #34.
 
-## What the editor says when a plan cannot be loaded, saved or deleted
+## What the editor says when a plan cannot be loaded, saved, duplicated or deleted
 
-- **What you see:** each of these stands at the top of the editor and leaves your draft as it was. With no connection at the save: "**The plan could not be saved: there is no connection.** It is kept on this phone. Save it again when you are back online." For any other failure of a save: "**The plan could not be saved.**", then the server's sentence when it sent one, then "It is kept on this phone." A plan that does not open: "**This plan could not be loaded.**", then the reason, with "Try again" and "Back to your plans". "**The plan could not be deleted.**", followed by the reason, "There is no connection." when that is it. An address that names no plan says "This address names no plan." with a link back to your plans. A new plan the phone cannot keep says in the bar "**Not saved yet.** This phone could not keep it: save before you leave". A plan already deleted somewhere else when you press "Delete plan" is gone as you asked, and the editor goes back to the list without a message.
+- **What you see:** each of these stands at the top of the editor and leaves your draft as it was. With no connection at the save: "**The plan could not be saved: there is no connection.** It is kept on this phone. Save it again when you are back online." For any other failure of a save: "**The plan could not be saved.**", then the server's sentence when it sent one, then "It is kept on this phone." A plan that does not open: "**This plan could not be loaded.**", then the reason, with "Try again" and "Back to your plans". "**The plan could not be duplicated.**" and "**The plan could not be deleted.**", each followed by the reason, "There is no connection." when that is it. An address that names no plan says "This address names no plan." with a link back to your plans. A new plan the phone cannot keep says in the bar "**Not saved yet.** This phone could not keep it: save before you leave". A plan already deleted somewhere else when you press "Delete plan" is gone as you asked, and the editor goes back to the list without a message.
 - **Chosen:** one sentence for what failed, one for where your plan is now.
 - **Other option:** one general line, "Something went wrong", for all of them.
 - **Ticket:** #34.
@@ -482,14 +482,14 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 
 ## A copy, a merge or a plan from a session, while an unsaved plan is kept
 
-- **What you see:** "Duplicate", "Continue to the editor" on the merge page and "Save as plan" on a session ask "You have an unsaved plan" when the phone keeps one, with "Resume it", "Cancel" and a third button: "Discard it and copy this plan", "Discard it and merge these plans" or "Discard it and use this session". The merge asks at the end, when you have picked the plans, and "Cancel" keeps what you picked. "Duplicate" on a plan with unsaved changes asks about those changes, and its button says "Discard it and copy the saved plan": the copy is made of the plan as it was last saved. When the phone could not keep the changes, "Duplicate" does nothing and says "**Save or discard your changes first.**"
+- **What you see:** "Duplicate", "Continue to the editor" on the merge page and "Save as plan" on a session ask "You have an unsaved plan" when the phone keeps one, with "Resume it", "Cancel" and a third button: "Discard it and copy this plan", "Discard it and merge these plans" or "Discard it and use this session". The merge asks at the end, when you have picked the plans, and "Cancel" keeps what you picked. "Duplicate" on a plan with unsaved changes asks about those changes, and its button says "Discard it and copy the saved plan": the copy is made of the plan as it is saved at that moment, also when it was changed on another device since you opened it. When the phone could not keep the changes, "Duplicate" does nothing and says "**Save or discard your changes first.**"
 - **Chosen:** the question you settled for starting another plan, asked at the moment the new draft would take the place of the old one.
 - **Other option:** ask as soon as you tap "Merge plans". Someone who discards there and then leaves the merge has lost a plan for nothing.
 - **Ticket:** #35.
 
 ## A plan that changes while you pick it for a merge
 
-- **What you see:** "Continue to the editor" reads the picked plans again. When one holds another number of exercises by then, the page stays and says "**“Push day” was changed somewhere else.** It has 6 exercises now. Check the count, then continue." When one was deleted: "**“Push day” was deleted somewhere else.** It is no longer picked. Check the count, then continue." With no connection: "**The plans could not be read.** There is no connection." What you picked stays each time. With fewer than two plans the page says "You have one plan. A merge takes two or more."
+- **What you see:** "Continue to the editor" reads the picked plans again. When one holds another number of exercises by then, the page stays and says "**“Push day” was changed somewhere else.** It has 6 exercises now. Check the count, then continue." When one was deleted: "**“Push day” was deleted somewhere else.** It is no longer picked. Check the count, then continue." With no connection: "**The plans could not be read.** There is no connection." When another account signed in meanwhile: "**Another account is signed in on this browser.** Nothing was merged." What you picked stays each time. With fewer than two plans the page says "You have one plan. A merge takes two or more."
 - **Chosen:** the count you saw is always the count the editor opens with.
 - **Other option:** open the editor at once with the newer plan, and a count you had not seen.
 - **Ticket:** #35.
@@ -499,4 +499,25 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **What you see:** a merge is named after its plans, "Push day + Leg day", as in the prototype. With long names that can pass the 120 characters a name may have, and "Save plan" then asks for a shorter one. A plan from a session is named "Sun 20 Dec session", and "Mon 3 Nov 2025 session" for an earlier year, as History writes its days. It takes the notes you wrote on the exercises along, as "Save as plan" always did, under "Note for next time". The note on the whole session stays with the session.
 - **Chosen:** as above. The year keeps two sessions of the same day in different years apart.
 - **Other option:** leave the notes out, because some speak of that one day.
+- **Ticket:** #35.
+
+## "Save as plan" on a session that still runs
+
+- **What you see:** a session has "Save as plan" once it has ended. While it runs, its page in History shows "Delete" only.
+- **Chosen:** a plan made halfway holds only the exercises done so far.
+- **Other option:** keep the button on a running session too, as "Save as template" was.
+- **Ticket:** #35.
+
+## A note of several lines in a plan
+
+- **What you see:** the note of an exercise is one line in the plan editor. A note of several lines, written on Today, shows there with a space where each line ended. Your line breaks stay as long as you do not change that note. Once you change it, it is saved as one line. Before, the last word of a line and the first of the next ran together.
+- **Chosen:** the one-line field of the prototype.
+- **Other option:** a field that grows with the note and keeps its lines.
+- **Ticket:** #35.
+
+## What an old page says after an update
+
+- **What you see:** when the app was updated while you had it open, "Duplicate" or "Save as plan" on the old page can answer "SwoleMate has nothing at this address. If this page was open since before an update, load it again." You stay signed in.
+- **Chosen:** as above. Without it the old page would sign you out.
+- **Other option:** keep the two old addresses for a while after the update.
 - **Ticket:** #35.

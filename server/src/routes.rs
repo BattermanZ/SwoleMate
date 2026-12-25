@@ -491,12 +491,12 @@ pub async fn cancel_workout(
     })))
 }
 
-/// An address the app no longer has, asked for by a page loaded before an
-/// update. Without this answer the agent door gives its own, 401, which the
-/// page takes for signed out.
+/// An address under /api that does not exist, such as one the app no longer has
+/// and a page loaded before an update still asks for. Without this answer the
+/// agent door gives its own, 401, which the page takes for signed out.
 async fn no_such_address() -> HttpResponse {
     HttpResponse::NotFound().json(json!({
-        "error": "The app was updated since this page was loaded. Load the page again."
+        "error": "SwoleMate has nothing at this address. If this page was open since before an update, load it again."
     }))
 }
 

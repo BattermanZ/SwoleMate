@@ -2,7 +2,7 @@
  * The drafts that start from something already there: a copy of a plan, a
  * merge of several, a plan from a session. Each is a plan not saved yet that
  * holds copies of what it was made from, so a later change to a source never
- * reaches it. `startDraft.ts` puts one on the device and opens the editor.
+ * reaches it. `handOver.ts` puts one on the device for the editor.
  */
 
 import { dayAndYearLabel } from '$lib/today/format';

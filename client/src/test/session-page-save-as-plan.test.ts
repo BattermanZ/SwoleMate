@@ -7,15 +7,13 @@ const requests = vi.hoisted(() => vi.fn());
 const goto = vi.hoisted(() => vi.fn(async () => undefined));
 const authStore = vi.hoisted(() => ({ state: null as unknown }));
 
-// No request may leave: a call of any function of the API is counted.
+// No request may leave: a call of any function that sends one is counted.
 vi.mock('$lib/api', async (original) => {
 	const real = await original<typeof import('$lib/api')>();
 	return Object.fromEntries(
 		Object.entries(real).map(([name, value]) => [
 			name,
-			typeof value === 'function' && /^(get|create|update|delete|cancel)/.test(name)
-				? requests
-				: value
+			typeof value === 'function' && !/^(is|set|Api)/.test(name) ? requests : value
 		])
 	);
 });
@@ -30,6 +28,7 @@ vi.mock('$lib/auth', async () => {
 import type { Writable } from 'svelte/store';
 import { newDraft } from '$lib/plans/draft';
 import { keepDraft, readDraft } from '$lib/plans/draftStore';
+import { takeHandedDraft } from '$lib/plans/handOver';
 import type { OpenSession } from '$lib/types';
 import SessionPage from '../routes/workouts/[id]/+page.svelte';
 
@@ -41,7 +40,7 @@ const signedIn = (offline: boolean) =>
 		offline
 	});
 
-function session(): OpenSession {
+function session(running = false): OpenSession {
 	// Noon, so the day is the same in every time zone the tests run in.
 	const start = '2025-11-03T12:00:00Z';
 	const exercise = (id: number, name: string, tracks: string, perSide = false) => ({
@@ -67,8 +66,8 @@ function session(): OpenSession {
 		start_time: start,
 		end_time: '2025-11-03T12:42:00Z',
 		notes: '',
-		running: false,
-		counts: true,
+		running,
+		counts: !running,
 		duration_minutes: 42,
 		exercises: [
 			exercise(1, 'Plank', 'time'),
@@ -123,6 +122,40 @@ describe('"Save as plan" on a session', () => {
 		);
 		expect(goto).toHaveBeenCalledWith('/templates/new');
 		expect(readDraft(ME)?.from).toBe('session');
+	});
+
+	it('is not offered while the session still runs', () => {
+		render(SessionPage, { data: { id: 9, session: session(true), state: 'found' } });
+		expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Save as plan' })).not.toBeInTheDocument();
+	});
+
+	it('a second tap while the editor loads asks nothing about the plan just made', async () => {
+		let arrived: () => void = () => undefined;
+		goto.mockReturnValueOnce(new Promise<undefined>((done) => (arrived = () => done(undefined))));
+		await saveAsPlan();
+		const made = readDraft(ME);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Save as plan' }));
+
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(readDraft(ME)).toEqual(made);
+		expect(goto).toHaveBeenCalledTimes(1);
+		arrived();
+	});
+
+	it('with no room on the phone, a plan the person walked away from is not shown later', async () => {
+		const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new DOMException('full', 'QuotaExceededError');
+		});
+		try {
+			// The way to the editor is given up: the editor never opens.
+			await saveAsPlan();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(takeHandedDraft(ME)).toBeNull();
+		} finally {
+			full.mockRestore();
+		}
 	});
 
 	it('with no connection says so and makes nothing', async () => {
