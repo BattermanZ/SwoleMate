@@ -24,7 +24,12 @@ const addressOf = (asked: string | Asked) =>
 let stored: Map<string, Map<string, Response>>;
 /** What the network answers. Null is no connection. */
 let network: ((address: string) => Response) | null;
-let onFetch: (event: unknown) => void;
+let listeners: Map<string, (event: unknown) => void>;
+
+function reach(address: string): Response {
+	if (!network) throw new TypeError('Failed to fetch');
+	return network(address);
+}
 
 function cacheNamed(name: string) {
 	const entries = stored.get(name) ?? new Map<string, Response>();
@@ -33,6 +38,11 @@ function cacheNamed(name: string) {
 		match: async (asked: string | Asked) => entries.get(addressOf(asked))?.clone(),
 		put: async (asked: string | Asked, response: Response) => {
 			entries.set(addressOf(asked), response);
+		},
+		addAll: async (addresses: string[]) => {
+			const answers = addresses.map((address) => [address, reach(address)] as const);
+			if (answers.some(([, response]) => !response.ok)) throw new TypeError('Request failed');
+			for (const [address, response] of answers) entries.set(address, response);
 		}
 	};
 }
@@ -47,22 +57,36 @@ function answer(text: string, type = 'text/html', status = 200): Response {
 	});
 }
 
-/** What the worker answers to a request, or null when it leaves it to the browser. */
-async function ask(address: string, mode = 'cors'): Promise<string | null> {
+/** Hand the worker an event, and wait until it is done with it. */
+async function send(name: string, event: object): Promise<string | null> {
 	let answered: Promise<Response> | null = null;
-	onFetch({
-		request: { url: ORIGIN + address, method: 'GET', mode } satisfies Asked,
-		respondWith: (response: Promise<Response>) => (answered = response)
+	const kept: Promise<unknown>[] = [];
+	listeners.get(name)?.({
+		...event,
+		respondWith: (response: Promise<Response>) => (answered = response),
+		waitUntil: (work: Promise<unknown>) => kept.push(work)
 	});
-	return answered && (await (answered as Promise<Response>)).text();
+	const text = answered && (await (answered as Promise<Response>)).text();
+	await Promise.all(kept);
+	return text;
 }
+
+/** What the worker answers to a request, or null when it leaves it to the browser. */
+const ask = (address: string, mode = 'cors') =>
+	send('fetch', { request: { url: ORIGIN + address, method: 'GET', mode } satisfies Asked });
 
 const open = (address: string) => ask(address, 'navigate');
 
-beforeEach(() => {
+/** The site with one version out: its page, and its files by their address. */
+const release = (page: string) => (address: string) => {
+	if (address.startsWith('/_app/') || address === '/logo.svg') return answer(address, 'text/plain');
+	return answer(address === '/offline.html' ? 'You are offline' : page);
+};
+
+beforeEach(async () => {
 	stored = new Map();
-	cacheNamed(OWN_CACHE);
-	network = () => answer('the app');
+	listeners = new Map();
+	network = release('the app');
 	runWorker(
 		['/_app/immutable/entry/start.old.js'],
 		['/logo.svg', '/offline.html'],
@@ -70,11 +94,11 @@ beforeEach(() => {
 		'old',
 		{
 			location: { origin: ORIGIN },
-			addEventListener: (name: string, listener: typeof onFetch) => {
-				if (name === 'fetch') onFetch = listener;
-			}
+			addEventListener: (name: string, listener: (event: unknown) => void) =>
+				listeners.set(name, listener)
 		},
 		{
+			keys: async () => [...stored.keys()],
 			open: async (name: string) => cacheNamed(name),
 			match: async (asked: string | Asked) => {
 				for (const name of stored.keys()) {
@@ -83,11 +107,9 @@ beforeEach(() => {
 				}
 			}
 		},
-		async (asked: string | Asked) => {
-			if (!network) throw new TypeError('Failed to fetch');
-			return network(addressOf(asked));
-		}
+		async (asked: string | Asked) => reach(addressOf(asked))
 	);
+	await send('install', {});
 });
 
 describe('the service worker', () => {
@@ -96,35 +118,48 @@ describe('the service worker', () => {
 		expect(await ask('/_app/version.json')).toBeNull();
 	});
 
-	it('opens any page of the app with no connection after a visit with one', async () => {
-		await open('/more');
+	it('opens any page of the app, and any file, with no connection', async () => {
 		network = null;
 		expect(await open('/progress')).toBe('the app');
+		expect(await open('/offline.html')).toBe('You are offline');
+		expect(await ask('/logo.svg')).toBe('/logo.svg');
 	});
 
 	it.each([
 		['an error of the proxy', '/more', () => answer('Bad Gateway', 'text/html', 502)],
-		['a picture', '/logo.svg', () => answer('<svg/>', 'image/svg+xml')],
-		['another page of the static files', '/offline.html', () => answer('You are offline')]
-	])('does not keep %s as the page of the app', async (_, address, other) => {
-		await open('/more');
-		network = other;
-		expect(await open(address)).toBe(await other().text());
+		['a file', '/logo.svg', release('the app')],
+		['a newer page whose files are not here yet', '/more', release('the newer app')]
+	])('does not keep %s as the page of the app', async (_, address, site) => {
+		network = site;
+		expect(await open(address)).toBe(await site(address).text());
 		network = null;
 		expect(await open('/more')).toBe('the app');
 	});
 
-	it('finds a file of the version that waits to take over, with no connection', async () => {
+	it('opens the version that waits to take over once its files are here', async () => {
 		const file = '/_app/immutable/nodes/9.new.js';
-		await cacheNamed('swolemate-cache-new').put(file, answer('new code', 'text/javascript'));
+		const waiting = cacheNamed('swolemate-cache-new');
 		network = null;
+		expect(await open('/more')).toBe('the app');
+		await waiting.put(file, answer('new code', 'text/javascript'));
+		await waiting.put('/', answer('the newer app'));
+		expect(await open('/more')).toBe('the newer app');
 		expect(await ask(file)).toBe('new code');
 	});
 
 	it('answers a file both versions have from its own cache', async () => {
-		stored.clear();
+		stored = new Map([['swolemate-cache-new', new Map()], ...stored]);
 		await cacheNamed('swolemate-cache-new').put('/logo.svg', answer('new', 'image/svg+xml'));
-		await cacheNamed(OWN_CACHE).put('/logo.svg', answer('own', 'image/svg+xml'));
-		expect(await ask('/logo.svg')).toBe('own');
+		expect(await ask('/logo.svg')).toBe('/logo.svg');
+	});
+
+	it('fills its cache again on a visit when it was emptied', async () => {
+		stored.clear();
+		await open('/more');
+		network = null;
+		expect(await open('/progress')).toBe('the app');
+		expect(await ask('/_app/immutable/entry/start.old.js')).toBe(
+			'/_app/immutable/entry/start.old.js'
+		);
 	});
 });

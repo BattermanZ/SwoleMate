@@ -141,12 +141,11 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		vi.unstubAllGlobals();
 	});
 
-	// The worker fills its cache only when it is installed: emptied, the app no
-	// longer opens with no connection until the next release.
+	// Without them the app does not open with no connection.
 	it.each([
-		['a 401', 401],
-		['a sign-out', 200]
-	])("keeps the app's own files on %s", async (_, status) => {
+		['a 401', 401, 'refresh'],
+		['a sign-out', 200, 'logout']
+	] as const)("keeps the app's own files on %s", async (_, status, action) => {
 		vi.stubGlobal('indexedDB', undefined);
 		vi.doMock('$app/environment', () => ({ browser: true }));
 		const names = ['swolemate-cache-1'];
@@ -159,8 +158,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		const answer = vi.fn(async () => jsonResponse({ message: 'answered' }, status)) as never;
 
 		await kvSet('offline.today.plans', []);
-		if (status === 401) await auth.refresh(answer);
-		else await auth.logout(answer);
+		await auth[action](answer);
 
 		await waitFor(async () => expect(await kvGet('offline.today.plans')).toBeNull());
 		await new Promise((resolve) => setTimeout(resolve));
