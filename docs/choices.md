@@ -29,8 +29,8 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 
 ## A session with nothing logged does not count
 
-- **What you see:** Progress and History show the same number of sessions and the same average length, in whole minutes. A session the app closed by itself with nothing logged after its start, and the session that is still running, are in none of these figures: History's "Total", "Avg duration" and "Last 30d", and Progress's total, average, sessions per month, calendar, and the session count and training minutes of the 7-day and 30-day cards. History still lists them, the closed one with its "Auto-closed" label and "—m" for its length, so "Total" can be lower than the number of rows under it. Sorted by length they come last. Today's "Past 2 sessions" skips them too.
-- **Chosen:** a session counts once it has ended with a length above zero. A session closed with nothing logged ends when it started, so it has no length. On the copy of 24 December 2026 that is 2 of the 27 auto-closed sessions, and no session was running. Before, History counted every session, and Progress left those with no length out of its total and average but counted them per month and in the two cards. History's "Last 30d" now starts where Progress's 30 days start, at midnight 29 days ago. The two cards still add up the sets, reps and volume of every session in the period, the running one included: what was logged is never left out.
+- **What you see:** Progress and History show the same number of sessions and the same average length, in whole minutes. A session the app closed by itself with nothing logged after its start, and the session that is still running, are in none of these figures: History's "Total", "Avg duration" and "Last 30d", and Progress's total, average, sessions per month, calendar, and the sessions and time of its last 30 days. History still lists them, the closed one with its "Auto-closed" label and "—m" for its length, so "Total" can be lower than the number of rows under it. Sorted by length they come last. Today's "Past 2 sessions" skips them too.
+- **Chosen:** a session counts once it has ended with a length above zero. A session closed with nothing logged ends when it started, so it has no length. On the copy of 24 December 2026 that is 2 of the 27 auto-closed sessions, and no session was running. Before, History counted every session, and Progress left those with no length out of its total and average but counted them per month and in the two cards. History's "Last 30d" now starts where Progress's 30 days start, at midnight 29 days ago. The number of sets still adds up every session in the period, the running one included: what was logged is never left out.
 - **Other option:** count every ended session, the empty ones as sessions of 0 minutes, which pulls the average length down.
 - **Ticket:** #22.
 
@@ -118,7 +118,7 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
   - Only a session that counts is counted, by the one rule for that (`workout_facts`): one still running, on this device or another, and one that ended with no length are not earlier sessions.
   - "Last time" above the line reads the same sessions: the latest one that counts and in which the exercise got a set, with the sets of every turn of it. Before, it could show a session where the exercise had been added and nothing logged.
   - The same exercise twice in one session is one exercise with all its sets.
-  - A weight per side counts double and left plus right count together when sets are compared, as Progress adds them up. The line shows the set as you logged it: "12 kg/side × 10", "14/16 kg × 8".
+  - A weight per side counts double and left plus right count together when sets are compared. The line shows the set as you logged it: "12 kg/side × 10", "14/16 kg × 8".
   - An exercise that counts reps and time together is compared by weight, then reps, then time.
   - When an exercise changed what it tracks, it is judged by what its latest session tracked. A session that lacks one of those measures is left out: it neither counts nor breaks the row. The star of the session now running is judged by what the exercise tracks now.
   - An exercise from before the app stored what it tracks is read from its sets: a set with a time makes it a hold, and weight always counts.
@@ -374,7 +374,7 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 
 ## The estimated one-rep max
 
-- **What you see:** one line under the chart, "Estimated one-rep max: 113 kg, from your best set.", in whole kilos, for an exercise with weight whose best set is 20 kg or more, both sides together. Up to 10 reps it is the estimate Progress uses. Above 10 reps the two differ: Progress still uses its own up to 12 reps and gives none above. Progress also shows the highest estimate of all your sets, so its number can be higher than the one here.
+- **What you see:** one line under the chart, "Estimated one-rep max: 113 kg, from your best set.", in whole kilos, for an exercise with weight whose best set is 20 kg or more, both sides together. No other screen shows it. The agent door's older tools keep their own estimate, the highest of all your sets, so an agent can name a higher number than the one here.
 - **Chosen:** Brzycki's formula up to 10 reps and Epley's above. They agree at 10 reps, and Brzycki's makes no sense for long sets. It reads the best set and no other, as the line says.
 - **Other option:** Epley's for every set, as the prototype works it out. It says a single at 100 kg means a maximum of 103 kg.
 - **Ticket:** #29.
@@ -399,3 +399,49 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** as above, for every page.
 - **Other option:** let it send the whole address. You would see which exercise pages are opened, and what each person trains would stand in a second place.
 - **Ticket:** #29.
+
+## The small line of an exercise in Progress
+
+- **What you see:** the line beside each exercise goes up when a session's best set is better than the one before, by the rule of the trend: heaviest weight first, then reps. It shows the order of your last 12 sessions and not how many kilos lie between them, so one rep more and 10 kg more can be the same step. A single session is a dot.
+- **Chosen:** as above, so that the line and the trend judge a set by the same rule. The line shows each session and the label compares three with three, so a line can end low beside "Up" (see the next entry).
+- **Other option:** the prototype drew the estimated one-rep max. That can go down when the weight goes up for fewer reps, and it has no value for holds.
+- **Ticket:** #30.
+
+## A row of Progress shows the latest set, and the trend reads three sessions
+
+- **What you see:** a row can read "5:00 · up from 10:00" with "Up". The set is the best of your latest session. The trend reads the best of your last three sessions, and here one of the other two was longer than 10 minutes.
+- **Chosen:** the words and the rule as drawn. The paragraph under the list explains the rule.
+- **Other option:** show the best set of the last three sessions in the row, so that the two always fit together. A lighter latest session would then not show in the list.
+- **Ticket:** #30.
+
+## What the figures of Progress count
+
+- **What you see:**
+  - Sessions, average length, days trained, the calendar and the months read ended sessions, as in History. The number of sets also has those of the session now running, which is how the agent door counts them.
+  - A square of the calendar adds up the exercises of all sessions of that day. A day with a session that holds no exercise gets the lightest colour, for you did train.
+  - "Per week" is the sessions of the last 28 days divided by four. The months are those of your device's clock.
+  - "New bests" lists a session whose best set beat every earlier session of the exercise. The first session of an exercise is none, and neither is the first one with weight after sessions by reps alone. A date of another year carries the year.
+- **Chosen:** as above.
+- **Other option:** leave out the sets of the running session. The agent door and the screen would then differ during a session.
+- **Ticket:** #30.
+
+## Progress always opens on Exercises
+
+- **What you see:** on a phone, Progress opens on the tab Exercises each time, where it used to remember the last tab. The training calendar opens on the newest weeks, and you swipe back for older ones. The button "Refresh" is gone, as drawn: opening Progress loads it anew. When a computer had already loaded it because your pointer passed over the link, Progress asks once more by itself.
+- **Chosen:** as above.
+- **Other option:** remember the last tab.
+- **Ticket:** #30.
+
+## Progress with little or nothing in it
+
+- **What you see:** "Nothing to chart yet" shows until one session has ended, so also during your very first one. If sessions have ended and none holds a set, the page shows with a line in place of the list. "New bests" says "None yet." until there is one. When the page cannot be loaded it says so, with "Try again".
+- **Chosen:** as above. The prototype draws only the new account.
+- **Other option:** the empty page until an exercise has a set. It would hide sessions that History counts.
+- **Ticket:** #30.
+
+## The agent door after the charts of Progress
+
+- **What you see:** nothing on screen. An agent keeps every tool it had. Volume is now described to it as the total kilos moved, which no screen shows. Three things changed: the sessions it lists also say how many sets they hold, the months count a session by the clock of the place where you logged it, where they used the clock of Greenwich, and the tools say which of their figures the screens show. It is also told how to write your time zone: the old text had plus and minus the wrong way round.
+- **Chosen:** as above.
+- **Other option:** leave the months on the clock of Greenwich. A session just after midnight on the first then stood in one month for you and in another for your agent. That can still happen for a session you logged in another time zone, because Progress uses the clock of the device you hold.
+- **Ticket:** #30.

@@ -1,0 +1,92 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT\n                w.id as \"id!\",\n                w.date as \"date: DateTime<Utc>\",\n                w.start_time as \"start_time: DateTime<Utc>\",\n                w.end_time as \"end_time: DateTime<Utc>\",\n                w.notes,\n                w.feedback,\n                w.timezone_offset_minutes,\n                w.auto_closed_at as \"auto_closed_at: DateTime<Utc>\",\n                f.running as \"running!: bool\",\n                f.counts as \"counts!: bool\",\n                f.duration_minutes as \"duration_minutes: i64\",\n                COALESCE(logged.exercise_count, 0) as \"exercise_count!: i64\",\n                COALESCE(logged.set_count, 0) as \"set_count!: i64\"\n            FROM workouts w\n            JOIN workout_facts f ON f.workout_id = w.id\n            -- Counted once for all sessions: a count per session reads the whole\n            -- table again for each.\n            LEFT JOIN (\n                SELECT\n                    e.workout_id,\n                    COUNT(DISTINCT e.id) as exercise_count,\n                    COUNT(s.id) as set_count\n                FROM exercises e\n                LEFT JOIN sets s ON s.exercise_id = e.id AND s.user_id = e.user_id\n                WHERE e.user_id = ?1\n                GROUP BY e.workout_id\n            ) logged ON logged.workout_id = w.id\n            WHERE w.user_id = ?1\n            ORDER BY w.date DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "date: DateTime<Utc>",
+        "ordinal": 1,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "start_time: DateTime<Utc>",
+        "ordinal": 2,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "end_time: DateTime<Utc>",
+        "ordinal": 3,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "notes",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "feedback",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "timezone_offset_minutes",
+        "ordinal": 6,
+        "type_info": "Integer"
+      },
+      {
+        "name": "auto_closed_at: DateTime<Utc>",
+        "ordinal": 7,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "running!: bool",
+        "ordinal": 8,
+        "type_info": "Integer"
+      },
+      {
+        "name": "counts!: bool",
+        "ordinal": 9,
+        "type_info": "Integer"
+      },
+      {
+        "name": "duration_minutes: i64",
+        "ordinal": 10,
+        "type_info": "Integer"
+      },
+      {
+        "name": "exercise_count!: i64",
+        "ordinal": 11,
+        "type_info": "Integer"
+      },
+      {
+        "name": "set_count!: i64",
+        "ordinal": 12,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "b477e7fd8e14549897d93a0f39241259da105ed61e6f2c203c822c2efa632368"
+}

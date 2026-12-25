@@ -6,7 +6,7 @@
 //! longest. An exercise that counts reps and time together is judged by
 //! weight first, then reps, then time.
 //!
-//! Weight is compared the way Progress adds it up: twice the weight for an
+//! Weight is compared with both sides added up: twice the weight for an
 //! exercise tracked per side, left plus right when the two are logged apart.
 //! The set itself stays as it was logged, and is shown that way.
 
@@ -79,7 +79,7 @@ pub struct LoggedSet {
 }
 
 impl LoggedSet {
-    /// The weight moved, as Progress adds it up.
+    /// The weight moved, both sides added up.
     pub fn total_weight(&self) -> f64 {
         if !self.per_side_weight {
             return self.weight;

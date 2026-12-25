@@ -19,12 +19,11 @@
 	}
 </script>
 
-<div class="tabs" role="tablist" aria-label={ariaLabel}>
+<div class="tabs" role="group" aria-label={ariaLabel}>
 	{#each items as item (item.id)}
 		<button
 			type="button"
-			role="tab"
-			aria-selected={selected === item.id}
+			aria-pressed={selected === item.id}
 			class:active={selected === item.id}
 			onclick={() => pick(item.id)}
 		>

@@ -10,6 +10,7 @@ pub mod exercise_trend;
 pub mod mcp;
 pub mod middleware;
 pub mod models;
+pub mod new_bests;
 pub mod oauth;
 pub mod plan_rules;
 pub mod routes;

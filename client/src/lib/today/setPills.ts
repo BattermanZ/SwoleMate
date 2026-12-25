@@ -28,7 +28,7 @@ function hasWeight(set: SetLike): boolean {
 	return set.weight > 0 || set.weightLeft != null || set.weightRight != null;
 }
 
-/** The weight moved in all, as Progress adds it up. */
+/** The weight moved in all, both sides added up. */
 export function setTotalWeight(set: SetLike, perSideWeight: boolean, splitWeight: boolean): number {
 	if (!perSideWeight) return set.weight;
 	if (!splitWeight) return set.weight * 2;

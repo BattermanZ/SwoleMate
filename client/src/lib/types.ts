@@ -9,6 +9,8 @@ export interface Workout {
 	feedback?: FeedbackEmoji | null;
 	auto_closed_at?: string | null;
 	exercise_count?: number;
+	/** Every set logged in the session. Only the list of sessions gives it. */
+	set_count?: number;
 	timezone_offset_minutes?: number | null;
 	// The server's three facts of a session. Read them through $lib/sessions/facts.
 	running: boolean; // not ended, and not closed by the app
@@ -196,46 +198,6 @@ export interface StartWorkoutFromTemplateRequest {
 	timezone_offset_minutes?: number | null;
 }
 
-export interface WorkoutStats {
-	total_workouts: number;
-	average_duration_minutes: number; // whole minutes, over the sessions that count
-	feedback_distribution: {
-		good: number;
-		neutral: number;
-		bad: number;
-	};
-	workout_frequency: {
-		average_per_week: number;
-		trend?: number; // Change from last 4 weeks
-	};
-	duration_trend?: number; // Change from last 4 weeks
-	popular_hours: Array<{
-		hour: string;
-		count: number;
-	}>;
-	duration_distribution: Array<{
-		range: string;
-		count: number;
-	}>;
-	sessions_per_month?: Array<{
-		month: string; // YYYY-MM
-		count: number;
-	}>;
-	avg_exercise_duration_series?: Array<{
-		start_time: string;
-		end_time: string;
-		duration_minutes: number;
-		exercise_count: number;
-		avg_minutes: number;
-	}>;
-	session_start_times?: string[];
-	session_start_samples?: Array<{
-		start_time: string;
-		timezone_offset_minutes?: number | null;
-		exercise_count?: number;
-	}>;
-}
-
 /** A set as the server holds it, with how its exercise reads the weight. */
 export interface StandingSet {
 	reps: number;
@@ -292,6 +254,9 @@ export interface ExerciseStanding {
 	} | null;
 }
 
+/** Whether an exercise moves; `new` is too new to tell. */
+export type TrendDirection = 'up' | 'holding' | 'down' | 'new';
+
 /**
  * The figures of an exercise over all its sessions. The server works them out
  * (`server/src/exercise_figures.rs`); the client words them.
@@ -309,8 +274,8 @@ export interface ExerciseFigures {
 	latest: StandingSet | null;
 	/** How many sessions in a row, counted back from the latest, ended on the same best set. */
 	streak: number;
-	/** The last three sessions against the three before; `new` is too new to tell. */
-	trend: { direction: 'up' | 'holding' | 'down' | 'new'; before: StandingSet | null };
+	/** The last three sessions against the three before. */
+	trend: { direction: TrendDirection; before: StandingSet | null };
 	/** Null unless the exercise has weight and its best set is 20 kg or more. */
 	one_rep_max_kg: number | null;
 }
@@ -340,101 +305,34 @@ export interface ExercisePage extends ExerciseFigures {
 	history: ExercisePageSession[];
 }
 
-export interface VolumeStats {
-	weekly_volume: Array<{
-		week: string;
-		total_volume: number;
-		max_weight: number;
-		total_reps: number;
-		total_sets: number;
-		max_estimated_1rm: number;
-		set_schemes?: string[];
-	}>;
-	monthly_volume: Array<{
-		month: string;
-		total_volume: number;
-		max_weight: number;
-		total_reps: number;
-		total_sets: number;
-	}>;
-	personal_records: {
-		all_time_max_weight: number;
-		max_volume: number;
-		estimated_max_1rm: number;
-		rep_prs?: Array<{
-			reps: number;
-			weight: number;
-		}>;
-	};
-	timed_records?: TimedRecords | null;
+/** One exercise in the list of Progress. The figures are those of its page. */
+export interface ListedExercise extends Pick<ExerciseFigures, 'sessions' | 'compared' | 'trend'> {
+	/** The spelling used most recently. */
+	name: string;
+	/** When its latest session started. */
+	last_done: string;
+	tracked: StandingMeasures;
+	/** The best set of the latest session. */
+	latest: StandingSet;
+	/** How high each of the last 12 sessions stands among them, 0 the lowest, oldest first. */
+	line: number[];
 }
 
-export interface ExerciseProgress {
-	exercise: Exercise;
-	sets: Set[];
+/** A session whose best set beat every session before it. */
+export interface NewBest {
+	name: string;
+	/** When its session started. */
+	start_time: string;
+	tracked: StandingMeasures;
+	set: StandingSet;
+	/** The best set until then. */
+	previous: StandingSet;
 }
 
-export interface TimedRecords {
-	longest_set_seconds: number;
-	best_session_duration_seconds: number;
-	lifetime_duration_seconds: number;
-	average_set_duration_seconds: number;
-}
-
-export interface ProgressPeriodComparison {
-	workouts_delta: number;
-	total_training_minutes_delta: number;
-	exercises_delta: number;
-	sets_delta: number;
-	reps_delta: number;
-	total_volume_delta: number;
-	timed_sets_delta: number;
-	total_timed_duration_seconds_delta: number;
-	pr_count_delta: number;
-	recent_best_count_delta: number;
-}
-
-export interface ProgressPeriodSummary {
-	label: string;
-	start_date: string;
-	end_date: string;
-	workouts: number;
-	total_training_minutes: number;
-	exercises: number;
-	sets: number;
-	reps: number;
-	total_volume: number;
-	timed_sets: number;
-	total_timed_duration_seconds: number;
-	pr_count: number;
-	recent_best_count: number;
-	comparison: ProgressPeriodComparison;
-}
-
-export type ProgressPrType =
-	| 'max_weight'
-	| 'estimated_1rm'
-	| 'rep_pr'
-	| 'timed_duration'
-	| 'single_set_volume';
-
-export interface RecentPr {
-	exercise_type: string;
-	pr_type: ProgressPrType;
-	new_value: number;
-	previous_value: number;
-	date: string;
-	set_id: number;
-	set_details: {
-		reps: number;
-		weight: number;
-		duration_seconds?: number | null;
-	};
-}
-
-export interface ProgressOverview {
-	last_7_days: ProgressPeriodSummary;
-	last_30_days: ProgressPeriodSummary;
-	recent_prs: RecentPr[];
-	recent_bests: RecentPr[];
+/** Every exercise of the account, as `GET /api/progress/exercises` gives it. */
+export interface ExerciseList {
+	/** The exercise done most recently first. */
+	exercises: ListedExercise[];
+	/** The latest first, at most five. */
+	new_bests: NewBest[];
 }

@@ -10,15 +10,12 @@ import type {
 	CreateSetRequest,
 	CreateWorkoutTemplateFromWorkoutRequest,
 	CreateWorkoutTemplateRequest,
-	WorkoutStats,
 	DuplicateWorkoutTemplateRequest,
+	ExerciseList,
 	ExercisePage,
-	ExerciseProgress,
 	ExerciseStanding,
 	StartWorkoutFromTemplateRequest,
 	UpdateWorkoutTemplateRequest,
-	VolumeStats,
-	ProgressOverview,
 	RestTime,
 	SessionPlan,
 	WorkoutTemplate,
@@ -620,47 +617,9 @@ export async function deleteBackup(filename: string, fetcher: Fetcher = fetch): 
 	return handleResponse(response);
 }
 
-export async function getWorkoutStats(fetcher: Fetcher = fetch): Promise<WorkoutStats> {
-	const response = await fetcher(
-		`${API_BASE}/api/progress/workout-stats`,
-		withCredentials(undefined)
-	);
-	return handleResponse(response);
-}
-
-export async function getProgressOverview(fetcher: Fetcher = fetch): Promise<ProgressOverview> {
-	const timezoneOffsetMinutes = new Date().getTimezoneOffset();
-	const response = await fetcher(
-		`${API_BASE}/api/progress/overview?timezone_offset_minutes=${encodeURIComponent(
-			timezoneOffsetMinutes
-		)}`,
-		withCredentials(undefined)
-	);
-	return handleResponse(response);
-}
-
-export async function getExerciseProgress(
-	exerciseType: string,
-	fetcher: Fetcher = fetch
-): Promise<ExerciseProgress[]> {
-	const response = await fetcher(
-		`${API_BASE}/api/progress/exercise/${encodeURIComponent(exerciseType)}`,
-		withCredentials(undefined)
-	);
-	return handleResponse(response);
-}
-
-export async function getVolumeStats(
-	exerciseType: string,
-	options: { excludeWorkoutId?: number } = {},
-	fetcher: Fetcher = fetch
-): Promise<VolumeStats> {
-	const exclude =
-		options.excludeWorkoutId != null ? `&exclude_workout_id=${options.excludeWorkoutId}` : '';
-	const response = await fetcher(
-		`${API_BASE}/api/progress/volume?exercise_type=${encodeURIComponent(exerciseType)}${exclude}`,
-		withCredentials(undefined)
-	);
+/** Every exercise with its trend, and the latest new bests. */
+export async function getExerciseList(fetcher: Fetcher = fetch): Promise<ExerciseList> {
+	const response = await fetcher(`${API_BASE}/api/progress/exercises`, withCredentials(undefined));
 	return handleResponse(response);
 }
 

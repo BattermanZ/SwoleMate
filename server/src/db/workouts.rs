@@ -194,6 +194,7 @@ impl Database {
             notes: result.notes,
             feedback: result.feedback,
             exercise_count: None,
+            set_count: None,
             timezone_offset_minutes: result.timezone_offset_minutes,
             auto_closed_at: result.auto_closed_at,
             running: result.running,
@@ -220,15 +221,23 @@ impl Database {
                 f.running as "running!: bool",
                 f.counts as "counts!: bool",
                 f.duration_minutes as "duration_minutes: i64",
-                (
-                    SELECT COUNT(*)
-                    FROM exercises e
-                    WHERE e.workout_id = w.id
-                      AND e.user_id = w.user_id
-                ) as "exercise_count!: i64"
+                COALESCE(logged.exercise_count, 0) as "exercise_count!: i64",
+                COALESCE(logged.set_count, 0) as "set_count!: i64"
             FROM workouts w
             JOIN workout_facts f ON f.workout_id = w.id
-            WHERE w.user_id = ?
+            -- Counted once for all sessions: a count per session reads the whole
+            -- table again for each.
+            LEFT JOIN (
+                SELECT
+                    e.workout_id,
+                    COUNT(DISTINCT e.id) as exercise_count,
+                    COUNT(s.id) as set_count
+                FROM exercises e
+                LEFT JOIN sets s ON s.exercise_id = e.id AND s.user_id = e.user_id
+                WHERE e.user_id = ?1
+                GROUP BY e.workout_id
+            ) logged ON logged.workout_id = w.id
+            WHERE w.user_id = ?1
             ORDER BY w.date DESC
             "#,
             user_id
@@ -250,6 +259,7 @@ impl Database {
                 notes: row.notes,
                 feedback: row.feedback,
                 exercise_count: Some(row.exercise_count),
+                set_count: Some(row.set_count),
                 timezone_offset_minutes: row.timezone_offset_minutes,
                 auto_closed_at: row.auto_closed_at,
                 running: row.running,

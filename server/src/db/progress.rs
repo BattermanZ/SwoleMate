@@ -652,15 +652,25 @@ impl Database {
                 WHERE month_start < date('now', 'start of month')
             ),
             month_counts AS (
+                -- The month on the clock of the place the session was logged in, and
+                -- in UTC when that is unknown. Where that clock is already in the
+                -- next month, the session stays in the last month listed.
                 SELECT
-                    strftime('%Y-%m', w.start_time) as month,
+                    MIN(
+                        strftime(
+                            '%Y-%m',
+                            w.start_time,
+                            printf('%+d minutes', -COALESCE(w.timezone_offset_minutes, 0))
+                        ),
+                        strftime('%Y-%m', 'now')
+                    ) as month,
                     COUNT(*) as count
                 FROM workouts w
                 JOIN workout_facts f ON f.workout_id = w.id
                 WHERE w.user_id = ?
                   AND f.counts = 1
-                  AND date(w.start_time) >= date('now', 'start of month', '-11 months')
-                GROUP BY strftime('%Y-%m', w.start_time)
+                  AND date(w.start_time) >= date('now', 'start of month', '-11 months', '-1 day')
+                GROUP BY 1
             )
             SELECT
                 strftime('%Y-%m', months.month_start) as month,
@@ -1113,7 +1123,6 @@ impl Database {
         &self,
         user_id: i64,
         exercise_type: &str,
-        exclude_workout_id: Option<i64>,
     ) -> Result<serde_json::Value, AppError> {
         debug!(target: "database", "Calculating volume statistics for {}", exercise_type);
 
@@ -1166,7 +1175,6 @@ impl Database {
                 JOIN sets s ON e.id = s.exercise_id
                 WHERE e.user_id = ?
                   AND e.exercise_type IN (SELECT value FROM json_each(?))
-                  AND (?3 IS NULL OR e.workout_id != ?3)
             ),
             weekly_stats AS (
                 SELECT 
@@ -1192,8 +1200,7 @@ impl Database {
             ORDER BY week ASC
             "#,
             user_id,
-            spellings,
-            exclude_workout_id
+            spellings
         )
         .fetch_all(&pool)
         .await
@@ -1236,13 +1243,11 @@ impl Database {
             JOIN sets s ON e.id = s.exercise_id
             WHERE e.user_id = ?
               AND e.exercise_type IN (SELECT value FROM json_each(?))
-              AND (?3 IS NULL OR e.workout_id != ?3)
             GROUP BY strftime('%Y-%m', e.start_time)
             ORDER BY month ASC
             "#,
             user_id,
-            spellings,
-            exclude_workout_id
+            spellings
         )
         .fetch_all(&pool)
         .await
@@ -1297,7 +1302,6 @@ impl Database {
                 JOIN sets s ON e.id = s.exercise_id
                 WHERE e.user_id = ?
                   AND e.exercise_type IN (SELECT value FROM json_each(?))
-                  AND (?3 IS NULL OR e.workout_id != ?3)
             )
             SELECT
                 COALESCE(MAX(weight), 0.0) as "all_time_max_weight!: f64",
@@ -1307,8 +1311,7 @@ impl Database {
             FROM exercise_stats
             "#,
             user_id,
-            spellings,
-            exclude_workout_id
+            spellings
         )
         .fetch_one(&pool)
         .await
@@ -1328,7 +1331,6 @@ impl Database {
                 WHERE e.user_id = ?
                   AND s.user_id = ?
                   AND e.exercise_type IN (SELECT value FROM json_each(?))
-                  AND (? IS NULL OR e.workout_id != ?)
                   AND s.duration_seconds IS NOT NULL
                   AND s.duration_seconds > 0
             ),
@@ -1349,8 +1351,6 @@ impl Database {
         .bind(user_id)
         .bind(user_id)
         .bind(&spellings)
-        .bind(exclude_workout_id)
-        .bind(exclude_workout_id)
         .fetch_one(&pool)
         .await
         .map_err(|e| {

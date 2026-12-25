@@ -47,12 +47,6 @@
 		"vitest": "^3.2.4"
 	},
 	"type": "module",
-	"dependencies": {
-		"@types/chart.js": "^2.9.41",
-		"chart.js": "^4.5.1",
-		"chartjs-adapter-date-fns": "^3.0.0",
-		"date-fns": "^4.1.0"
-	},
 	"overrides": {
 		"cookie": "^0.7.0",
 		"esbuild": "^0.25.0"

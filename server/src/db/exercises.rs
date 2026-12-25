@@ -4,6 +4,13 @@ use chrono::{DateTime, Utc};
 use log::{debug, error, info};
 use std::collections::HashMap;
 
+/// Ids as the JSON array a query hands to `json_each`. A list of `?` would stop
+/// at the number of values one query can bind, and an account's exercises can
+/// outgrow it.
+fn json_ids(ids: &[i64]) -> String {
+    serde_json::json!(ids).to_string()
+}
+
 impl Database {
     pub async fn create_exercise(
         &self,
@@ -567,22 +574,17 @@ impl Database {
         }
 
         let pool = self.pool().await;
-        let placeholders = std::iter::repeat_n("?", exercise_ids.len())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let sql = format!(
+        let sets = sqlx::query_as::<_, Set>(
             "SELECT id, exercise_id, reps, weight, weight_left, weight_right, duration_seconds, notes, logged_at \
              FROM sets \
-             WHERE user_id = ? AND exercise_id IN ({placeholders}) \
-             ORDER BY id ASC"
-        );
-
-        let mut query = sqlx::query_as::<_, Set>(&sql).bind(user_id);
-        for id in exercise_ids {
-            query = query.bind(id);
-        }
-
-        let sets = query.fetch_all(&pool).await.map_err(|e| {
+             WHERE user_id = ? AND exercise_id IN (SELECT value FROM json_each(?)) \
+             ORDER BY id ASC",
+        )
+        .bind(user_id)
+        .bind(json_ids(exercise_ids))
+        .fetch_all(&pool)
+        .await
+        .map_err(|e| {
             error!(target: "database", "Failed to batch-fetch sets: {}", e);
             AppError::DatabaseError(e)
         })?;
@@ -607,22 +609,17 @@ impl Database {
         }
 
         let pool = self.pool().await;
-        let placeholders = std::iter::repeat_n("?", exercise_ids.len())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let sql = format!(
+        let rows = sqlx::query_as::<_, ExerciseSetting>(
             "SELECT id, exercise_id, setting_key, setting_value \
              FROM exercise_settings \
-             WHERE user_id = ? AND exercise_id IN ({placeholders}) \
-             ORDER BY id ASC"
-        );
-
-        let mut query = sqlx::query_as::<_, ExerciseSetting>(&sql).bind(user_id);
-        for id in exercise_ids {
-            query = query.bind(id);
-        }
-
-        let rows = query.fetch_all(&pool).await.map_err(|e| {
+             WHERE user_id = ? AND exercise_id IN (SELECT value FROM json_each(?)) \
+             ORDER BY id ASC",
+        )
+        .bind(user_id)
+        .bind(json_ids(exercise_ids))
+        .fetch_all(&pool)
+        .await
+        .map_err(|e| {
             error!(target: "database", "Failed to batch-fetch exercise settings: {}", e);
             AppError::DatabaseError(e)
         })?;

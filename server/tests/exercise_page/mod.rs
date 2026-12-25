@@ -17,48 +17,6 @@ macro_rules! page {
     };
 }
 
-macro_rules! second_account {
-    ($app:expr, $admin:expr) => {{
-        let first = ["second", "account", "first", "word"].join("-");
-        let changed = ["second", "account", "changed", "word"].join("-");
-        let (status, body) = call!(
-            $app,
-            $admin,
-            post,
-            "/api/admin/users",
-            json!({ "username": "second", "password": first, "role": "user" })
-        );
-        assert_eq!(status, 201, "{body}");
-        sign_in!($app, "second", first, changed)
-    }};
-}
-
-/// Calls a tool of the agent door with a token that may read the figures.
-macro_rules! door {
-    ($app:expr, $cookie:expr, $method:expr, $params:expr) => {{
-        let (status, created) = call!(
-            $app,
-            $cookie,
-            post,
-            "/api/mcp/tokens",
-            json!({ "name": "Door", "scopes": ["workouts.read", "progress.read"], "expires_in_days": 30 })
-        );
-        assert_eq!(status, 201, "{created}");
-        let resp = send!(
-            $app,
-            test::TestRequest::post()
-                .uri("/mcp")
-                .insert_header((
-                    actix_web::http::header::AUTHORIZATION,
-                    format!("Bearer {}", created["token"].as_str().expect("token")),
-                ))
-                .set_json(json!({ "jsonrpc": "2.0", "id": 1, "method": $method, "params": $params }))
-        );
-        assert_eq!(resp.status(), 200);
-        serde_json::from_slice::<Value>(&test::read_body(resp).await).expect("json")
-    }};
-}
-
 /// Seven sessions of one exercise under three spellings, one with the exercise
 /// twice, and beside them everything that is no session of it.
 #[actix_web::test]

@@ -1,293 +1,168 @@
 <script lang="ts">
-	import { sameExercise } from '$lib/exercises/names';
-	import { onMount } from 'svelte';
-	import {
-		getExerciseProgress,
-		getExerciseTypes,
-		getProgressOverview,
-		getVolumeStats,
-		getWorkoutStats
-	} from '$lib/api';
-	import type { ExerciseProgress, ProgressOverview, VolumeStats, WorkoutStats } from '$lib/types';
-	import { logger } from '$lib/logger';
-	import { Card, SegmentedTabs } from '$lib/components/ui';
-	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
-	import ProgressHero from '$lib/components/progress/ProgressHero.svelte';
-	import PeriodCard from '$lib/components/progress/PeriodCard.svelte';
-	import RecordsFeed from '$lib/components/progress/RecordsFeed.svelte';
-	import ExerciseFocusPanel from '$lib/components/progress/ExerciseFocusPanel.svelte';
-	import ExerciseCharts from '$lib/components/progress/ExerciseCharts.svelte';
-	import RecentExerciseSessions from '$lib/components/progress/RecentExerciseSessions.svelte';
-	import OverallCharts from '$lib/components/progress/OverallCharts.svelte';
-	import ProgressDesktop from '$lib/components/progress/ProgressDesktop.svelte';
-	import SessionHeatmap from '$lib/components/progress/SessionHeatmap.svelte';
+	import ExerciseRow from '$lib/components/progress/ExerciseRow.svelte';
+	import LastThirtyDays from '$lib/components/progress/LastThirtyDays.svelte';
+	import NewBests from '$lib/components/progress/NewBests.svelte';
+	import ProgressHeading from '$lib/components/progress/ProgressHeading.svelte';
+	import SessionsPerMonth from '$lib/components/progress/SessionsPerMonth.svelte';
+	import TrainingCalendar from '$lib/components/progress/TrainingCalendar.svelte';
+	import PageMessage from '$lib/components/shell/PageMessage.svelte';
+	import { Btn, Card, PageHero, SegmentedTabs } from '$lib/components/ui';
+	import { progressFigures } from '$lib/progress/figures';
+	import { reloading } from '$lib/reloading.svelte';
+	import type { ProgressPageData } from './+page';
 
-	type ProgressTab = 'overview' | 'exercise' | 'trends';
-
-	let selectedTab = $state<ProgressTab>('overview');
-	let selectedExercise = $state('');
-	let loadedExercise = $state('');
-	let exerciseTypes = $state<string[]>([]);
-	let workoutStats = $state<WorkoutStats | null>(null);
-	let progressOverview = $state<ProgressOverview | null>(null);
-	let volumeStats = $state<VolumeStats | null>(null);
-	let exerciseProgress = $state<ExerciseProgress[] | null>(null);
-
-	let loadingOverall = $state(false);
-	let loadingExercise = $state(false);
-	let errorOverall = $state<string | null>(null);
-	let errorExercise = $state<string | null>(null);
-
-	let exerciseRequestId = 0;
-	let exerciseTypesLoaded = false;
-
-	function isProgressTab(v: string | null): v is ProgressTab {
-		return v === 'overview' || v === 'exercise' || v === 'trends';
+	/** "Am I getting stronger?": every exercise with its trend, and the sessions in short. */
+	interface Props {
+		data: ProgressPageData;
 	}
+	let { data }: Props = $props();
 
-	function getErrorMessage(e: unknown): string {
-		return e instanceof Error ? e.message : 'Something went wrong';
-	}
+	const TABS = [
+		{ id: 'exercises' as const, label: 'Exercises' },
+		{ id: 'overview' as const, label: 'Overview' }
+	];
+	// A phone shows one of the two. A computer shows both side by side.
+	let tab = $state<(typeof TABS)[number]['id']>('exercises');
 
-	async function loadOverall() {
-		loadingOverall = true;
-		errorOverall = null;
-		try {
-			const [stats, overview] = await Promise.all([getWorkoutStats(), getProgressOverview()]);
-			workoutStats = stats;
-			progressOverview = overview;
-		} catch (e) {
-			errorOverall = getErrorMessage(e);
-			progressOverview = null;
-			logger.error('progress', 'workout stats failed', { error: e });
-		} finally {
-			loadingOverall = false;
-		}
-	}
-
-	async function loadExerciseTypes(): Promise<string> {
-		try {
-			exerciseTypes = await getExerciseTypes();
-			exerciseTypesLoaded = true;
-			const stored = localStorage.getItem('progress.selectedExercise');
-			// The list holds each exercise once: the stored name may be another spelling of it.
-			selectedExercise =
-				exerciseTypes.find((name) => stored !== null && sameExercise(name, stored)) ??
-				exerciseTypes[0] ??
-				'';
-			return selectedExercise;
-		} catch (e) {
-			exerciseTypes = [];
-			selectedExercise = loadedExercise = '';
-			volumeStats = exerciseProgress = null;
-			exerciseTypesLoaded = true;
-			errorExercise = getErrorMessage(e);
-			return '';
-		}
-	}
-
-	async function loadExercise(exercise = selectedExercise) {
-		const requestId = ++exerciseRequestId;
-
-		if (!exercise) {
-			loadedExercise = '';
-			volumeStats = exerciseProgress = null;
-			loadingExercise = false;
-			return;
-		}
-
-		loadingExercise = true;
-		errorExercise = null;
-		loadedExercise = '';
-		volumeStats = exerciseProgress = null;
-
-		try {
-			localStorage.setItem('progress.selectedExercise', exercise);
-			const [v, ep] = await Promise.all([getVolumeStats(exercise), getExerciseProgress(exercise)]);
-			if (requestId !== exerciseRequestId || exercise !== selectedExercise) return;
-			volumeStats = v;
-			exerciseProgress = ep;
-			loadedExercise = exercise;
-		} catch (e) {
-			if (requestId !== exerciseRequestId) return;
-			errorExercise = getErrorMessage(e);
-		} finally {
-			if (requestId === exerciseRequestId) loadingExercise = false;
-		}
-	}
-
-	async function refreshAll() {
-		const [, exercise] = await Promise.all([loadOverall(), loadExerciseTypes()]);
-		if (selectedTab === 'exercise' && exercise) await loadExercise(exercise);
-	}
-
-	async function ensureExerciseTabLoaded() {
-		const exercise = exerciseTypesLoaded ? selectedExercise : await loadExerciseTypes();
-		if (exercise && exercise !== loadedExercise) {
-			await loadExercise(exercise);
-		}
-	}
-
-	function onTabSelect(id: ProgressTab) {
-		selectedTab = id;
-		localStorage.setItem('progress.selectedTab', id);
-		if (id === 'exercise') void ensureExerciseTabLoaded();
-	}
-
-	function onSelectExercise(exercise: string) {
-		selectedExercise = exercise;
-		if (exercise && exercise !== loadedExercise) void loadExercise(exercise);
-	}
-
-	onMount(async () => {
-		const stored = localStorage.getItem('progress.selectedTab');
-		if (isProgressTab(stored)) selectedTab = stored;
-		await refreshAll();
-		// Desktop shows the exercise deep-dive inline (no tabs), so its data must
-		// be loaded regardless of the persisted mobile tab.
-		if (selectedTab === 'exercise' || isDesktopView($isDesktop)) await ensureExerciseTabLoaded();
-	});
-
-	let desktop = $derived(isDesktopView($isDesktop));
-
-	// When the viewport crosses into desktop after mount (e.g. window resize),
-	// the deep-dive becomes visible — make sure its data is present.
-	$effect(() => {
-		if (desktop) void ensureExerciseTabLoaded();
-	});
-
-	// Hero stats
-	let perWeek = $derived(workoutStats?.workout_frequency.average_per_week ?? 0);
-	let perWeekTrend = $derived(workoutStats?.workout_frequency.trend);
-	let avgDuration = $derived(Math.round(workoutStats?.average_duration_minutes ?? 0));
-	let avgDurationDelta = $derived(
-		workoutStats?.duration_trend !== undefined ? Math.round(workoutStats.duration_trend) : undefined
+	let figures = $derived(
+		data.progress ? progressFigures(data.progress.sessions, Date.now()) : null
 	);
-	let last30Workouts = $derived(progressOverview?.last_30_days.workouts ?? 0);
-	// Consistency: days trained in last 30. We don't have that directly so approximate
-	// as last_30_days.workouts (assumes one session = one day, close enough).
-	let consistencyDone = $derived(last30Workouts);
-	let sessionSamples = $derived(workoutStats?.session_start_samples ?? []);
+	const reload = reloading(() => data.answeredAt);
 </script>
 
-{#if desktop}
-	<ProgressDesktop
-		{consistencyDone}
-		totalWorkouts={workoutStats?.total_workouts ?? 0}
-		{perWeek}
-		perWeekDelta={perWeekTrend}
-		{avgDuration}
-		{avgDurationDelta}
-		{workoutStats}
-		{progressOverview}
-		{volumeStats}
-		{exerciseProgress}
-		{exerciseTypes}
-		bind:selectedExercise
-		{loadedExercise}
-		{loadingOverall}
-		{loadingExercise}
-		{errorOverall}
-		{errorExercise}
-		onRefresh={refreshAll}
-		{onSelectExercise}
-	/>
-{:else}
+{#if data.progress && figures && figures.total > 0}
+	{@const { exercises, new_bests } = data.progress.list}
 	<div class="page">
-		<ProgressHero
-			{consistencyDone}
-			consistencyWindow={30}
-			totalWorkouts={workoutStats?.total_workouts ?? 0}
-			{perWeek}
-			perWeekDelta={perWeekTrend}
-			avgDurationMin={avgDuration}
-			{avgDurationDelta}
-			focusExercise={selectedExercise || undefined}
-			loading={loadingOverall}
-			error={errorOverall}
-			onRefresh={refreshAll}
-		/>
-
-		<SegmentedTabs
-			items={[
-				{ id: 'overview' as const, label: 'Overview' },
-				{ id: 'exercise' as const, label: 'Exercise' },
-				{ id: 'trends' as const, label: 'Trends' }
-			]}
-			bind:selected={selectedTab}
-			onselect={onTabSelect}
-			aria-label="Progress sections"
-		/>
-
-		{#if selectedTab === 'overview'}
-			{#if sessionSamples.length > 0}
-				<SessionHeatmap samples={sessionSamples} />
-			{/if}
-			{#if errorOverall}
-				<Card><div class="err">{errorOverall}</div></Card>
-			{:else if loadingOverall && !progressOverview}
-				<Card>
-					{#snippet title()}Current progress{/snippet}
-					<div class="skel"></div>
-				</Card>
-			{:else if progressOverview}
-				<Card>
-					{#snippet title()}Current progress <em>— vs previous matching period</em>{/snippet}
-					{#snippet lede()}Recent work compared to the matching window before it.{/snippet}
-					<PeriodCard period={progressOverview.last_7_days} variant="primary" />
-					<PeriodCard period={progressOverview.last_30_days} variant="secondary" />
-				</Card>
-
-				<RecordsFeed
-					prs={progressOverview.recent_prs}
-					recentBests={progressOverview.recent_bests}
+		<ProgressHeading {figures} />
+		<div class="tabs">
+			<SegmentedTabs items={TABS} bind:selected={tab} aria-label="Progress sections" />
+		</div>
+		<div class="two-col">
+			<section class="col" class:other={tab !== 'exercises'} aria-labelledby="your-exercises">
+				<h2 id="your-exercises">Your exercises · {exercises.length}</h2>
+				{#if exercises.length > 0}
+					<ul>
+						{#each exercises as exercise (exercise.name)}
+							<li><ExerciseRow {exercise} /></li>
+						{/each}
+					</ul>
+					<p class="rule">
+						A trend compares the best set of your last three sessions of an exercise with the best
+						of the three before. Heaviest weight counts first, then reps. Without weight it is reps,
+						and for holds it is seconds.
+					</p>
+				{:else}
+					<p class="rule">
+						An exercise shows here once a session with at least one set of it has ended.
+					</p>
+				{/if}
+			</section>
+			<div class="col" class:other={tab !== 'overview'}>
+				<TrainingCalendar days={figures.calendar} />
+				<LastThirtyDays
+					last={figures.last30}
+					before={figures.before}
+					daysTrained={figures.daysTrained}
 				/>
-			{:else}
-				<Card><div class="empty">No progress summary yet.</div></Card>
-			{/if}
-		{:else if selectedTab === 'exercise'}
-			<ExerciseFocusPanel
-				bind:selectedExercise
-				{exerciseTypes}
-				{volumeStats}
-				{loadingExercise}
-				{errorExercise}
-				onSelect={onSelectExercise}
-			/>
-			{#if volumeStats && loadedExercise === selectedExercise}
-				<ExerciseCharts {volumeStats} {exerciseProgress} />
-				<RecentExerciseSessions {exerciseProgress} />
-			{/if}
-		{:else}
-			<OverallCharts {workoutStats} />
-		{/if}
+				<NewBests bests={new_bests} />
+				<SessionsPerMonth months={figures.months} />
+			</div>
+		</div>
 	</div>
+{:else if data.progress}
+	<div class="page">
+		<PageHero kicker="► Progress">
+			{#snippet title()}Nothing to chart <em>yet.</em>{/snippet}
+			{#snippet sub()}
+				Your exercises show up here after your first session, each with its own trend.
+			{/snippet}
+		</PageHero>
+		<Card>
+			<div class="empty">
+				<h2>Log a first session</h2>
+				<p>
+					One session is enough to list your exercises. A trend needs four sessions of the same
+					exercise.
+				</p>
+				<Btn variant="primary" href="/">Go to Today</Btn>
+			</div>
+		</Card>
+	</div>
+{:else}
+	<PageMessage kicker="► Progress" heading="Progress">
+		{#if reload.loading}
+			<p>Loading…</p>
+		{:else}
+			<p role="alert">
+				<b>This page could not be loaded.</b> Check the connection, then try again.
+			</p>
+		{/if}
+		{#snippet actions()}
+			<Btn variant="primary" size="sm" disabled={reload.asked} onclick={reload.tryAgain}>
+				Try again
+			</Btn>
+		{/snippet}
+	</PageMessage>
 {/if}
 
 <style>
-	.page {
+	.page,
+	.two-col,
+	.col {
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
+		min-width: 0;
 	}
-	.skel {
-		height: 60px;
-		border-radius: 12px;
-		background: var(--card-3);
+	.other {
+		display: none;
+	}
+	@media (min-width: 1024px) {
+		.tabs {
+			display: none;
+		}
+		.two-col {
+			display: grid;
+			grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+			align-items: start;
+			gap: 18px;
+		}
+		.other {
+			display: flex;
+		}
+	}
+	#your-exercises {
+		margin: 10px 4px 0;
+		font: 700 10px/1 'Onest';
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: var(--ink-soft);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.rule {
+		margin: 0 4px;
+		font: 500 12px/1.4 'Onest';
+		color: var(--ink-soft);
 	}
 	.empty {
-		font:
-			500 13px/1.4 'Onest',
-			system-ui,
-			sans-serif;
-		color: var(--ink-soft);
+		padding: 12px 0;
 		text-align: center;
 	}
-	.err {
-		font:
-			600 13px/1.4 'Onest',
-			system-ui,
-			sans-serif;
-		color: var(--clay-text);
+	.empty h2 {
+		margin: 0;
+		font: 800 17px/1.2 'Onest';
+	}
+	.empty p {
+		margin: 6px auto 14px;
+		max-width: 34ch;
+		font: 500 13px/1.45 'Onest';
+		color: var(--ink-soft);
 	}
 </style>

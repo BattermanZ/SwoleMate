@@ -26,6 +26,15 @@ export function sessionMinutes(session: SessionFacts): number | null {
 	return sessionCounts(session) ? (session.duration_minutes ?? null) : null;
 }
 
+/** How many of the sessions count, and their whole minutes added up. */
+export function countAndMinutes(sessions: Workout[]): { count: number; minutes: number } {
+	const counted = sessions.filter(sessionCounts);
+	return {
+		count: counted.length,
+		minutes: counted.reduce((sum, session) => sum + (session.duration_minutes ?? 0), 0)
+	};
+}
+
 export interface SessionSummary {
 	/** How many of the sessions count. */
 	total: number;
@@ -35,35 +44,36 @@ export interface SessionSummary {
 	last30: number;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
- * Where the last 30 days start: at this device's midnight, 29 days before
- * today. Progress counts its "Last 30 days" from the same moment.
+ * Where the last so many days start, today included: at this device's
+ * midnight, 29 days before today for the last 30.
  */
-function startOfLast30Days(now: number): number {
+export function startOfLastDays(days: number, now: number): number {
 	const today = new Date(now);
-	today.setHours(0, 0, 0, 0);
-	return today.getTime() - 29 * DAY_MS;
+	// Counted in days of the calendar: one of them has 23 or 25 hours when the clock changes.
+	return new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1)).getTime();
+}
+
+/** The sessions that started from `from` on and before `to`. */
+export function startedBetween(sessions: Workout[], from: number, to: number): Workout[] {
+	return sessions.filter((session) => {
+		const start = new Date(session.start_time).getTime();
+		return Number.isFinite(start) && start >= from && start < to;
+	});
 }
 
 /**
- * The figures History shows over a list of sessions. Progress shows the same
- * count and the same average for the whole list: the server sums the same
- * minutes over the same sessions and rounds the same way.
+ * The figures of a list of sessions. History shows them for the sessions its
+ * filters leave, and Progress for all of them. The agent door gives the same
+ * for all: it sums the same minutes over the same sessions and rounds the same
+ * way.
  */
 export function summariseSessions(sessions: Workout[], now: number): SessionSummary {
-	const counted = sessions.filter(sessionCounts);
-	const minutes = counted.reduce((sum, session) => sum + (session.duration_minutes ?? 0), 0);
-	const from = startOfLast30Days(now);
-	const last30 = counted.filter((session) => {
-		const start = new Date(session.start_time).getTime();
-		return Number.isFinite(start) && start >= from && start < now;
-	}).length;
+	const { count, minutes } = countAndMinutes(sessions);
 	return {
-		total: counted.length,
-		averageMinutes: counted.length ? Math.round(minutes / counted.length) : null,
-		last30
+		total: count,
+		averageMinutes: count ? Math.round(minutes / count) : null,
+		last30: countAndMinutes(startedBetween(sessions, startOfLastDays(30, now), now)).count
 	};
 }
 
