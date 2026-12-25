@@ -1,5 +1,9 @@
 use super::Database;
-use crate::{errors::AppError, models::*};
+use crate::{
+    errors::AppError,
+    exercise_names::{self, LatestSpellings},
+    models::*,
+};
 use chrono::{DateTime, Duration, Utc};
 use log::{debug, error};
 use serde_json::json;
@@ -71,9 +75,11 @@ fn map_fact_err(e: sqlx::Error) -> AppError {
     AppError::DatabaseError(e)
 }
 
-fn event_json(event: &PrEvent) -> serde_json::Value {
+/// An event names its exercise under the spelling used most recently, not
+/// the one its set was logged under.
+fn event_json(event: &PrEvent, names: &LatestSpellings) -> serde_json::Value {
     json!({
-        "exercise_type": event.exercise_type,
+        "exercise_type": names.of(&event.exercise_type),
         "pr_type": event.pr_type,
         "new_value": event.new_value,
         "previous_value": event.previous_value,
@@ -99,24 +105,14 @@ struct AllTimePrDetector {
     rep_by_exercise_and_reps: std::collections::HashMap<(String, i64), f64>,
 }
 
-/// Normalized grouping key for an exercise type in PR/recent-best detection.
-/// Mirrors SQLite's `LOWER()` (ASCII-only, no trimming) used by the volume and
-/// exercise-detail queries so the same movement in different casing is one PR
-/// history across every surface (B-LOW-14).
-fn exercise_group_key(exercise_type: &str) -> String {
-    exercise_type.to_ascii_lowercase()
-}
-
 impl AllTimePrDetector {
     fn push(&mut self, fact: &SetFact) -> Option<PrEvent> {
         let mut set_events = Vec::new();
 
-        // Group by a case-normalized exercise key so a movement logged as
-        // "Bench Press" and "bench press" shares one PR history, matching the
-        // LOWER(exercise_type) comparisons the volume/detail pages use — otherwise
-        // the overview splits into inconsistent streams (B-LOW-14). The displayed
-        // exercise_type on each emitted event still uses the original casing.
-        let group = exercise_group_key(&fact.exercise_type);
+        // A movement logged as "Bench Press" and "bench press" shares one
+        // history, as on the pages that take a name (B-LOW-14): the one rule
+        // for names gives the key.
+        let group = exercise_names::key(&fact.exercise_type);
 
         maybe_record_pr(
             &mut self.max_weight_by_exercise,
@@ -197,9 +193,8 @@ impl RecentBestDetector {
     fn push(&mut self, fact: &SetFact) -> Option<PrEvent> {
         let mut set_events = Vec::new();
 
-        // Case-normalized grouping key, consistent with the volume/detail pages
-        // and AllTimePrDetector (B-LOW-14).
-        let group = exercise_group_key(&fact.exercise_type);
+        // The same key as AllTimePrDetector (B-LOW-14).
+        let group = exercise_names::key(&fact.exercise_type);
 
         maybe_record_recent_best(
             &mut self.histories,
@@ -297,8 +292,12 @@ impl EventWindow {
     }
 
     /// Most-recent-first, matching the previous `events.iter().rev().take(N)`.
-    fn recent_json(&self) -> Vec<serde_json::Value> {
-        self.recent.iter().rev().map(event_json).collect()
+    fn recent_json(&self, names: &LatestSpellings) -> Vec<serde_json::Value> {
+        self.recent
+            .iter()
+            .rev()
+            .map(|event| event_json(event, names))
+            .collect()
     }
 }
 
@@ -397,6 +396,7 @@ impl Database {
     ) -> Result<Vec<(Exercise, Vec<Set>)>, AppError> {
         debug!(target: "database", "Fetching progress data for exercise type: {}", exercise_type);
 
+        let spellings = self.spellings_of(user_id, exercise_type).await?;
         let pool = self.pool().await;
         let rows = sqlx::query!(
             r#"
@@ -411,11 +411,11 @@ impl Database {
                 split_weight as "split_weight: bool"
             FROM exercises
             WHERE user_id = ?
-              AND LOWER(exercise_type) = LOWER(?)
+              AND exercise_type IN (SELECT value FROM json_each(?))
             ORDER BY start_time ASC
             "#,
             user_id,
-            exercise_type
+            spellings
         )
         .fetch_all(&pool)
         .await
@@ -864,7 +864,11 @@ impl Database {
         let mut pr_window = make_window();
         let mut recent_best_window = make_window();
 
+        // The facts come oldest first, so the last spelling met is the latest.
+        let mut names = LatestSpellings::default();
+
         self.for_each_progress_set_fact(user_id, |fact| {
+            names.met(&fact.exercise_type);
             if let Some(event) = pr_detector.push(&fact) {
                 pr_window.record(event);
             }
@@ -903,8 +907,8 @@ impl Database {
             )
             .await?;
 
-        let recent_prs = pr_window.recent_json();
-        let recent_bests = recent_best_window.recent_json();
+        let recent_prs = pr_window.recent_json(&names);
+        let recent_bests = recent_best_window.recent_json(&names);
 
         Ok(json!({
             "last_7_days": last_7_days,
@@ -1113,6 +1117,7 @@ impl Database {
     ) -> Result<serde_json::Value, AppError> {
         debug!(target: "database", "Calculating volume statistics for {}", exercise_type);
 
+        let spellings = self.spellings_of(user_id, exercise_type).await?;
         let pool = self.pool().await;
         let weekly_volume = sqlx::query!(
             r#"
@@ -1160,7 +1165,7 @@ impl Database {
                 FROM exercises e
                 JOIN sets s ON e.id = s.exercise_id
                 WHERE e.user_id = ?
-                  AND LOWER(e.exercise_type) = LOWER(?)
+                  AND e.exercise_type IN (SELECT value FROM json_each(?))
                   AND (?3 IS NULL OR e.workout_id != ?3)
             ),
             weekly_stats AS (
@@ -1187,7 +1192,7 @@ impl Database {
             ORDER BY week ASC
             "#,
             user_id,
-            exercise_type,
+            spellings,
             exclude_workout_id
         )
         .fetch_all(&pool)
@@ -1230,13 +1235,13 @@ impl Database {
             FROM exercises e
             JOIN sets s ON e.id = s.exercise_id
             WHERE e.user_id = ?
-              AND LOWER(e.exercise_type) = LOWER(?)
+              AND e.exercise_type IN (SELECT value FROM json_each(?))
               AND (?3 IS NULL OR e.workout_id != ?3)
             GROUP BY strftime('%Y-%m', e.start_time)
             ORDER BY month ASC
             "#,
             user_id,
-            exercise_type,
+            spellings,
             exclude_workout_id
         )
         .fetch_all(&pool)
@@ -1291,7 +1296,7 @@ impl Database {
                 FROM exercises e
                 JOIN sets s ON e.id = s.exercise_id
                 WHERE e.user_id = ?
-                  AND LOWER(e.exercise_type) = LOWER(?)
+                  AND e.exercise_type IN (SELECT value FROM json_each(?))
                   AND (?3 IS NULL OR e.workout_id != ?3)
             )
             SELECT
@@ -1302,7 +1307,7 @@ impl Database {
             FROM exercise_stats
             "#,
             user_id,
-            exercise_type,
+            spellings,
             exclude_workout_id
         )
         .fetch_one(&pool)
@@ -1322,7 +1327,7 @@ impl Database {
                 JOIN sets s ON e.id = s.exercise_id
                 WHERE e.user_id = ?
                   AND s.user_id = ?
-                  AND LOWER(e.exercise_type) = LOWER(?)
+                  AND e.exercise_type IN (SELECT value FROM json_each(?))
                   AND (? IS NULL OR e.workout_id != ?)
                   AND s.duration_seconds IS NOT NULL
                   AND s.duration_seconds > 0
@@ -1343,7 +1348,7 @@ impl Database {
         )
         .bind(user_id)
         .bind(user_id)
-        .bind(exercise_type)
+        .bind(&spellings)
         .bind(exclude_workout_id)
         .bind(exclude_workout_id)
         .fetch_one(&pool)
@@ -1454,13 +1459,5 @@ mod tests {
             event.previous_value > 0.0,
             "PR must reference the earlier best"
         );
-    }
-
-    #[test]
-    fn exercise_group_key_matches_sqlite_lower_semantics() {
-        // ASCII lowercase, no trimming (mirrors SQLite LOWER used by volume pages).
-        assert_eq!(exercise_group_key("Bench Press"), "bench press");
-        assert_eq!(exercise_group_key("DEADLIFT"), "deadlift");
-        assert_eq!(exercise_group_key("Bench Press "), "bench press ");
     }
 }

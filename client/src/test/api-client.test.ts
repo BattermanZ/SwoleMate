@@ -85,6 +85,34 @@ describe('api client behavior', () => {
 		await expect(authLogout(emptyJsonFetcher as unknown as typeof fetch)).resolves.toBeUndefined();
 	});
 
+	it('sends the session to leave out and what is tracked, on a browser without URLSearchParams.size too', async () => {
+		const { getExerciseStanding } = await import('$lib/api');
+		const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size');
+		// Safari before 17 has no `size`.
+		Reflect.deleteProperty(URLSearchParams.prototype, 'size');
+		const seen: string[] = [];
+		const fetcher = vi.fn(async (input: URL | RequestInfo) => {
+			seen.push(String(input));
+			return jsonResponse({ sessions: 0 });
+		});
+
+		try {
+			await getExerciseStanding(
+				'Bench & Press/5',
+				{ excludeWorkoutId: 9, tracks: 'reps,weight' },
+				fetcher as unknown as typeof fetch
+			);
+			await getExerciseStanding('Plank', {}, fetcher as unknown as typeof fetch);
+		} finally {
+			if (size) Object.defineProperty(URLSearchParams.prototype, 'size', size);
+		}
+
+		expect(seen[0]).toMatch(
+			/\/api\/exercises\/standing\/Bench%20%26%20Press%2F5\?exclude_workout_id=9&tracks=reps%2Cweight$/
+		);
+		expect(seen[1]).toMatch(/\/api\/exercises\/standing\/Plank$/);
+	});
+
 	it('encodes exercise type params and maps the response for getLastExerciseData', async () => {
 		const { getLastExerciseData, getVolumeStats, getExerciseProgress, getProgressOverview } =
 			await import('$lib/api');

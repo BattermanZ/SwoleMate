@@ -13,24 +13,21 @@
 
 <PageHero kicker="► No session yet">
 	{#snippet title()}Ready when <em>you are.</em>{/snippet}
-	{#snippet sub()}Start a fresh session, load a template plan, or run the demo to explore.{/snippet}
+	{#snippet sub()}Start a fresh session or pick one of your plans.{/snippet}
 
 	<div class="ctas">
-		<Btn variant="primary" onclick={onStart} disabled={loading}>▶ Start session</Btn>
-		<Btn variant="soft" onclick={onUseTemplate} disabled={loading}>Use template</Btn>
+		<Btn variant="primary" block onclick={onStart} disabled={loading}>▶ Start session</Btn>
+		<Btn variant="soft" block onclick={onUseTemplate} disabled={loading}>Use a plan</Btn>
 		{#if showDemoAction}
-			<Btn variant="ghost" onclick={onDemo} disabled={loading}>Load demo</Btn>
+			<Btn variant="ghost" block onclick={onDemo} disabled={loading}>Load demo</Btn>
 		{/if}
 	</div>
 </PageHero>
 
 <style>
 	.ctas {
-		display: grid;
-		grid-template-columns: 1fr;
-		gap: 8px;
-	}
-	.ctas :global(button) {
-		justify-content: center;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 </style>

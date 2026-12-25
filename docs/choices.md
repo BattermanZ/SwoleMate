@@ -78,15 +78,15 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 
 ## Starting from a plan with no connection
 
-- **What you see:** "Use template" on Today works with no connection. It lists the plans your phone loaded the last time Today was open with a connection, and a session started from one shows its next exercises as usual. When the phone holds no plan, the list says "No templates on this device yet. They load the next time Today opens with a connection." A plan saved on another device since then, and one the phone never loaded, give "This template is not on this device yet. Connect to start from it." The session goes to the server with the plan as the phone held it at the start, even if the plan was changed or deleted meanwhile. One thing differs for a plan deleted before the session is sent: the session keeps the plan's name and exercises but no longer its link to the plan. "Use" on the Plans page stays switched off with no connection, like the page's other buttons.
+- **What you see:** "Use a plan" on Today works with no connection. It lists the plans your phone loaded the last time Today was open with a connection, and a session started from one shows its next exercises as usual. When the phone holds no plan, the list says "No plans on this device yet. They load the next time Today opens with a connection." A plan saved on another device since then, and one the phone never loaded, give "This plan is not on this device yet. Connect to start from it." The session goes to the server with the plan as the phone held it at the start, even if the plan was changed or deleted meanwhile. One thing differs for a plan deleted before the session is sent: the session keeps the plan's name and exercises but no longer its link to the plan. "Use" on the Plans page stays switched off with no connection, like the page's other buttons.
 - **Chosen:** the ticket said that starting from a plan with no connection "keeps working as it does today". It did not exist: the button was switched off in offline mode, and the list and the plan were both fetched from the server. Its acceptance box asks for it, so it is built. Today takes a copy of every plan of the account each time it opens with a connection, fetches again only the plans saved since, and drops the copy at sign-out.
-- **Other option:** leave "Use template" switched off with no connection, as before, and start an empty session instead.
+- **Other option:** leave "Use a plan" switched off with no connection, as before, and start an empty session instead.
 - **Ticket:** #26.
 
 ## What counts as an exercise of the plan being done
 
-- **What you see:** the list "Template plan" on Today holds the exercises of the plan that are not in the session yet, in the plan's order. An exercise you add by hand, through the search or "Past 2 sessions", counts when it has the name of a planned one: that one leaves the list. Before, only a tap in the list itself took it out. Remove the exercise from the session and it is back in the list. A plan that holds the same exercise twice shows it until it is in the session twice. A session that was running when this version arrived loses its list once: the list used to live in the phone's storage and is no longer read.
-- **Chosen:** nothing is stored about what is left. It is worked out from the copy of the plan the session keeps and from the exercises in the session, so a reload and another device show the same. Names are compared exactly, as Today compares them now, until #27 brings the one rule for names.
+- **What you see:** the list "Next in" or "Rest of" the plan on Today holds the exercises of the plan that are not in the session yet, in the plan's order. An exercise you add by hand, through the search or the chips under it, counts when it has the name of a planned one: that one leaves the list. Before, only a tap in the list itself took it out. Remove the exercise from the session and it is back in the list. A plan that holds the same exercise twice shows it until it is in the session twice. A session that was running when this version arrived loses its list once: the list used to live in the phone's storage and is no longer read.
+- **Chosen:** nothing is stored about what is left. It is worked out from the copy of the plan the session keeps and from the exercises in the session, so a reload and another device show the same. Names are compared by the one rule for names of #27: capitals and spaces at the ends make no difference.
 - **Other option:** remember each tap in the list on the server, so that only a tap takes an exercise out and a removed one stays out.
 - **Ticket:** #26.
 
@@ -103,3 +103,82 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** Today's picker and the Plans page start a session the same way, as the ticket asks, so both answer the same when a session already runs.
 - **Other option:** keep letting Today's picker start a second running session.
 - **Ticket:** #26.
+
+## When two names are the same exercise
+
+- **What you see:** "Bench press", "bench Press" and " Bench press " are one exercise everywhere: one line in the list you pick from, one "Last time", one count of sessions, one page in Progress, one tick in the plan's list. It shows under the spelling you used most recently, in the list you pick from, in Progress and in the records Progress lists. A session of the past keeps the spelling it was logged with on its own page in History. "Bench  press" with two spaces inside, and "Benchpress", stay other exercises until you merge them.
+- **Chosen:** two names are the same when they differ only by capitals or by spaces at the ends, as the ticket says. The rule stands once on the server (`server/src/exercise_names.rs`) and once in the app (`client/src/lib/exercises/names.ts`), and one file of cases holds both to the same answers. Nothing is stored and nothing is rewritten: a query first asks which spellings the account holds for the exercise. "Spaces at the ends" are what Unicode calls white space, and the invisible mark pasted text can start with, the same characters on both sides.
+- **Other option:** also fold spaces inside a name, or accents. That would join names nobody asked to join, and joining is what Merge is for.
+- **Ticket:** #27.
+
+## Which sessions and sets the best-set rule looks at
+
+- **What you see:** the line under "Last time", and the star on a set, come from one rule: with weight the heaviest set, then the most reps at that weight; without weight the most reps; for a hold the longest time. These cases were open and are decided as the ticket suggested.
+  - A session where the exercise got no set is not a session of it. It neither counts nor breaks "3 sessions in a row".
+  - Only a session that counts is counted, by the one rule for that (`workout_facts`): one still running, on this device or another, and one that ended with no length are not earlier sessions.
+  - "Last time" above the line reads the same sessions: the latest one that counts and in which the exercise got a set, with the sets of every turn of it. Before, it could show a session where the exercise had been added and nothing logged.
+  - The same exercise twice in one session is one exercise with all its sets.
+  - A weight per side counts double and left plus right count together when sets are compared, as Progress adds them up. The line shows the set as you logged it: "12 kg/side × 10", "14/16 kg × 8".
+  - An exercise that counts reps and time together is compared by weight, then reps, then time.
+  - When an exercise changed what it tracks, it is judged by what its latest session tracked. A session that lacks one of those measures is left out: it neither counts nor breaks the row. The star of the session now running is judged by what the exercise tracks now.
+  - An exercise from before the app stored what it tracks is read from its sets: a set with a time makes it a hold, and weight always counts.
+  - A weight of zero is left out of the line: "15 reps", not "0 kg × 15".
+- **Chosen:** as above. The server works it out in `server/src/best_set.rs` and `server/src/exercise_standing.rs`, and the app only words the answer.
+- **Other option:** for a changed exercise, compare every session by whatever it tracked at the time. A row of sessions would then mix kilos with seconds.
+- **Ticket:** #27.
+
+## The line about how long you have been at this set
+
+- **What you see:** "3 sessions in a row at 30 kg × 12" when the last sessions ended on the same best set. "1st session at 32,5 kg × 10, up from 30 kg × 12" when the last one was the first at its set, with "down from" when it went down. "Done once so far, at 30 kg × 12" after a single session. "First time. Nothing to compare with yet." before any. A fifth wording covers a case the ticket did not list: "1st session at 5 kg × 10", with nothing after it, when the exercise changed what it tracks and no earlier session can be compared. A hold reads "at 1:15", and "at 0:45" under a minute, as the prototype writes times. The session now running is never counted. With no connection the line is not shown. It comes when the connection is back, also for a session started without one, and it is asked again after "Sync now" has sent an earlier session.
+- **Chosen:** two sessions are "the same" when their best sets tie under the rule, so 30 kg × 12 after 30 kg × 12 is the same whatever the other sets were. The app keeps no copy of the answer between visits.
+- **Other option:** count on the phone from the sessions it holds. It holds only the last few, so the count would stop short.
+- **Ticket:** #27.
+
+## The star on a set
+
+- **What you see:** one set of an exercise in progress can carry the star: its best set, when that set beats the best set of every earlier session under the rule above. When a later set does better still, the star moves to it. When two sets tie, the first keeps it. Each card is judged alone, so the same exercise open twice can show a star on each card. An exercise done for the first time gets no star, since nothing was beaten. The estimated one-rep max no longer decides it: 60 kg × 12 after a best of 62,5 kg × 5 is not a record, and 62,5 kg × 6 is.
+- **Chosen:** the server sends the numbers to beat and the phone compares each set with them, so a set logged with no connection is starred at once when the numbers were loaded before.
+- **Other option:** ask the server after every set. A set logged with no connection would then never show its star.
+- **Ticket:** #27.
+
+## More than one exercise in progress
+
+- **What you see:** the prototype closes the exercise in progress when you open another. Today lets you keep several open, for supersets, and that stays: every exercise in progress is a full card, the one opened last on top. "2 of 5 exercises" in the strip counts the ones marked done, out of those in the session plus those still to come in the plan.
+- **Chosen:** keep what a session can do today, as the ticket asks.
+- **Other option:** mark the open exercise done when another opens, as drawn.
+- **Ticket:** #27.
+
+## A finished exercise, and the folded part of the card
+
+- **What you see:** an exercise marked done is a short card with its sets under "Done this session", the one finished last on top, with an "Edit" button the prototype does not draw. "Edit" opens the full card again, and "Done editing" folds it. On the card in progress, the things used once per exercise sit folded under "Mark done", in "Settings and sets": the equipment settings, what the exercise tracks, weight per side and left and right apart, the list of logged sets with "Edit" and "Remove", and "Remove this exercise". A setting such as a seat height still shows on the folded line.
+- **Chosen:** the prototype draws none of these, and a session must still be able to do all of them. Folding them keeps the first screen down to "Log set", which the ticket asks for.
+- **Other option:** a separate settings page per exercise.
+- **Ticket:** #27.
+
+## A hold
+
+- **What you see:** an exercise that tracks time gets "Hold for" and "Start hold". The countdown logs the set at zero and plays the chime if your setting has it on. "Stop early and log what I held" logs the seconds held, without the chime. The time stored for the set is the moment the hold ended. Under the button, "Log 1:15 without the countdown" logs the length as it stands, for a hold you timed yourself. The countdown has no pause any more: a paused hold is not a hold. It has no "Close" either, as in the prototype: a hold started by mistake is stopped early, and its set removed under "Settings and sets". While a hold counts down, "Mark done", the correction of a logged set and the "Time" switch of that card are off, because each would end the hold with nothing logged. Ending the session during a hold drops the hold.
+- **Chosen:** the quiet link keeps what the old screen could do, typing a length and logging it. A hold stopped in its first second logs one second. A length can be typed as "1:15", as "75", or as "1.15" on a phone whose number keys have no colon.
+- **Other option:** countdown only, as drawn.
+- **Ticket:** #27.
+
+## The strip's clock, and where "Cancel session" went
+
+- **What you see:** the strip's clock counts every second, "14:05", and "1:02:07" from the first hour on. Total kilos and the ring of the old hero are gone from the live session. "Cancel session" is a quiet link at the bottom of the page, under the session note. It works as before: one tap, with or without anything logged.
+- **Chosen:** the prototype draws no way to cancel, and the ticket keeps it. The bottom of the page keeps it away from "End session".
+- **Other option:** put "Cancel session" inside the dialog that "End session" opens.
+- **Ticket:** #27.
+
+## The last sessions on Today
+
+- **What you see:** with no session running, Today lists your last two sessions under "Past 2 sessions", each a link to its page in History. During a session that panel is gone. The chips under "Add another exercise…" offer up to five exercises of those sessions that are neither in the session nor still to come in the plan, and adding one still brings its settings from last time.
+- **Chosen:** as the prototype draws both pages.
+- **Other option:** keep the panel during a session, below the card.
+- **Ticket:** #27.
+
+## Kilos with a comma, and times as a clock
+
+- **What you see:** half kilos are written with a comma, "62,5 kg", in the fields, the set pills and the line. A hold under a minute is written "0:45", where a pill used to say "45s". The set pills of a session's page in History and of an exercise's page in Progress are the same pills, so they show both too. A weight typed with a point is still accepted.
+- **Chosen:** the prototype writes kilos and times this way on the live session.
+- **Other option:** keep the point and "45s" outside Today, with two ways of writing one pill.
+- **Ticket:** #27.

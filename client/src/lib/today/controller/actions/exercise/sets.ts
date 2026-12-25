@@ -15,7 +15,8 @@ export type ExerciseSetActions = {
 		weight: number,
 		weightLeft?: number,
 		weightRight?: number,
-		durationSeconds?: number
+		durationSeconds?: number,
+		loggedAt?: string
 	) => Promise<void>;
 	updateSet: (exerciseId: number, setId: number, patch: Omit<UiSet, 'id'>) => Promise<void>;
 	removeSet: (exerciseId: number, setId: number) => Promise<void>;
@@ -93,7 +94,6 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 						e.id === exerciseId ? { ...e, status: 'done' as const, endedAt } : e
 					)
 				});
-				state.openExerciseIds.update((current) => current.filter((id) => id !== exerciseId));
 				await persistInProgressSession(state);
 				return;
 			}
@@ -125,7 +125,6 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 					)
 				};
 			});
-			state.openExerciseIds.update((current) => current.filter((id) => id !== exerciseId));
 		} catch (e) {
 			if (isNetworkFailure(e)) {
 				setOffline(state);
@@ -145,17 +144,18 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 		weight: number,
 		weightLeft?: number,
 		weightRight?: number,
-		durationSeconds?: number
+		durationSeconds?: number,
+		loggedAt?: string
 	) {
-		// The moment of the tap. A set that has to wait for a connection keeps it.
-		const loggedAt = new Date().toISOString();
+		// The moment of the tap, or the end of a hold that logged itself. A set
+		// that has to wait for a connection keeps it.
 		await storeSet(exerciseId, {
 			reps,
 			weight,
 			weightLeft,
 			weightRight,
 			durationSeconds,
-			loggedAt
+			loggedAt: loggedAt ?? new Date().toISOString()
 		});
 	}
 

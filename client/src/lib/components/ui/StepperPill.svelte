@@ -11,6 +11,12 @@
 		onchange?: (v: number) => void;
 		/** Custom formatter for the displayed value (e.g. one decimal place). */
 		format?: (v: number) => string;
+		/**
+		 * Reads what the person typed, for a value `format` writes in a way a
+		 * number is not, such as 1:15. Null when it cannot be read. With it, the
+		 * field opens on the formatted value.
+		 */
+		parse?: (text: string) => number | null;
 	}
 
 	let {
@@ -23,7 +29,8 @@
 		disabled = false,
 		'aria-label': ariaLabel,
 		onchange,
-		format
+		format,
+		parse
 	}: Props = $props();
 
 	function clamp(n: number): number {
@@ -55,7 +62,7 @@
 
 	function startEdit() {
 		if (disabled) return;
-		draft = String(value);
+		draft = parse && format ? format(value) : String(value);
 		editing = true;
 		queueMicrotask(() => {
 			inputEl?.focus();
@@ -66,8 +73,8 @@
 	function commit() {
 		if (!editing) return;
 		editing = false;
-		const parsed = Number(draft.replace(',', '.'));
-		if (!Number.isFinite(parsed)) return;
+		const parsed = parse ? parse(draft) : Number(draft.replace(',', '.'));
+		if (parsed === null || !Number.isFinite(parsed)) return;
 		const next = clamp(parsed);
 		if (next === value) return;
 		value = next;

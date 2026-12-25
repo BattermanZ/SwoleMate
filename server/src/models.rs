@@ -10,7 +10,9 @@ const MAX_TEMPLATE_NAME_LEN: usize = 120;
 const MAX_SETTING_KEY_LEN: usize = 64;
 const MAX_SETTING_VALUE_LEN: usize = 128;
 const MAX_SETTINGS_PER_EXERCISE: usize = 24;
-const TRACKING_FIELDS_SETTING_KEY: &str = "_tracking_fields";
+/// The setting of an exercise that says what it tracks, as the client writes
+/// it: `reps,weight`, `time`, `time,weight`.
+pub const TRACKING_FIELDS_SETTING_KEY: &str = "_tracking_fields";
 const MAX_TEMPLATE_EXERCISES: usize = 64;
 const MAX_REPS: i64 = 500;
 const MAX_WEIGHT_KG: f64 = 2000.0;

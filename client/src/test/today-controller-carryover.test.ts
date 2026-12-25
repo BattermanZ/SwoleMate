@@ -89,19 +89,6 @@ describe('today controller carry-over', () => {
 		]);
 	});
 
-	it('allows multiple active exercises to stay expanded', () => {
-		const controller = createTodayController();
-
-		controller.toggleExercise(10);
-		controller.toggleExercise(20);
-
-		expect(get(controller.openExerciseIds)).toEqual([10, 20]);
-
-		controller.toggleExercise(10);
-
-		expect(get(controller.openExerciseIds)).toEqual([20]);
-	});
-
 	it('starts a planned template exercise carrying over its template notes', async () => {
 		const controller = createTodayController();
 

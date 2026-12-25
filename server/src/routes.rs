@@ -1,7 +1,7 @@
 use crate::backup::{self, BackupType};
 use crate::middleware::{AdminUser, CurrentUser};
 use crate::services::{exercises, progress, templates, workouts};
-use crate::{db::Database, errors::AppError, models::*};
+use crate::{best_set::Measures, db::Database, errors::AppError, models::*};
 use actix_web::{delete, get, post, put, web, HttpRequest, HttpResponse};
 use log::{debug, error, info, warn};
 use serde::Deserialize;
@@ -404,6 +404,42 @@ pub async fn get_last_exercise_data(
     Ok(HttpResponse::Ok().json(data))
 }
 
+#[derive(serde::Deserialize)]
+pub struct ExerciseStandingQuery {
+    exclude_workout_id: Option<i64>,
+    /// What the exercise tracks in the session now running, as its tracking
+    /// setting reads: `reps,weight`, `time`.
+    tracks: Option<String>,
+}
+
+#[get("/api/exercises/standing/{exercise_type}")]
+pub async fn get_exercise_standing(
+    user: CurrentUser,
+    db: web::Data<Database>,
+    exercise_type: web::Path<String>,
+    query: web::Query<ExerciseStandingQuery>,
+) -> Result<HttpResponse, AppError> {
+    // The path arrives decoded. Decoding it again would misread a name that
+    // holds a percent sign.
+    let tracked_now = query
+        .tracks
+        .as_deref()
+        .map(|tracks| {
+            Measures::of_setting(tracks)
+                .ok_or_else(|| AppError::BadRequest("tracks must name reps or time".to_string()))
+        })
+        .transpose()?;
+    let standing = exercises::get_exercise_standing(
+        db.get_ref(),
+        user.0.id,
+        &exercise_type,
+        query.exclude_workout_id,
+        tracked_now,
+    )
+    .await?;
+    Ok(HttpResponse::Ok().json(standing))
+}
+
 #[delete("/api/exercises/{id}")]
 pub async fn cancel_exercise(
     user: CurrentUser,
@@ -709,6 +745,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(write_logs)
         .service(get_exercise_types)
         .service(get_last_exercise_data)
+        .service(get_exercise_standing)
         .service(cancel_exercise)
         .service(cancel_workout)
         .service(create_template_from_workout)

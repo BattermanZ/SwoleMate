@@ -1,6 +1,8 @@
 use crate::{
+    best_set::Measures,
     db::Database,
     errors::AppError,
+    exercise_standing::{standing, Standing},
     models::{CreateExerciseRequest, CreateSetRequest, Exercise, Set, UpdateExerciseRequest},
 };
 use serde::Serialize;
@@ -81,7 +83,7 @@ pub async fn replace_sets(
 }
 
 pub async fn list_exercise_types(db: &Database, user_id: i64) -> Result<Vec<String>, AppError> {
-    db.get_unique_exercise_types(user_id).await
+    db.exercise_names(user_id).await
 }
 
 pub async fn get_last_exercise_data(
@@ -94,6 +96,22 @@ pub async fn get_last_exercise_data(
         .get_last_exercise_data(user_id, exercise_type, exclude_workout_id)
         .await?;
     Ok(data.map(|(exercise, sets)| LastExerciseData { exercise, sets }))
+}
+
+/// Where an exercise stands before the session now running: the sessions in a
+/// row on the same best set, and the set a record has to beat, judged by what
+/// the exercise tracks now when that is given.
+pub async fn get_exercise_standing(
+    db: &Database,
+    user_id: i64,
+    exercise_type: &str,
+    exclude_workout_id: Option<i64>,
+    tracked_now: Option<Measures>,
+) -> Result<Standing, AppError> {
+    let sessions = db
+        .exercise_sessions(user_id, exercise_type, exclude_workout_id)
+        .await?;
+    Ok(standing(&sessions, tracked_now))
 }
 
 pub async fn delete_exercise(

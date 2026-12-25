@@ -1,4 +1,5 @@
 import { cancelExercise, createExercise, getLastExerciseData } from '$lib/api';
+import { nameKey, sameExercise } from '$lib/exercises/names';
 import { toUiExercise } from '$lib/today/backend';
 import { findLastTime } from '$lib/today/lastTime';
 import { createId } from '$lib/utils/id';
@@ -26,7 +27,6 @@ function lastTimeFromExercise(exercise: Exercise, sets: Set[]): LastTime {
 }
 
 export type ExerciseCoreActions = {
-	toggleExercise: (exerciseId: number) => void;
 	getLastTimeForExercise: (name: string) => LastTime | undefined;
 	loadLastTimeForExercise: (name: string) => Promise<void>;
 	addExercise: (name: string, options?: ExerciseSeedOptions, seedSets?: SeedSet[]) => Promise<void>;
@@ -47,14 +47,6 @@ export function createExerciseCoreActions(args: {
 }): ExerciseCoreActions {
 	const { state, addSet, refreshFromBackend } = args;
 
-	function toggleExercise(exerciseId: number) {
-		state.openExerciseIds.update((current) =>
-			current.includes(exerciseId)
-				? current.filter((id) => id !== exerciseId)
-				: [...current, exerciseId]
-		);
-	}
-
 	function getLastTimeForExercise(name: string): LastTime | undefined {
 		return findLastTime(name, get(state.recentSessions), get(state.lastTimeByExercise));
 	}
@@ -65,9 +57,10 @@ export function createExerciseCoreActions(args: {
 
 		// Already covered by the recent-sessions cache, or already fetched.
 		const inRecent = get(state.recentSessions).some((session) =>
-			session.exercises.some((e) => e.name === trimmed)
+			session.exercises.some((e) => sameExercise(e.name, trimmed))
 		);
-		if (inRecent || Object.hasOwn(get(state.lastTimeByExercise), trimmed)) return;
+		const key = nameKey(trimmed);
+		if (inRecent || Object.hasOwn(get(state.lastTimeByExercise), key)) return;
 
 		try {
 			// Exclude the active workout so "last time" always means a prior session,
@@ -78,9 +71,9 @@ export function createExerciseCoreActions(args: {
 					activeSessionId != null && activeSessionId > 0 ? activeSessionId : undefined
 			});
 			const last = data ? lastTimeFromExercise(data.exercise, data.sets) : null;
-			state.lastTimeByExercise.update((current) => ({ ...current, [trimmed]: last }));
+			state.lastTimeByExercise.update((current) => ({ ...current, [key]: last }));
 		} catch {
-			state.lastTimeByExercise.update((current) => ({ ...current, [trimmed]: null }));
+			state.lastTimeByExercise.update((current) => ({ ...current, [key]: null }));
 		}
 	}
 
@@ -142,7 +135,6 @@ export function createExerciseCoreActions(args: {
 					if (current.exercises.some((e) => e.id === newExercise.id)) return current;
 					return { ...current, exercises: [...current.exercises, newExercise] };
 				});
-				state.openExerciseIds.update((current) => [...current, newExercise.id]);
 				state.exerciseQuery.set('');
 				await persistInProgressSession(state);
 
@@ -201,7 +193,6 @@ export function createExerciseCoreActions(args: {
 				return { ...current, exercises: [...current.exercises, newExercise] };
 			});
 
-			state.openExerciseIds.update((current) => [...current, newExercise.id]);
 			state.exerciseQuery.set('');
 
 			if (seedSets?.length) {
@@ -241,7 +232,6 @@ export function createExerciseCoreActions(args: {
 						? { ...current, exercises: current.exercises.filter((e) => e.id !== exerciseId) }
 						: current
 				);
-				state.openExerciseIds.update((current) => current.filter((id) => id !== exerciseId));
 				if (exerciseId > 0) {
 					// Derive the deleted-id list from the record at write time so an
 					// overlapping persist cannot clobber this deletion (F-MED-3).
@@ -265,7 +255,6 @@ export function createExerciseCoreActions(args: {
 					? { ...current, exercises: current.exercises.filter((e) => e.id !== exerciseId) }
 					: current
 			);
-			state.openExerciseIds.update((current) => current.filter((id) => id !== exerciseId));
 		} catch (e) {
 			if (isNetworkFailure(e)) {
 				setOffline(state);
@@ -281,7 +270,6 @@ export function createExerciseCoreActions(args: {
 	}
 
 	return {
-		toggleExercise,
 		getLastTimeForExercise,
 		loadLastTimeForExercise,
 		addExercise,

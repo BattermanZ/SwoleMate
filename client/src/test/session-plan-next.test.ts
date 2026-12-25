@@ -140,9 +140,14 @@ describe('the next exercises of a session started from a plan', () => {
 		expect(nextPlanExercises(undefined, [logged('Squat')])).toEqual([]);
 	});
 
-	it('compares names as Today does: exactly, spaces at the ends aside', () => {
+	it('compares names by the one rule: capitals and spaces at the ends make no difference', () => {
 		expect(names(pushDay, [logged(' Plank '), logged('bench press')])).toEqual([
+			'Dumbbell Press',
+			'Bench Press'
+		]);
+		expect(names(pushDay, [logged('Bench  Press')])).toEqual([
 			'Bench Press',
+			'Plank',
 			'Dumbbell Press',
 			'Bench Press'
 		]);

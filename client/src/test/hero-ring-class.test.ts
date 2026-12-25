@@ -1,7 +1,8 @@
 import { render } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import ProgressHero from '$lib/components/progress/ProgressHero.svelte';
-import SessionHero from '$lib/components/today/SessionHero.svelte';
 
 describe('hero ring wrappers', () => {
 	it('avoids Tailwind ring utility collisions in the progress hero', () => {
@@ -17,16 +18,13 @@ describe('hero ring wrappers', () => {
 		expect(container.querySelector('.ring')).not.toBeInTheDocument();
 	});
 
-	it('avoids Tailwind ring utility collisions in the session hero', () => {
-		const { container } = render(SessionHero, {
-			elapsedLabel: '11:30',
-			exerciseCount: 3,
-			setCount: 8,
-			volumeKg: 1200,
-			durationSeconds: 690
-		});
+	it('keeps decorative hero glows out of the pointer hit-test layer', () => {
+		const source = readFileSync(
+			join(process.cwd(), 'src/lib/components/ui/PageHero.svelte'),
+			'utf8'
+		);
 
-		expect(container.querySelector('.session-ring')).toBeInTheDocument();
-		expect(container.querySelector('.ring')).not.toBeInTheDocument();
+		expect(source).toMatch(/\.hero::before\s*\{[^}]*pointer-events:\s*none;/s);
+		expect(source).toMatch(/\.hero::after\s*\{[^}]*pointer-events:\s*none;/s);
 	});
 });

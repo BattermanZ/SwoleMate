@@ -9,6 +9,8 @@
 		size?: Size;
 		type?: 'button' | 'submit' | 'reset';
 		disabled?: boolean;
+		/** As wide as what holds it. */
+		block?: boolean;
 		onclick?: (e: MouseEvent) => void;
 		'aria-label'?: string;
 		children?: Snippet;
@@ -19,6 +21,7 @@
 		size = 'md',
 		type = 'button',
 		disabled = false,
+		block = false,
 		onclick,
 		'aria-label': ariaLabel,
 		children,
@@ -29,6 +32,7 @@
 <button
 	{type}
 	class="btn v-{variant} s-{size}"
+	class:block
 	{disabled}
 	{onclick}
 	aria-label={ariaLabel}
@@ -58,6 +62,9 @@
 	.btn:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
+	}
+	.block {
+		width: 100%;
 	}
 
 	.s-md {

@@ -1,32 +1,23 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { nameKey } from '$lib/exercises/names';
 	import { plansToPickFrom } from '$lib/today/planStart';
 	import { readDemoModePreference } from '$lib/preferences/demoMode';
 	import { createTodayController } from '$lib/today/controller';
 	import { findLastTime } from '$lib/today/lastTime';
+	import { standingKey } from '$lib/today/standing';
+	import type { UiExercise } from '$lib/today/types';
 	import type { WorkoutTemplate } from '$lib/types';
-	import { formatTime, formatDateRelative } from '$lib/utils/date';
 	import { Btn, Card, Notice } from '$lib/components/ui';
-	import SessionHero from '$lib/components/today/SessionHero.svelte';
+	import SessionStrip from '$lib/components/today/SessionStrip.svelte';
 	import NoSessionState from '$lib/components/today/NoSessionState.svelte';
 	import SessionExercise from '$lib/components/today/SessionExercise.svelte';
+	import PlanNext from '$lib/components/today/PlanNext.svelte';
 	import ExerciseComposer from '$lib/components/today/ExerciseComposer.svelte';
-	import RecentSessions from '$lib/components/today/RecentSessions.svelte';
+	import PastSessions from '$lib/components/today/PastSessions.svelte';
 	import EndSessionModal from '$lib/components/today/EndSessionModal.svelte';
-	import TodayDesktop from '$lib/components/today/TodayDesktop.svelte';
-	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
 
 	const c = createTodayController();
-
-	let desktop = $derived(isDesktopView($isDesktop));
-
-	function sessionTitle(startedAt: string | undefined): { lead: string; accent: string } {
-		const hour = startedAt ? new Date(startedAt).getHours() : new Date().getHours();
-		if (hour >= 5 && hour < 12) return { lead: 'Morning', accent: 'grind.' };
-		if (hour >= 12 && hour < 17) return { lead: 'Afternoon', accent: 'session.' };
-		if (hour >= 17 && hour < 22) return { lead: 'Evening', accent: 'lift.' };
-		return { lead: 'Late', accent: 'session.' };
-	}
 
 	// Pull stores out of the controller so the auto-subscribe $-prefix works cleanly in the template.
 	const error = c.error;
@@ -35,10 +26,8 @@
 	const offlineMode = c.offlineMode;
 	const pendingSyncCount = c.pendingSyncCount;
 	const currentSession = c.currentSession;
-	const elapsedLabel = c.elapsedLabel;
+	const elapsedClock = c.elapsedClock;
 	const totalSets = c.totalSets;
-	const totalVolumeKg = c.totalVolumeKg;
-	const totalDurationSeconds = c.totalDurationSeconds;
 	const exerciseQuery = c.exerciseQuery;
 	const sessionNotes = c.sessionNotes;
 	const endModalOpen = c.endModalOpen;
@@ -47,31 +36,53 @@
 	const suggestions = c.suggestions;
 	const quickPicks = c.quickPicks;
 	const plannedTemplateExercises = c.plannedTemplateExercises;
-	const estimated1RmBaselines = c.estimated1RmBaselines;
+	const standings = c.standings;
 	const lastTimeByExercise = c.lastTimeByExercise;
 	const recentSessions = c.recentSessions;
-	const openExerciseIds = c.openExerciseIds;
 
 	let showDemoAction = $state(false);
 	let templatePickerOpen = $state(false);
-	let composerEl = $state<HTMLElement | null>(null);
-	let composerPulsing = $state(false);
 	let templateLoading = $state(false);
 	let templateError = $state<string | null>(null);
 	let templates = $state<WorkoutTemplate[]>([]);
 	// With no connection the picker offers the plans this device holds.
 	let templatesFromDevice = $state(false);
 
+	// The exercises in progress, the one opened last first, and the ones marked
+	// done, the one finished last first.
+	let exercises = $derived($currentSession?.exercises ?? []);
+	let openExercises = $derived(exercises.filter((ex) => ex.status === 'active').reverse());
+	let doneExercises = $derived(
+		exercises
+			.filter((ex) => ex.status === 'done')
+			.reverse()
+			.sort((a, b) => new Date(b.endedAt).getTime() - new Date(a.endedAt).getTime())
+	);
+	let plan = $derived($currentSession?.plan);
+
+	// An exercise the session holds, or that is still to come in the plan, is
+	// not offered a second time among the last sessions' exercises.
+	let picks = $derived.by(() => {
+		const taken = new Set([
+			...exercises.map((ex) => nameKey(ex.name)),
+			...$plannedTemplateExercises.map((planned) => nameKey(planned.name))
+		]);
+		return $quickPicks.filter((name) => !taken.has(nameKey(name))).slice(0, 5);
+	});
+
 	onMount(() => {
 		showDemoAction = readDemoModePreference();
 		return c.start();
 	});
 
+	// Asks where each exercise in progress stands. It runs again when the
+	// connection comes back and when a sync has emptied the answers.
 	$effect(() => {
-		for (const ex of $currentSession?.exercises ?? []) {
-			if (ex.status === 'active') {
-				void c.loadEstimated1RmBaseline(ex.name);
-			}
+		const session = $currentSession;
+		if (!session || $offlineMode) return;
+		for (const ex of session.exercises) {
+			if (ex.status !== 'active' || standingKey(session.id, ex) in $standings) continue;
+			void c.loadStanding(ex);
 		}
 	});
 
@@ -94,7 +105,7 @@
 			templates = offered.plans;
 			templatesFromDevice = offered.fromDevice;
 		} catch (e) {
-			templateError = e instanceof Error ? e.message : 'Failed to load templates';
+			templateError = e instanceof Error ? e.message : 'Failed to load plans';
 		} finally {
 			templateLoading = false;
 		}
@@ -106,14 +117,11 @@
 		templatePickerOpen = false;
 	}
 
+	/** What comes next takes the exercise's place at the top of the page. */
 	async function markDoneAndScroll(exerciseId: number) {
 		await c.markExerciseDone(exerciseId);
 		await tick();
-		composerEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-		setTimeout(() => {
-			composerPulsing = true;
-			setTimeout(() => (composerPulsing = false), 650);
-		}, 380);
+		window.scrollTo?.({ top: 0, behavior: 'smooth' });
 	}
 </script>
 
@@ -144,37 +152,10 @@
 	{/if}
 {/snippet}
 
-{#snippet hero()}
-	{#if $currentSession}
-		<SessionHero
-			elapsedLabel={$elapsedLabel}
-			exerciseCount={$currentSession.exercises.length}
-			exercisesPlanned={$plannedTemplateExercises.length + $currentSession.exercises.length}
-			setCount={$totalSets}
-			volumeKg={$totalVolumeKg}
-			durationSeconds={$totalDurationSeconds}
-			startedAtLabel={`${formatTime($currentSession.startedAt)} · ${formatDateRelative($currentSession.startedAt)}`}
-			titleLead={sessionTitle($currentSession.startedAt).lead}
-			titleAccent={sessionTitle($currentSession.startedAt).accent}
-			onCancel={c.cancelSession}
-			onEnd={c.openEndModal}
-			disabled={$loading}
-		/>
-	{:else}
-		<NoSessionState
-			{showDemoAction}
-			loading={$loading}
-			onStart={() => c.startSession('empty')}
-			onUseTemplate={openTemplatePicker}
-			onDemo={() => c.startSession('demo')}
-		/>
-	{/if}
-{/snippet}
-
 {#snippet templatePicker()}
 	{#if templatePickerOpen && !$currentSession}
 		<Card>
-			{#snippet title()}Start from template <em>— preloads exercise plan</em>{/snippet}
+			{#snippet title()}Start from a plan <em>its exercises come next</em>{/snippet}
 			{#snippet actions()}
 				<Btn variant="soft" size="sm" onclick={() => (templatePickerOpen = false)}>Close</Btn>
 			{/snippet}
@@ -182,13 +163,13 @@
 			{#if templateError}
 				<Notice tone="error">{templateError}</Notice>
 			{:else if templateLoading}
-				<div class="muted">Loading templates…</div>
+				<div class="muted">Loading plans…</div>
 			{:else if templates.length === 0 && templatesFromDevice}
 				<div class="muted">
-					No templates on this device yet. They load the next time Today opens with a connection.
+					No plans on this device yet. They load the next time Today opens with a connection.
 				</div>
 			{:else if templates.length === 0}
-				<div class="muted">No templates yet. Create one from the Plans page first.</div>
+				<div class="muted">No plans yet. Create one on the Plans page first.</div>
 			{:else}
 				<div class="t-grid">
 					{#each templates as t (t.id)}
@@ -210,115 +191,132 @@
 	{/if}
 {/snippet}
 
-{#snippet primary()}
-	{#if $currentSession}
-		<Card>
-			<label class="notes-label">
-				<span class="lbl">Session notes</span>
-				<textarea
-					bind:value={$sessionNotes}
-					rows="2"
-					placeholder="How did it feel? Any cues to remember…"
-				></textarea>
-			</label>
-		</Card>
+{#snippet exerciseCard(ex: UiExercise, sessionId: number)}
+	<SessionExercise
+		exercise={ex}
+		disabled={$loading}
+		lastTime={findLastTime(ex.name, $recentSessions, $lastTimeByExercise)}
+		standing={$standings[standingKey(sessionId, ex)]}
+		onDelete={() => c.removeExercise(ex.id)}
+		onMarkDone={() => markDoneAndScroll(ex.id)}
+		onAddSet={(p) =>
+			c.addSet(ex.id, p.reps, p.weight, p.weightLeft, p.weightRight, p.durationSeconds, p.loggedAt)}
+		onUpdateSet={(setId, p) =>
+			c.updateSet(ex.id, setId, {
+				reps: p.reps,
+				weight: p.weight,
+				weightLeft: p.weightLeft,
+				weightRight: p.weightRight,
+				durationSeconds: p.durationSeconds
+			})}
+		onRemoveSet={(setId) => c.removeSet(ex.id, setId)}
+		onUpdateNotes={(n) => c.updateExerciseNotes(ex.id, n)}
+		onAddSetting={(k, v) => c.addExerciseSetting(ex.id, k, v)}
+		onRemoveSetting={(id) => c.removeExerciseSetting(ex.id, id)}
+		onUpdateSetting={(id, k, v) => c.updateExerciseSetting(ex.id, id, k, v)}
+		onTogglePerSideWeight={(e) => c.toggleExercisePerSideWeight(ex.id, e)}
+		onToggleSplitWeight={(e) => c.toggleExerciseSplitWeight(ex.id, e)}
+		onUpdateTracking={(t) => c.updateExerciseTracking(ex.id, t)}
+	/>
+{/snippet}
 
-		{#if $currentSession.exercises.length === 0}
-			<Card>
-				<div class="empty">
-					{#if $plannedTemplateExercises.length > 0}
-						<div class="t">Start your template plan</div>
-						<p>Tap an exercise from your template plan below.</p>
-					{:else}
-						<div class="t">Add your first exercise</div>
-						<p>Use the search below or tap a quick pick from your recent sessions.</p>
-					{/if}
-				</div>
-			</Card>
-		{:else}
-			<div class="ex-list">
-				{#each $currentSession.exercises as ex (ex.id)}
-					<SessionExercise
-						exercise={ex}
-						isOpen={$openExerciseIds.includes(ex.id)}
-						disabled={$loading}
-						lastTime={findLastTime(ex.name, $recentSessions, $lastTimeByExercise)}
-						estimated1RmBaseline={$estimated1RmBaselines[ex.name]}
-						onToggle={() => c.toggleExercise(ex.id)}
-						onDelete={() => c.removeExercise(ex.id)}
-						onMarkDone={() => markDoneAndScroll(ex.id)}
-						onAddSet={(p) =>
-							c.addSet(ex.id, p.reps, p.weight, p.weightLeft, p.weightRight, p.durationSeconds)}
-						onUpdateSet={(setId, p) =>
-							c.updateSet(ex.id, setId, {
-								reps: p.reps,
-								weight: p.weight,
-								weightLeft: p.weightLeft,
-								weightRight: p.weightRight,
-								durationSeconds: p.durationSeconds
-							})}
-						onRemoveSet={(setId) => c.removeSet(ex.id, setId)}
-						onUpdateNotes={(n) => c.updateExerciseNotes(ex.id, n)}
-						onAddSetting={(k, v) => c.addExerciseSetting(ex.id, k, v)}
-						onRemoveSetting={(id) => c.removeExerciseSetting(ex.id, id)}
-						onUpdateSetting={(id, k, v) => c.updateExerciseSetting(ex.id, id, k, v)}
-						onTogglePerSideWeight={(e) => c.toggleExercisePerSideWeight(ex.id, e)}
-						onToggleSplitWeight={(e) => c.toggleExerciseSplitWeight(ex.id, e)}
-						onUpdateTracking={(t) => c.updateExerciseTracking(ex.id, t)}
-					/>
-				{/each}
-			</div>
-		{/if}
+{#snippet composer()}
+	<ExerciseComposer
+		bind:query={$exerciseQuery}
+		suggestions={$suggestions}
+		quickPicks={picks}
+		first={exercises.length === 0}
+		disabled={$loading}
+		onAdd={(name) => c.addExercise(name)}
+	/>
+{/snippet}
 
-		<div bind:this={composerEl} class:composer-pulse={composerPulsing}>
-			<ExerciseComposer
-				bind:query={$exerciseQuery}
-				suggestions={$suggestions}
-				templatePicks={$plannedTemplateExercises}
-				quickPicks={$quickPicks}
-				disabled={$loading}
-				onAdd={(name) => c.addExercise(name)}
-				onAddTemplateExercise={(position) => c.startPlannedTemplateExercise(position)}
-			/>
-		</div>
+{#snippet planNext(exerciseOpen: boolean)}
+	{#if plan}
+		<PlanNext
+			planName={plan.name}
+			left={$plannedTemplateExercises}
+			{exerciseOpen}
+			disabled={$loading}
+			onOpen={(position) => c.startPlannedTemplateExercise(position)}
+		/>
 	{/if}
 {/snippet}
 
-{#snippet recall()}
-	<RecentSessions
-		sessions={$recentSessions}
-		canAdd={Boolean($currentSession) && !$loading}
-		disabled={$loading || !$currentSession}
-		onAddExercise={(p) =>
-			c.addExercise(p.name, {
-				perSideWeight: p.perSideWeight,
-				splitWeight: p.splitWeight,
-				tracksReps: p.tracksReps,
-				tracksTime: p.tracksTime,
-				tracksWeight: p.tracksWeight,
-				settings: p.settings
-			})}
-	/>
-{/snippet}
+<div class="page">
+	{@render notices()}
 
-{#if desktop}
-	<TodayDesktop
-		hasSession={Boolean($currentSession)}
-		{notices}
-		{hero}
-		{templatePicker}
-		{primary}
-		{recall}
-	/>
-{:else}
-	<div class="page">
-		{@render notices()}
-		{@render hero()}
+	{#if $currentSession}
+		{@const session = $currentSession}
+		<SessionStrip
+			clock={$elapsedClock}
+			doneCount={doneExercises.length}
+			exerciseCount={exercises.length + $plannedTemplateExercises.length}
+			setCount={$totalSets}
+			planName={plan?.name}
+			disabled={$loading}
+			onEnd={c.openEndModal}
+		/>
+
+		<!-- The exercise comes first. On a computer it stands left, and the plan,
+		     the finished exercises and the session's note stand right. -->
+		<div class="today-grid">
+			<div class="col">
+				{#each openExercises as ex (ex.id)}
+					{@render exerciseCard(ex, session.id)}
+				{/each}
+				{#if openExercises.length === 0}
+					{#if plan}
+						{@render planNext(false)}
+					{:else}
+						{@render composer()}
+					{/if}
+				{/if}
+			</div>
+
+			<div class="col">
+				{#if openExercises.length > 0}
+					{@render planNext(true)}
+				{/if}
+				{#if plan || openExercises.length > 0}
+					{@render composer()}
+				{/if}
+
+				{#if doneExercises.length > 0}
+					<h2 class="group-h">Done this session</h2>
+					{#each doneExercises as ex (ex.id)}
+						{@render exerciseCard(ex, session.id)}
+					{/each}
+				{/if}
+
+				<section class="session-note">
+					<label>
+						<span class="lbl">Session note</span>
+						<textarea
+							bind:value={$sessionNotes}
+							rows="2"
+							placeholder="How did it feel? Any cues to remember…"
+						></textarea>
+					</label>
+				</section>
+
+				<button class="cancel" type="button" onclick={c.cancelSession} disabled={$loading}>
+					Cancel session
+				</button>
+			</div>
+		</div>
+	{:else}
+		<NoSessionState
+			{showDemoAction}
+			loading={$loading}
+			onStart={() => c.startSession('empty')}
+			onUseTemplate={openTemplatePicker}
+			onDemo={() => c.startSession('demo')}
+		/>
 		{@render templatePicker()}
-		{@render primary()}
-		{@render recall()}
-	</div>
-{/if}
+		<PastSessions sessions={$recentSessions} />
+	{/if}
+</div>
 
 <EndSessionModal
 	open={$endModalOpen}
@@ -336,10 +334,28 @@
 		gap: 14px;
 	}
 
-	.notes-label {
-		display: block;
+	.today-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
 	}
-	.lbl {
+	.col {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	@media (min-width: 1024px) {
+		.today-grid {
+			display: grid;
+			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+			align-items: start;
+			gap: 18px;
+		}
+	}
+
+	.group-h {
+		margin: 10px 4px 0;
 		font:
 			700 10px/1 'Onest',
 			system-ui,
@@ -348,19 +364,67 @@
 		text-transform: uppercase;
 		color: var(--ink-soft);
 	}
+
+	.session-note {
+		background: var(--card);
+		border: 1px solid var(--line);
+		border-radius: 22px;
+		box-shadow: 0 6px 18px -10px var(--shadow-card);
+		padding: 16px;
+	}
+	.session-note label {
+		display: block;
+	}
+	.lbl {
+		display: block;
+		font:
+			700 10px/1 'Onest',
+			system-ui,
+			sans-serif;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: var(--ink-soft);
+		margin-bottom: 6px;
+	}
 	textarea {
-		margin-top: 8px;
+		display: block;
 		width: 100%;
-		min-height: 56px;
+		min-height: 58px;
 		resize: vertical;
-		background: transparent;
-		border: 0;
+		background: var(--card-3);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		padding: 10px 12px;
 		outline: 0;
 		color: var(--ink);
 		font:
-			500 14px/1.45 'Onest',
+			500 14px/1.35 'Onest',
 			system-ui,
 			sans-serif;
+	}
+	textarea:focus {
+		border-color: var(--clay);
+		box-shadow: 0 0 0 3px rgba(255, 94, 31, 0.16);
+	}
+
+	/* Away from "End session", so that a session is not thrown away by a slip. */
+	.cancel {
+		align-self: center;
+		background: transparent;
+		border: 0;
+		padding: 10px 14px;
+		font:
+			600 12px/1.2 'Onest',
+			system-ui,
+			sans-serif;
+		color: var(--ink-soft);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.cancel:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	.muted {
@@ -369,32 +433,6 @@
 			500 13px/1.4 'Onest',
 			system-ui,
 			sans-serif;
-	}
-
-	.empty {
-		text-align: center;
-		padding: 14px 0;
-	}
-	.empty .t {
-		font:
-			800 18px/1 'Onest',
-			system-ui,
-			sans-serif;
-		letter-spacing: -0.015em;
-	}
-	.empty p {
-		margin: 6px 0 0;
-		font:
-			500 13px/1.5 'Onest',
-			system-ui,
-			sans-serif;
-		color: var(--ink-soft);
-	}
-
-	.ex-list {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
 	}
 
 	.t-grid {
@@ -428,23 +466,5 @@
 			system-ui,
 			sans-serif;
 		color: var(--ink-soft);
-	}
-
-	@keyframes composer-glow {
-		0% {
-			box-shadow: 0 0 0 0 color-mix(in oklab, var(--clay) 0%, transparent);
-			border-radius: 18px;
-		}
-		25% {
-			box-shadow: 0 0 0 5px color-mix(in oklab, var(--clay) 38%, transparent);
-			border-radius: 18px;
-		}
-		100% {
-			box-shadow: 0 0 0 0 color-mix(in oklab, var(--clay) 0%, transparent);
-			border-radius: 18px;
-		}
-	}
-	.composer-pulse {
-		animation: composer-glow 650ms ease-out both;
 	}
 </style>

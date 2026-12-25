@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { estimatedOneRepMax, estimatedOneRepMaxPrGroupIndex, groupSets } from '$lib/today/setPills';
+import { groupSets } from '$lib/today/setPills';
 
 describe('groupSets', () => {
 	it('groups identical sets and increments count', () => {
@@ -29,7 +29,7 @@ describe('groupSets', () => {
 			perSideWeight: true,
 			splitWeight: false
 		});
-		expect(groups[0].weightLabel).toBe('22.5kg/side');
+		expect(groups[0].weightLabel).toBe('22,5kg/side');
 	});
 
 	it('renders split L/R when values differ', () => {
@@ -37,7 +37,7 @@ describe('groupSets', () => {
 			perSideWeight: true,
 			splitWeight: true
 		});
-		expect(groups[0].weightLabel).toBe('27.5/22.5kg');
+		expect(groups[0].weightLabel).toBe('27,5/22,5kg');
 	});
 
 	it('collapses split L=R back to /side notation', () => {
@@ -54,14 +54,14 @@ describe('groupSets', () => {
 		expect(groups[0].weightLabel).toBeUndefined();
 	});
 
-	it('renders duration label for timed sets (sub-minute → "30s")', () => {
+	it('writes a hold under a minute as a clock too, as the card does', () => {
 		const groups = groupSets([
 			{ reps: 0, weight: 0, durationSeconds: 30 },
 			{ reps: 0, weight: 0, durationSeconds: 30 }
 		]);
 		expect(groups).toHaveLength(1);
 		expect(groups[0].count).toBe(2);
-		expect(groups[0].durationLabel).toBe('30s');
+		expect(groups[0].durationLabel).toBe('0:30');
 		expect(groups[0].weightLabel).toBeUndefined();
 	});
 
@@ -88,31 +88,5 @@ describe('groupSets', () => {
 		]);
 		expect(groups[0].intensity).toBeCloseTo(0.65, 2);
 		expect(groups[1].intensity).toBeCloseTo(0.65, 2);
-	});
-
-	it('matches the server estimated 1RM formula for eligible weighted sets', () => {
-		expect(estimatedOneRepMax({ reps: 8, weight: 100 })).toBe(124.14);
-		expect(estimatedOneRepMax({ reps: 13, weight: 100 })).toBeNull();
-		expect(estimatedOneRepMax({ reps: 8, weight: 0 })).toBeNull();
-	});
-
-	it('returns the grouped pill index for the best estimated 1RM above baseline', () => {
-		const sets = [
-			{ reps: 10, weight: 90 },
-			{ reps: 8, weight: 100 },
-			{ reps: 5, weight: 110 }
-		];
-
-		expect(estimatedOneRepMaxPrGroupIndex(sets, 123)).toBe(1);
-		expect(estimatedOneRepMaxPrGroupIndex(sets, 130)).toBeNull();
-		expect(estimatedOneRepMaxPrGroupIndex(sets, null)).toBeNull();
-	});
-
-	it('uses effective total weight for split per-side estimated 1RM PRs', () => {
-		const sets = [{ reps: 8, weight: 0, weightLeft: 50, weightRight: 52 }];
-
-		expect(
-			estimatedOneRepMaxPrGroupIndex(sets, 125, { perSideWeight: true, splitWeight: true })
-		).toBe(0);
 	});
 });

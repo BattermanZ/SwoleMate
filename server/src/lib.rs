@@ -1,7 +1,10 @@
 pub mod auth;
 pub mod backup;
+pub mod best_set;
 pub mod db;
 pub mod errors;
+pub mod exercise_names;
+pub mod exercise_standing;
 pub mod mcp;
 pub mod middleware;
 pub mod models;

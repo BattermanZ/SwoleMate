@@ -419,33 +419,9 @@ impl Database {
         Ok(sets)
     }
 
-    pub async fn get_unique_exercise_types(&self, user_id: i64) -> Result<Vec<String>, AppError> {
-        debug!(target: "database", "Fetching unique exercise types");
-
-        let pool = self.pool().await;
-        let rows = sqlx::query!(
-            r#"
-            SELECT DISTINCT exercise_type
-            FROM exercises
-            WHERE user_id = ?
-            ORDER BY exercise_type ASC
-            "#,
-            user_id
-        )
-        .fetch_all(&pool)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to fetch exercise types: {}", e);
-            AppError::DatabaseError(e)
-        })?;
-
-        let row_count = rows.len();
-        let exercise_types = rows.into_iter().map(|row| row.exercise_type).collect();
-
-        debug!(target: "database", "Found {} unique exercise types", row_count);
-        Ok(exercise_types)
-    }
-
+    /// The exercise as it was in the latest session that counts and in which
+    /// it got a set, with every set it got there. These are the sessions the
+    /// standing counts (`db/exercise_standing.rs`).
     pub async fn get_last_exercise_data(
         &self,
         user_id: i64,
@@ -454,6 +430,7 @@ impl Database {
     ) -> Result<Option<(Exercise, Vec<Set>)>, AppError> {
         debug!(target: "database", "Fetching last data for exercise type: {}", exercise_type);
 
+        let spellings = self.spellings_of(user_id, exercise_type).await?;
         let pool = self.pool().await;
         let row = sqlx::query!(
             r#"
@@ -468,13 +445,15 @@ impl Database {
                 split_weight as "split_weight: bool"
             FROM exercises
             WHERE user_id = ?
-              AND LOWER(exercise_type) = LOWER(?)
+              AND exercise_type IN (SELECT value FROM json_each(?))
               AND (?3 IS NULL OR workout_id != ?3)
-            ORDER BY start_time DESC
+              AND workout_id IN (SELECT workout_id FROM workout_facts WHERE counts = 1)
+              AND EXISTS (SELECT 1 FROM sets WHERE sets.exercise_id = exercises.id)
+            ORDER BY start_time DESC, id DESC
             LIMIT 1
             "#,
             user_id,
-            exercise_type,
+            spellings,
             exclude_workout_id
         )
         .fetch_optional(&pool)
@@ -488,7 +467,9 @@ impl Database {
             let exercise_id = row.id.ok_or_else(|| {
                 AppError::InternalError("Exercise row missing id for sets lookup".to_string())
             })?;
-            let sets = self.get_sets_for_exercise(user_id, exercise_id).await?;
+            let sets = self
+                .sets_of_every_turn(user_id, row.workout_id, &spellings)
+                .await?;
 
             let mut exercise = Exercise {
                 id: row.id,
@@ -507,6 +488,42 @@ impl Database {
         } else {
             Ok(None)
         }
+    }
+
+    /// The sets of one exercise in one session, in the order they were
+    /// logged: a session may hold the exercise more than once, and it is one
+    /// exercise with all its sets. `spellings` is what `spellings_of` gave.
+    async fn sets_of_every_turn(
+        &self,
+        user_id: i64,
+        workout_id: i64,
+        spellings: &str,
+    ) -> Result<Vec<Set>, AppError> {
+        let pool = self.pool().await;
+        let turns: Vec<i64> = sqlx::query_scalar(
+            r#"
+            SELECT id FROM exercises
+            WHERE user_id = ?
+              AND workout_id = ?
+              AND exercise_type IN (SELECT value FROM json_each(?))
+            ORDER BY start_time ASC, id ASC
+            "#,
+        )
+        .bind(user_id)
+        .bind(workout_id)
+        .bind(spellings)
+        .fetch_all(&pool)
+        .await
+        .map_err(|e| {
+            error!(target: "database", "Failed to fetch the turns of an exercise: {}", e);
+            AppError::DatabaseError(e)
+        })?;
+
+        let mut sets_of = self.get_sets_for_exercises(user_id, &turns).await?;
+        Ok(turns
+            .iter()
+            .flat_map(|turn| sets_of.remove(turn).unwrap_or_default())
+            .collect())
     }
 
     pub async fn get_settings_for_exercise(

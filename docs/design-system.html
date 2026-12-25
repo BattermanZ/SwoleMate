@@ -1182,12 +1182,12 @@ body {
         <p class="lede">
           The signature surface of the app. Dark ink background with two slow-drifting glow orbs
           (clay + gold), bright kicker label, large italic-serif headline, optional content
-          (timer ring, consistency ring, stats grid). One per route, always at the top.
+          (consistency ring, stats grid). One per route, always at the top. Today shows it only with no session running.
         </p>
 
         <div class="cmp">
           <div class="head">
-            <div class="title">PageHero <em>— variants: timer · consistency · plain</em></div>
+            <div class="title">PageHero <em>variants: consistency · plain</em></div>
             <div class="role">Today, Progress, History headers</div>
           </div>
           <div class="preview deep">
@@ -1208,7 +1208,7 @@ body {
             </ul>
             <div class="label">Variants</div>
             <ul>
-              <li><b>Timer hero</b> (Today, session active) — adds a 150px breathing ring + 2×2 stats below.</li>
+              <li><b>Session strip</b> (Today, session active) replaces the hero: one dark line that stays at the top, with the clock, the count of exercises and sets, the plan's name and "End session" (<code>SessionStrip.svelte</code>).</li>
               <li><b>Consistency hero</b> (Progress) — same ring slot, value is "days trained / window".</li>
               <li><b>Plain hero</b> (other routes) — just kicker + headline + maybe one CTA.</li>
             </ul>
@@ -1756,7 +1756,7 @@ body {
           <tbody>
             <tr><td>Confirmation</td><td><code>ConfirmHost.svelte</code></td><td>One global request; clear consequence; safe and destructive actions separated</td></tr>
             <tr><td>What's New</td><td><code>WhatsNewHost.svelte</code></td><td>Versioned changelog, dismissible by button, backdrop, or Escape</td></tr>
-            <tr><td>Timed set</td><td><code>SessionExercise.svelte</code></td><td>Countdown, hold metadata, completion state, optional audio cue</td></tr>
+            <tr><td>Timed set</td><td><code>SetEntry.svelte</code>, <code>holdTimer.svelte.ts</code></td><td>Countdown inside the exercise card, logs the set at zero, "Stop early" logs the seconds held, optional audio cue</td></tr>
             <tr><td>Task modal</td><td>Route-local modal</td><td>Title, concise body, explicit cancel, single primary action</td></tr>
           </tbody>
         </table>
@@ -1788,7 +1788,7 @@ body {
         <table class="table">
           <thead><tr><th>Route</th><th>Mobile composition</th><th>Desktop composition</th></tr></thead>
           <tbody>
-            <tr><td>Today</td><td>Hero → notices → session exercises</td><td>Session workspace with hero metrics and wider exercise controls</td></tr>
+            <tr><td>Today</td><td>Notices → session strip → exercise card → rest of the plan → add an exercise → done exercises → session note</td><td>Strip above two columns: the exercise card left; the plan, the add field, the done exercises and the session note right</td></tr>
             <tr><td>History</td><td>Hero → metrics → filters → chronological cards</td><td>Summary and filters above a two-up session grid; detail uses master/detail</td></tr>
             <tr><td>Progress</td><td>Hero → tabs for overview/exercise</td><td>Metric rail → heatmap → exercise analysis beside aggregate story</td></tr>
             <tr><td>Plans</td><td>Template list and editor as sequential states</td><td>Master/detail workspace; exercise cards may flow two-up</td></tr>

@@ -19,7 +19,7 @@ use url::Url;
 
 const PROTOCOL_VERSION: &str = "2025-11-25";
 const FALLBACK_PROTOCOL_VERSION: &str = "2025-03-26";
-const SERVER_INSTRUCTIONS: &str = "SwoleMate exposes one user's workout log. Start read workflows with list_workouts or list_templates, then call get_workout or get_template to find IDs for nested exercises. Use list_exercise_types before exercise-specific progress queries if you are unsure of the exact exercise name. Use ISO 8601 date-time strings; UTC is safest. timezone_offset_minutes is the user's local offset from UTC in minutes when known. Weight values are kilograms. Timed sets use duration_seconds. For split implements, provide weight_left and weight_right together. replace_sets is destructive: it replaces every set on that exercise with exactly the provided array.";
+const SERVER_INSTRUCTIONS: &str = "SwoleMate exposes one user's workout log. Start read workflows with list_workouts or list_templates, then call get_workout or get_template to find IDs for nested exercises. Use list_exercise_types before exercise-specific progress queries if you are unsure of an exercise's name. Use ISO 8601 date-time strings; UTC is safest. timezone_offset_minutes is the user's local offset from UTC in minutes when known. Weight values are kilograms. Timed sets use duration_seconds. For split implements, provide weight_left and weight_right together. replace_sets is destructive: it replaces every set on that exercise with exactly the provided array.";
 
 #[derive(Debug, Deserialize)]
 struct RpcRequest {
@@ -170,7 +170,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "list_exercise_types",
-            "description": "List exercise names already used by the authenticated user. Use this before exercise-specific progress tools when you need the exact exercise_type string.",
+            "description": "List the exercises the authenticated user has logged, each once, under the spelling used most recently. Use this before exercise-specific progress tools when you are unsure of an exercise's name.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -179,11 +179,11 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_last_exercise_data",
-            "description": "Fetch the most recent logged exercise instance and sets for an exact exercise_type. Call list_exercise_types first if unsure of spelling.",
+            "description": "Fetch the most recent logged exercise instance and sets for one exercise_type. Call list_exercise_types first if unsure of spelling.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "exercise_type": { "type": "string", "description": "Exact exercise name, for example from list_exercise_types." }
+                    "exercise_type": { "type": "string", "description": "Exercise name, for example from list_exercise_types. Capitals and spaces at the ends make no difference; any other difference is another exercise." }
                 },
                 "required": ["exercise_type"],
                 "additionalProperties": false
@@ -191,11 +191,11 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_exercise_progress",
-            "description": "Fetch progress history for an exact exercise_type. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
+            "description": "Fetch progress history for one exercise_type. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "exercise_type": { "type": "string", "description": "Exact exercise name, for example from list_exercise_types." }
+                    "exercise_type": { "type": "string", "description": "Exercise name, for example from list_exercise_types. Capitals and spaces at the ends make no difference; any other difference is another exercise." }
                 },
                 "required": ["exercise_type"],
                 "additionalProperties": false
@@ -212,11 +212,11 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_volume_stats",
-            "description": "Fetch volume statistics for an exact exercise_type. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
+            "description": "Fetch volume statistics for one exercise_type. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "exercise_type": { "type": "string", "description": "Exact exercise name, for example from list_exercise_types." }
+                    "exercise_type": { "type": "string", "description": "Exercise name, for example from list_exercise_types. Capitals and spaces at the ends make no difference; any other difference is another exercise." }
                 },
                 "required": ["exercise_type"],
                 "additionalProperties": false
