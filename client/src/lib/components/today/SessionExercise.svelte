@@ -4,6 +4,8 @@
 	import ExerciseSetup from './ExerciseSetup.svelte';
 	import LastTime, { type LastTimeShown } from './LastTime.svelte';
 	import SetEntry from './SetEntry.svelte';
+	import { exerciseAddress } from '$lib/exercises/address';
+	import { holds } from '$lib/today/holdTimer.svelte';
 	import { NextSetForm } from '$lib/today/nextSetForm.svelte';
 	import { recordGroupIndex } from '$lib/today/records';
 	import type { SetEntryPayload, UiExercise, UiSet } from '$lib/today/types';
@@ -144,6 +146,14 @@
 			</div>
 			{#if done}
 				<Btn variant="soft" size="sm" onclick={() => (editing = false)}>Done editing</Btn>
+			{:else}
+				<Btn
+					variant="soft"
+					size="sm"
+					href={exerciseAddress(exercise.name)}
+					disabled={holds.running > 0}
+					aria-label="History of {exercise.name}">History</Btn
+				>
 			{/if}
 		</header>
 

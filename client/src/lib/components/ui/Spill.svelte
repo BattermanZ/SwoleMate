@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { repsText } from '$lib/today/format';
+
 	/**
 	 * Segmented set pill: [count?] · [reps?] · [duration?] · [weight?]
 	 *
@@ -34,12 +36,14 @@
 		size = 'sm'
 	}: Props = $props();
 
+	/** "10×" ahead of a weight or a time, "10 reps" when there is nothing else. */
+	let repsLabel = $derived(weight || duration ? `${reps}×` : repsText(reps ?? 0));
 	let pct = $derived(`${Math.round(intensity * 100)}%`);
 </script>
 
 <span class="spill s-{size}" class:pr style="--w: {pct};">
 	{#if count !== undefined && count > 1}<span class="count">{count}×</span>{/if}
-	{#if reps !== undefined && reps > 0}<span class="reps">{reps}×</span>{/if}
+	{#if reps !== undefined && reps > 0}<span class="reps">{repsLabel}</span>{/if}
 	{#if duration}<span class="duration">{duration}</span>{/if}
 	{#if weight}<span class="weight" class:bw={bodyweight}>{weight}</span>{/if}
 </span>

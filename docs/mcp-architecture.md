@@ -352,6 +352,18 @@ Required scope:
 
 - `progress.read`
 
+#### `get_exercise_figures`
+
+Input:
+
+- `exercise_type: string`
+
+Required scope:
+
+- `progress.read`
+
+The figures of the exercise's page in the app: the best set ever, the trend, the workouts in a row on the same best set, and the estimated one-rep max. Both read them from `server/src/exercise_figures.rs`. The one-rep max is worked out from the best set alone, from 20 kg up. `get_volume_stats` keeps its own, the highest estimate over every set of up to 12 reps, so the two can differ.
+
 ### Version 2 Write Tools
 
 #### `create_workout`

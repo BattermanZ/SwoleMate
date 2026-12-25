@@ -11,6 +11,8 @@
 		disabled?: boolean;
 		/** As wide as what holds it. */
 		block?: boolean;
+		/** A link that looks like a button. Disabled, it leads nowhere. */
+		href?: string;
 		onclick?: (e: MouseEvent) => void;
 		'aria-label'?: string;
 		children?: Snippet;
@@ -22,6 +24,7 @@
 		type = 'button',
 		disabled = false,
 		block = false,
+		href,
 		onclick,
 		'aria-label': ariaLabel,
 		children,
@@ -29,17 +32,32 @@
 	}: Props = $props();
 </script>
 
-<button
-	{type}
-	class="btn v-{variant} s-{size}"
-	class:block
-	{disabled}
-	{onclick}
-	aria-label={ariaLabel}
-	{...rest}
->
-	{@render children?.()}
-</button>
+{#if href !== undefined}
+	<a
+		class="btn v-{variant} s-{size}"
+		class:block
+		class:disabled
+		href={disabled ? undefined : href}
+		aria-disabled={disabled || undefined}
+		{onclick}
+		aria-label={ariaLabel}
+		{...rest}
+	>
+		{@render children?.()}
+	</a>
+{:else}
+	<button
+		{type}
+		class="btn v-{variant} s-{size}"
+		class:block
+		{disabled}
+		{onclick}
+		aria-label={ariaLabel}
+		{...rest}
+	>
+		{@render children?.()}
+	</button>
+{/if}
 
 <style>
 	.btn {
@@ -56,10 +74,16 @@
 			color 120ms ease,
 			box-shadow 160ms ease;
 	}
+	a.btn {
+		text-decoration: none;
+		white-space: nowrap;
+		line-height: 1;
+	}
 	.btn:active:not(:disabled) {
 		transform: scale(0.98);
 	}
-	.btn:disabled {
+	.btn:disabled,
+	.btn.disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}

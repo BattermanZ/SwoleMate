@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
 import SessionExercise from '$lib/components/today/SessionExercise.svelte';
 import { __setTimerChimeElementForTesting } from '$lib/audio/timerChime';
 import { writeTimerSoundPreference } from '$lib/preferences/timerSound';
@@ -114,6 +115,37 @@ describe('the card of the exercise in progress', () => {
 		expect(box.getByText('Elbows close. Could go heavier.')).toBeInTheDocument();
 		expect(box.getByText('5 sessions in a row')).toBeInTheDocument();
 		expect(box.getByTestId('standing-line')).toHaveTextContent('5 sessions in a row at 30 kg × 12');
+	});
+
+	it('opens the page of the exercise from "History"', () => {
+		card({ ...row, name: 'Row 50% / side' });
+
+		expect(screen.getByRole('link', { name: 'History of Row 50% / side' })).toHaveAttribute(
+			'href',
+			'/exercise?name=Row%2050%25%20%2F%20side'
+		);
+	});
+
+	it('keeps "History" from ending a hold that counts down', async () => {
+		card(plank, { lastTime });
+		await fireEvent.click(screen.getByRole('button', { name: /Start hold 1/ }));
+
+		expect(screen.queryByRole('link', { name: 'History of Plank' })).toBeNull();
+		expect(screen.getByText('History')).toHaveAttribute('aria-disabled', 'true');
+	});
+
+	it('keeps "History" of another exercise from ending a hold too', async () => {
+		const { unmount } = card(plank, { lastTime });
+		card(row);
+		const link = () => screen.queryByRole('link', { name: 'History of Seated row' });
+		expect(link()).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Start hold 1/ }));
+		expect(link()).toBeNull();
+
+		unmount();
+		await tick();
+		expect(link()).toBeInTheDocument();
 	});
 
 	it('says an exercise is done for the first time', () => {

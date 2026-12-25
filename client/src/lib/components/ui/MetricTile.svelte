@@ -11,12 +11,22 @@
 		delta?: Snippet | string;
 		deltaTone?: Delta;
 		rail?: Rail;
+		/** A smaller value, that may take more than one line: for one of a few words. */
+		compact?: boolean;
 	}
 
-	let { label, value, unit, delta, deltaTone = 'neutral', rail = 'clay' }: Props = $props();
+	let {
+		label,
+		value,
+		unit,
+		delta,
+		deltaTone = 'neutral',
+		rail = 'clay',
+		compact = false
+	}: Props = $props();
 </script>
 
-<div class="tile rail-{rail}">
+<div class="tile rail-{rail}" class:compact>
 	<div class="k">{label}</div>
 	<div class="v">
 		{#if typeof value === 'string'}{value}{:else}{@render value()}{/if}
@@ -95,6 +105,13 @@
 			sans-serif;
 		color: var(--ink-soft);
 		font-weight: 600;
+	}
+	.compact .v {
+		display: block;
+		font-size: 15px;
+		line-height: 1.15;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.d {
 		margin-top: 3px;

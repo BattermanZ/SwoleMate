@@ -1,4 +1,4 @@
-import { clock, decimal } from './format';
+import { clock, decimal, repsText } from './format';
 import { encodeTrackingFields, type TrackingFields } from './tracking';
 import { nameKey } from '$lib/exercises/names';
 import type { ExerciseStanding, StandingMeasures, StandingSet } from '$lib/types';
@@ -53,7 +53,7 @@ export function standingSetText(set: StandingSet, tracked: StandingMeasures): st
 	const parts: string[] = [];
 	if (weight && tracked.reps) parts.push(`${weight} × ${set.reps}`);
 	else if (weight) parts.push(weight);
-	else if (tracked.reps) parts.push(`${set.reps} reps`);
+	else if (tracked.reps) parts.push(repsText(set.reps));
 	if (time) parts.push(time);
 	return parts.join(', ');
 }

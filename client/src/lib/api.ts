@@ -12,6 +12,7 @@ import type {
 	CreateWorkoutTemplateRequest,
 	WorkoutStats,
 	DuplicateWorkoutTemplateRequest,
+	ExercisePage,
 	ExerciseProgress,
 	ExerciseStanding,
 	StartWorkoutFromTemplateRequest,
@@ -438,6 +439,18 @@ export async function getExerciseStanding(
 	const suffix = text ? `?${text}` : '';
 	const response = await fetcher(
 		`${API_BASE}/api/exercises/standing/${encodeURIComponent(exerciseType)}${suffix}`,
+		withCredentials(undefined)
+	);
+	return handleResponse(response);
+}
+
+/** Everything about one exercise. A name the account never logged answers 404. */
+export async function getExercisePage(
+	name: string,
+	fetcher: Fetcher = fetch
+): Promise<ExercisePage> {
+	const response = await fetcher(
+		`${API_BASE}/api/exercises/page?name=${encodeURIComponent(name)}`,
 		withCredentials(undefined)
 	);
 	return handleResponse(response);
