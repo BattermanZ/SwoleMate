@@ -7,7 +7,7 @@ import test, { after } from 'node:test';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { ROOT } from './common.mjs';
-import { missing, temporaryFolder } from './stand-in.mjs';
+import { PROGRAM_LIMIT_MS, missing, temporaryFolder } from './stand-in.mjs';
 
 const CLIENT = path.join(ROOT, 'client');
 const VITE = path.join(CLIENT, 'node_modules/vite/bin/vite.js');
@@ -36,7 +36,10 @@ async function buildApp(text) {
 		</script>
 		<p>{started ? '${text}' : 'not started'}</p>`
 	);
-	await promisify(execFile)(process.execPath, [VITE, 'build'], { cwd: folder });
+	await promisify(execFile)(process.execPath, [VITE, 'build'], {
+		cwd: folder,
+		timeout: PROGRAM_LIMIT_MS
+	});
 	return folder;
 }
 
@@ -80,12 +83,12 @@ test('two builds with different files both start under the policy', { skip }, as
 		const errors = [];
 		page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
 		await page.goto(url);
-		await page.getByText(text).waitFor({ timeout: 10_000 });
+		await page.getByText(text).waitFor({ timeout: 30_000 });
 		// The page template's own script, which sets the theme before the first paint.
 		assert.equal(await page.locator('html.dark').count(), 1, 'the theme script ran');
 
 		await page.goto(`${url}/offline.html`);
-		const again = page.waitForEvent('load', { timeout: 5_000 });
+		const again = page.waitForEvent('load', { timeout: 30_000 });
 		await page.getByText('Reload', { exact: true }).click();
 		await again;
 		assert.deepEqual(errors, []);

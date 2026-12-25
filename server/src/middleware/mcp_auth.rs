@@ -1,6 +1,7 @@
 use crate::auth::hash_session_token;
 use crate::db::Database;
 use crate::errors::AppError;
+use crate::mcp::rate_limit::{admit_auth_attempt, should_touch_token, McpLimits};
 use actix_web::body::BoxBody;
 use actix_web::dev::{forward_ready, Service, ServiceRequest, ServiceResponse, Transform};
 use actix_web::http::header;
@@ -14,6 +15,8 @@ pub struct McpPrincipal {
     pub user_id: i64,
     pub client_id: String,
     pub scopes: Vec<String>,
+    /// The limits the server started with, for the check of each message.
+    pub limits: McpLimits,
 }
 
 impl FromRequest for McpPrincipal {
@@ -29,11 +32,12 @@ impl FromRequest for McpPrincipal {
 #[derive(Clone)]
 pub struct McpBearerAuth {
     db: Database,
+    limits: McpLimits,
 }
 
 impl McpBearerAuth {
-    pub fn new(db: Database, _resource_metadata_url: String) -> Self {
-        Self { db }
+    pub fn new(db: Database, _resource_metadata_url: String, limits: McpLimits) -> Self {
+        Self { db, limits }
     }
 }
 
@@ -53,6 +57,7 @@ where
         ready(Ok(McpBearerAuthMiddleware {
             service: Rc::new(service),
             db: self.db.clone(),
+            limits: self.limits,
         }))
     }
 }
@@ -60,6 +65,7 @@ where
 pub struct McpBearerAuthMiddleware<S> {
     service: Rc<S>,
     db: Database,
+    limits: McpLimits,
 }
 
 impl<S, B> Service<ServiceRequest> for McpBearerAuthMiddleware<S>
@@ -91,12 +97,13 @@ where
             .or_else(|| req.peer_addr().map(|a| a.ip().to_string()))
             .unwrap_or_else(|| "unknown".to_string());
         let db = self.db.clone();
+        let limits = self.limits;
         let service = self.service.clone();
 
         Box::pin(async move {
             // Throttle by IP BEFORE any DB work so an unauthenticated flood of bogus
             // bearer tokens cannot amplify into unbounded DB reads/writes (B-MED-3).
-            if !crate::mcp::rate_limit::admit_auth_attempt(&ip_key, Utc::now()) {
+            if !admit_auth_attempt(&limits, &ip_key, Utc::now()) {
                 let (req, _) = req.into_parts();
                 return Ok(ServiceResponse::new(req, too_many_requests_response()));
             }
@@ -129,6 +136,7 @@ where
                         user_id: token_row.user.id,
                         client_id: token_row.client_id,
                         scopes: token_row.scopes,
+                        limits,
                     })
                 }
             } else if let Some(token_row) = db
@@ -147,7 +155,7 @@ where
                 } else {
                     // Debounce the last-used write so a valid-token flood does not
                     // force a SQLite UPDATE on every request (B-MED-3).
-                    if crate::mcp::rate_limit::should_touch_token(token_row.id, Utc::now()) {
+                    if should_touch_token(token_row.id, Utc::now()) {
                         db.touch_mcp_token_last_used(token_row.id)
                             .await
                             .map_err(Error::from)?;
@@ -156,6 +164,7 @@ where
                         user_id: token_row.user_id,
                         client_id: format!("mcp_token:{}", token_row.id),
                         scopes: token_row.scopes,
+                        limits,
                     })
                 }
             } else {

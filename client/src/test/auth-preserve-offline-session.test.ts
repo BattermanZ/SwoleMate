@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -56,7 +57,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		await auth.refresh(vi.fn(async () => jsonResponse({ message: 'Unauthorized' }, 401)) as never);
 
 		// The unsynced session must survive the 401.
-		await vi.waitFor(async () => expect(await kvGet(key)).toBeTruthy());
+		await waitFor(async () => expect(await kvGet(key)).toBeTruthy());
 
 		vi.doUnmock('$app/environment');
 		vi.unstubAllGlobals();
@@ -134,7 +135,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 
 		await signIn();
 		await auth.logout(vi.fn(async () => jsonResponse({ status: 'ok' })) as never);
-		await vi.waitFor(() => expect(kept()).toEqual([]));
+		await waitFor(() => expect(kept()).toEqual([]));
 
 		vi.doUnmock('$app/environment');
 		vi.unstubAllGlobals();

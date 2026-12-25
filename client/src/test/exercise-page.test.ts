@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExercisePage, ExercisePageSession, StandingMeasures, StandingSet } from '$lib/types';
 
@@ -372,7 +372,7 @@ describe('A page with nothing to show', () => {
 
 		// Nothing but the page itself starts this: opened by its address, it can
 		// come long after SvelteKit has finished.
-		await vi.waitFor(() => expect(invalidateAll).toHaveBeenCalledOnce());
+		await waitFor(() => expect(invalidateAll).toHaveBeenCalledOnce());
 		await rerender({
 			data: { asked: 'Leg press', exercise: null, state: 'failed', failedAt: Date.now() }
 		});

@@ -45,7 +45,13 @@ export default defineConfig({
 		setupFiles: ['./src/test/setup.ts'],
 		include: ['src/**/*.test.{js,ts}', 'src/**/*.spec.{js,ts}'],
 		clearMocks: true,
-		restoreMocks: true
+		restoreMocks: true,
+		// These limits stop a test that never ends. How fast the machine is must
+		// not reach them: the longest test takes 3 s on a calm machine, and took
+		// 37 s at a load of 35 to 40 on 4 cores. `src/test/setup.ts` holds the
+		// shorter limit of one wait.
+		testTimeout: 120_000,
+		hookTimeout: 120_000
 	},
 	server: {
 		host: true,

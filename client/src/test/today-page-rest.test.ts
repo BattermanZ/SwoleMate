@@ -122,7 +122,7 @@ describe('the rest timer on Today', () => {
 		expect(strip().getByTestId('rest-clock')).toHaveTextContent('1:30');
 		expect(unlockTimerChime).toHaveBeenCalledTimes(1);
 		await screen.findByRole('button', { name: '▶ Log set 2' });
-	}, 15_000);
+	});
 
 	it('gets 15 seconds more, and gives the session strip back when skipped', async () => {
 		running(exercise(91, 'Seated row'));
@@ -134,7 +134,7 @@ describe('the rest timer on Today', () => {
 		await press('Skip');
 		noRest();
 		expect(screen.getByRole('region', { name: 'Session' })).toBeInTheDocument();
-	}, 15_000);
+	});
 
 	it('uses the time the person chose on another device', async () => {
 		vi.mocked(getRestTimes).mockResolvedValue([{ exercise_key: 'seated row', rest_seconds: 180 }]);
@@ -143,7 +143,7 @@ describe('the rest timer on Today', () => {
 		await screen.findByRole('button', { name: /^Rest 3:00/ });
 		await press('▶ Log set 1');
 		expect(strip().getByTestId('rest-clock')).toHaveTextContent('3:00');
-	}, 15_000);
+	});
 
 	it('moves to the time chosen in the sheet, which says what is chosen', async () => {
 		running(exercise(91, 'Seated row'));
@@ -170,7 +170,7 @@ describe('the rest timer on Today', () => {
 		await fireEvent.click(sheet.getByRole('button', { name: 'Done' }));
 		expect(screen.queryByRole('dialog')).toBeNull();
 		await screen.findByRole('button', { name: /^Rest 5:00/ });
-	}, 15_000);
+	});
 
 	it('starts for the other exercises when one has no rest timer', async () => {
 		vi.mocked(getRestTimes).mockResolvedValue([{ exercise_key: 'plank', rest_seconds: 0 }]);
@@ -186,7 +186,7 @@ describe('the rest timer on Today', () => {
 		await screen.findByRole('button', { name: '▶ Log set 2' });
 		await fireEvent.click(row!);
 		expect(strip().getByText('Rest · Seated row')).toBeInTheDocument();
-	}, 15_000);
+	});
 
 	it('starts at the end of a hold, and a new hold ends it', async () => {
 		running(exercise(91, 'Plank', 'time'));
@@ -201,7 +201,7 @@ describe('the rest timer on Today', () => {
 
 		await press('▶ Start hold 2');
 		noRest();
-	}, 15_000);
+	});
 
 	it('runs for a set logged with no connection', async () => {
 		running(exercise(91, 'Seated row'));
@@ -210,7 +210,7 @@ describe('the rest timer on Today', () => {
 		await press('▶ Log set 1');
 		await screen.findByRole('button', { name: '▶ Log set 2' });
 		expect(strip().getByTestId('rest-clock')).toHaveTextContent('1:30');
-	}, 15_000);
+	});
 
 	it('does not stay for a set the server refused', async () => {
 		running(exercise(91, 'Seated row'));
@@ -219,7 +219,7 @@ describe('the rest timer on Today', () => {
 		await press('▶ Log set 1');
 		await screen.findByText('This session has ended.');
 		noRest();
-	}, 15_000);
+	});
 
 	it('ends when its exercise is marked done, and not when another one is', async () => {
 		running(exercise(91, 'Seated row'), exercise(92, 'Plank'));
@@ -234,7 +234,7 @@ describe('the rest timer on Today', () => {
 
 		await press('✓ Mark done');
 		noRest();
-	}, 15_000);
+	});
 
 	it('ends with the session', async () => {
 		running(exercise(91, 'Seated row'));
@@ -245,7 +245,7 @@ describe('the rest timer on Today', () => {
 		await press('Cancel session');
 		await screen.findByRole('button', { name: '▶ Start session' });
 		expect(restTimer.shown).toBeNull();
-	}, 15_000);
+	});
 
 	it('says the rest is over, counts up, and goes when dismissed', async () => {
 		running(exercise(91, 'Seated row'));
@@ -257,7 +257,7 @@ describe('the rest timer on Today', () => {
 		expect(playTimerChime).not.toHaveBeenCalled();
 		await press('Dismiss');
 		noRest();
-	}, 15_000);
+	});
 
 	it('is gone when the session was ended or deleted while Today was not open', async () => {
 		vi.mocked(getWorkouts).mockResolvedValue([]);
@@ -265,7 +265,7 @@ describe('the rest timer on Today', () => {
 		openToday();
 		await screen.findByRole('button', { name: '▶ Start session' });
 		await waitFor(() => expect(restTimer.shown).toBeNull());
-	}, 15_000);
+	});
 
 	it('stays when the page shows a session without its exercise', async () => {
 		// The device may hold an older copy of the session (#45). The rest is real.
@@ -274,7 +274,7 @@ describe('the rest timer on Today', () => {
 		openToday();
 		await screen.findByRole('button', { name: '▶ Log set 1' });
 		expect(strip().getByText('Rest · Seated row')).toBeInTheDocument();
-	}, 15_000);
+	});
 
 	it('goes with its exercise, and not with another one', async () => {
 		vi.mocked(cancelExercise).mockResolvedValue(undefined as never);
@@ -295,5 +295,5 @@ describe('the rest timer on Today', () => {
 		expect(restTimer.shown).not.toBeNull();
 		await remove('Seated row');
 		await waitFor(() => expect(restTimer.shown).toBeNull());
-	}, 15_000);
+	});
 });

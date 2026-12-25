@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseRestTime as send, getRestTimes, type ApiError } from '$lib/api';
@@ -128,7 +129,7 @@ describe('the rest time of an exercise', () => {
 		let answer: (list: RestTime[]) => void = () => {};
 		vi.mocked(getRestTimes).mockReturnValue(new Promise((resolve) => (answer = resolve)));
 		const asked = syncRestTimes();
-		await vi.waitFor(() => expect(getRestTimes).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(getRestTimes).toHaveBeenCalledTimes(2));
 
 		setActiveUserId(2);
 		reload();
@@ -157,12 +158,12 @@ describe('the rest time of an exercise', () => {
 		await chooseRestTime('Plank', 60);
 		online();
 		window.dispatchEvent(new Event('online'));
-		await vi.waitFor(() => expect(server).toHaveLength(1));
+		await waitFor(() => expect(server).toHaveLength(1));
 
 		// Changed on another device while this one was in the pocket.
 		server = [{ exercise_key: 'plank', rest_seconds: 300 }];
 		document.dispatchEvent(new Event('visibilitychange'));
-		await vi.waitFor(() => expect(rest('Plank')).toBe(300));
+		await waitFor(() => expect(rest('Plank')).toBe(300));
 
 		stop();
 		vi.mocked(getRestTimes).mockClear();

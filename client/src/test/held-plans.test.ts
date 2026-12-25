@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkoutTemplate, WorkoutTemplateDetail } from '$lib/types';
 
@@ -65,7 +66,7 @@ describe('the plans this device holds', () => {
 		);
 
 		const refresh = refreshHeldPlans();
-		await vi.waitFor(() => expect(apiMocks.getWorkoutTemplate).toHaveBeenCalled());
+		await waitFor(() => expect(apiMocks.getWorkoutTemplate).toHaveBeenCalled());
 		setActiveUserId(null);
 		arrive(detail(push, 'Bench Press'));
 		await refresh;
@@ -83,7 +84,7 @@ describe('the plans this device holds', () => {
 		);
 
 		const refresh = refreshHeldPlans();
-		await vi.waitFor(() => expect(apiMocks.getWorkoutTemplate).toHaveBeenCalled());
+		await waitFor(() => expect(apiMocks.getWorkoutTemplate).toHaveBeenCalled());
 		setActiveUserId(2);
 		arrive(detail(push, 'Bench Press'));
 		await refresh;
@@ -173,7 +174,7 @@ describe('the plans Today offers to start from', () => {
 		apiMocks.getWorkoutTemplate.mockResolvedValue(detail(push, 'Bench Press'));
 
 		expect(await plansToPickFrom()).toEqual({ plans: [push], fromDevice: false });
-		await vi.waitFor(async () => expect(await heldPlan(1)).toEqual(detail(push, 'Bench Press')));
+		await waitFor(async () => expect(await heldPlan(1)).toEqual(detail(push, 'Bench Press')));
 	});
 
 	it('are the ones this device holds when there is no connection', async () => {

@@ -8,18 +8,36 @@ fn mcp_requests_map() -> &'static Mutex<HashMap<String, Vec<DateTime<Utc>>>> {
     MCP_REQUESTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn mcp_rate_limit_cfg() -> (usize, Duration) {
-    let max_requests = std::env::var("MCP_RATE_LIMIT_PER_MINUTE")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(60)
-        .max(1);
-    (max_requests, Duration::minutes(1))
+/// The limits of the agent door. The server reads them once, when it starts: a
+/// variable that changes afterwards moves no limit.
+#[derive(Debug, Clone, Copy)]
+pub struct McpLimits {
+    /// Requests one signed-in account may make in `window`.
+    pub max_requests: usize,
+    /// Attempts one address may make in `window`, before its token is looked up.
+    pub max_auth_attempts: usize,
+    pub window: Duration,
 }
 
-pub fn admit_request(key: &str, now: DateTime<Utc>) -> bool {
-    let (max_requests, window) = mcp_rate_limit_cfg();
-    let window_start = now - window;
+impl McpLimits {
+    pub fn from_env() -> Self {
+        let per_minute = |key: &str, default: usize| {
+            std::env::var(key)
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(default)
+                .max(1)
+        };
+        Self {
+            max_requests: per_minute("MCP_RATE_LIMIT_PER_MINUTE", 60),
+            max_auth_attempts: per_minute("MCP_AUTH_RATE_LIMIT_PER_MINUTE", 120),
+            window: Duration::minutes(1),
+        }
+    }
+}
+
+pub fn admit_request(limits: &McpLimits, key: &str, now: DateTime<Utc>) -> bool {
+    let window_start = now - limits.window;
     let mut map = match mcp_requests_map().lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
@@ -31,7 +49,7 @@ pub fn admit_request(key: &str, now: DateTime<Utc>) -> bool {
     });
 
     let requests = map.entry(key.to_string()).or_default();
-    if requests.len() >= max_requests {
+    if requests.len() >= limits.max_requests {
         return false;
     }
     requests.push(now);
@@ -44,22 +62,12 @@ fn mcp_auth_attempts_map() -> &'static Mutex<HashMap<String, Vec<DateTime<Utc>>>
     MCP_AUTH_ATTEMPTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn mcp_auth_rate_limit_cfg() -> (usize, Duration) {
-    let max_attempts = std::env::var("MCP_AUTH_RATE_LIMIT_PER_MINUTE")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(120)
-        .max(1);
-    (max_attempts, Duration::minutes(1))
-}
-
 /// Pre-auth, per-IP throttle for the MCP endpoint. Runs BEFORE the token DB
 /// lookups so a flood of bogus bearer tokens cannot force two unbounded SELECTs
 /// (and a write) per request against single-writer SQLite (B-MED-3). Deliberately
 /// looser than the per-user limiter, which still applies after authentication.
-pub fn admit_auth_attempt(ip_key: &str, now: DateTime<Utc>) -> bool {
-    let (max_attempts, window) = mcp_auth_rate_limit_cfg();
-    let window_start = now - window;
+pub fn admit_auth_attempt(limits: &McpLimits, ip_key: &str, now: DateTime<Utc>) -> bool {
+    let window_start = now - limits.window;
     let mut map = match mcp_auth_attempts_map().lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
@@ -71,7 +79,7 @@ pub fn admit_auth_attempt(ip_key: &str, now: DateTime<Utc>) -> bool {
     });
 
     let attempts = map.entry(ip_key.to_string()).or_default();
-    if attempts.len() >= max_attempts {
+    if attempts.len() >= limits.max_auth_attempts {
         return false;
     }
     attempts.push(now);
@@ -131,55 +139,48 @@ pub fn tracked_key_count() -> usize {
 }
 
 #[cfg(test)]
-pub fn reset() {
-    let mut map = match mcp_requests_map().lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    map.clear();
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Mutex, OnceLock};
 
-    fn env_lock() -> &'static Mutex<()> {
-        static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        ENV_LOCK.get_or_init(|| Mutex::new(()))
+    // The buckets belong to the whole process, so each test has a key of its own.
+    const LIMITS: McpLimits = McpLimits {
+        max_requests: 2,
+        max_auth_attempts: 1,
+        window: Duration::minutes(1),
+    };
+
+    #[test]
+    fn a_request_past_the_limit_is_refused() {
+        let now = Utc::now();
+        assert!(admit_request(&LIMITS, "client:user", now));
+        assert!(admit_request(&LIMITS, "client:user", now));
+        assert!(!admit_request(&LIMITS, "client:user", now));
     }
 
     #[test]
-    fn admit_request_is_atomic_for_the_limit_boundary() {
-        let _guard = env_lock().lock().unwrap();
-        reset();
-        let prev = std::env::var("MCP_RATE_LIMIT_PER_MINUTE").ok();
-        std::env::set_var("MCP_RATE_LIMIT_PER_MINUTE", "2");
-        let now = Utc::now();
-        assert!(admit_request("client:user", now));
-        assert!(admit_request("client:user", now));
-        assert!(!admit_request("client:user", now));
-        if let Some(prev) = prev {
-            std::env::set_var("MCP_RATE_LIMIT_PER_MINUTE", prev);
-        } else {
-            std::env::remove_var("MCP_RATE_LIMIT_PER_MINUTE");
-        }
+    fn an_attempt_counts_until_the_window_has_passed() {
+        let first = Utc::now();
+        assert!(admit_auth_attempt(&LIMITS, "192.0.2.1", first));
+        let last_moment = first + LIMITS.window - Duration::milliseconds(1);
+        assert!(!admit_auth_attempt(&LIMITS, "192.0.2.1", last_moment));
+        assert!(admit_auth_attempt(
+            &LIMITS,
+            "192.0.2.1",
+            first + LIMITS.window
+        ));
+    }
+
+    #[test]
+    fn the_server_counts_over_a_minute() {
+        assert_eq!(McpLimits::from_env().window, Duration::minutes(1));
     }
 
     #[test]
     fn stale_keys_are_evicted_when_new_requests_arrive() {
-        let _guard = env_lock().lock().unwrap();
-        reset();
-        let prev = std::env::var("MCP_RATE_LIMIT_PER_MINUTE").ok();
-        std::env::set_var("MCP_RATE_LIMIT_PER_MINUTE", "1");
         let now = Utc::now();
         let stale = now - Duration::minutes(2);
-        assert!(admit_request("same:key", stale));
-        assert!(admit_request("same:key", now));
-        if let Some(prev) = prev {
-            std::env::set_var("MCP_RATE_LIMIT_PER_MINUTE", prev);
-        } else {
-            std::env::remove_var("MCP_RATE_LIMIT_PER_MINUTE");
-        }
+        assert!(admit_request(&LIMITS, "same:key", stale));
+        assert!(admit_request(&LIMITS, "same:key", stale));
+        assert!(admit_request(&LIMITS, "same:key", now));
     }
 }

@@ -107,6 +107,7 @@ macro_rules! signed_in_app {
                         .wrap(swolemate_server::middleware::McpBearerAuth::new(
                             db.clone(),
                             oauth_cfg.protected_resource_endpoint.clone(),
+                            mcp::rate_limit::McpLimits::from_env(),
                         ))
                         .configure(mcp::routes::config),
                 ),
@@ -598,8 +599,10 @@ async fn logging_right_after_the_app_closed_a_session_makes_it_run_again() {
     assert_eq!(closed["running"], false);
     assert_eq!(closed["counts"], false);
 
-    let exercise = add_exercise!(app, cookie, session, ago(0));
-    let logged = Utc::now().trunc_subsecs(3);
+    // Counted from the start, so that the length below does not depend on how
+    // long the requests above took.
+    let logged = start + Duration::minutes(45);
+    let exercise = add_exercise!(app, cookie, session, logged);
     let (status, _) = log_set!(app, cookie, exercise, logged);
     assert_eq!(status, 201);
 

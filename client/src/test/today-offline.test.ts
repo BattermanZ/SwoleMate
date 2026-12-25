@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import SessionExercise from '$lib/components/today/SessionExercise.svelte';
@@ -98,7 +98,7 @@ describe('offline today flow', () => {
 		// A reload keeps only what the device stored.
 		const after = createTodayController();
 		const stop = after.start();
-		await vi.waitFor(() => expect(get(after.currentSession)).toBeTruthy());
+		await waitFor(() => expect(get(after.currentSession)).toBeTruthy());
 		stop();
 
 		render(SessionExercise, { exercise: get(after.currentSession)!.exercises[0]! });

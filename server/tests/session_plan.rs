@@ -137,6 +137,7 @@ macro_rules! signed_in_app {
                         .wrap(swolemate_server::middleware::McpBearerAuth::new(
                             db.clone(),
                             oauth_cfg.protected_resource_endpoint.clone(),
+                            mcp::rate_limit::McpLimits::from_env(),
                         ))
                         .configure(mcp::routes::config),
                 ),

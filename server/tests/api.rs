@@ -139,6 +139,15 @@ impl Drop for TestEnv {
     }
 }
 
+/// The agent door's limits as the server reads them, counted over a day in place
+/// of a minute: the requests of a test may take longer than that on a busy machine.
+fn limits_over_a_day() -> mcp::rate_limit::McpLimits {
+    mcp::rate_limit::McpLimits {
+        window: chrono::Duration::days(1),
+        ..mcp::rate_limit::McpLimits::from_env()
+    }
+}
+
 async fn setup_test_app_raw() -> (
     Database,
     impl actix_web::dev::Service<
@@ -166,6 +175,7 @@ async fn setup_test_app_raw() -> (
                     .wrap(swolemate_server::middleware::McpBearerAuth::new(
                         database.clone(),
                         oauth_cfg.protected_resource_endpoint.clone(),
+                        limits_over_a_day(),
                     ))
                     .configure(mcp::routes::config),
             ),
@@ -224,6 +234,7 @@ async fn setup_test_app_raw_with_cfg(
                     .wrap(swolemate_server::middleware::McpBearerAuth::new(
                         database.clone(),
                         oauth_cfg.protected_resource_endpoint.clone(),
+                        limits_over_a_day(),
                     ))
                     .configure(mcp::routes::config),
             ),
@@ -235,6 +246,7 @@ async fn setup_test_app_raw_with_cfg(
 
 async fn setup_test_app_raw_with_cfg_and_concurrency(
     session_cfg: auth::SessionConfig,
+    gate: web::Data<Gate>,
 ) -> (
     Database,
     impl actix_web::dev::Service<
@@ -253,6 +265,7 @@ async fn setup_test_app_raw_with_cfg_and_concurrency(
             .wrap(swolemate_server::middleware::ApiConcurrency::from_env())
             .app_data(web::Data::new(database.clone()))
             .app_data(web::Data::new(session_cfg))
+            .app_data(gate)
             // Before the app's own: those end with an answer to every address
             // under /api that is left.
             .service(test_slow_route)
@@ -282,28 +295,74 @@ async fn setup_test_app() -> (
     (database, admin_cookie, app)
 }
 
+/// Holds the first request that reaches a slow route until the test lets it go,
+/// so that no test counts on how long another request takes. A second request
+/// that gets that far is answered at once.
+#[derive(Default)]
+struct Gate {
+    taken: std::sync::atomic::AtomicBool,
+    reached: tokio::sync::Notify,
+    opened: tokio::sync::Notify,
+}
+
+impl Gate {
+    async fn pass(&self) -> HttpResponse {
+        if !self.taken.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            self.reached.notify_one();
+            self.opened.notified().await;
+        }
+        HttpResponse::Ok().json(json!({ "status": "ok" }))
+    }
+
+    /// Waits until `request` is held at the gate. One the app answers before it
+    /// gets there fails the test, which would wait for ever otherwise.
+    async fn hold<F>(&self, mut request: std::pin::Pin<&mut F>)
+    where
+        F: std::future::Future<Output = actix_web::dev::ServiceResponse>,
+    {
+        tokio::select! {
+            answer = &mut request => panic!("answered {} before the gate", answer.status()),
+            () = self.reached.notified() => {}
+        }
+    }
+
+    /// Lets the request go, and the next one is held again.
+    fn open(&self) {
+        self.opened.notify_one();
+        self.taken.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 #[actix_web::get("/api/test/slow")]
-async fn test_slow_route(_user: swolemate_server::middleware::CurrentUser) -> HttpResponse {
-    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-    HttpResponse::Ok().json(json!({ "status": "ok" }))
+async fn test_slow_route(
+    _user: swolemate_server::middleware::CurrentUser,
+    gate: web::Data<Gate>,
+) -> HttpResponse {
+    gate.pass().await
 }
 
 #[actix_web::post("/api/logs-slow")]
-async fn test_logs_slow(_user: swolemate_server::middleware::CurrentUser) -> HttpResponse {
-    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-    HttpResponse::Ok().json(json!({ "status": "ok" }))
+async fn test_logs_slow(
+    _user: swolemate_server::middleware::CurrentUser,
+    gate: web::Data<Gate>,
+) -> HttpResponse {
+    gate.pass().await
 }
 
 #[actix_web::post("/api/backups-slow")]
-async fn test_backups_slow(_user: swolemate_server::middleware::CurrentUser) -> HttpResponse {
-    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-    HttpResponse::Ok().json(json!({ "status": "ok" }))
+async fn test_backups_slow(
+    _user: swolemate_server::middleware::CurrentUser,
+    gate: web::Data<Gate>,
+) -> HttpResponse {
+    gate.pass().await
 }
 
 #[actix_web::post("/api/backups-slow/restore")]
-async fn test_restore_slow(_user: swolemate_server::middleware::CurrentUser) -> HttpResponse {
-    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-    HttpResponse::Ok().json(json!({ "status": "ok" }))
+async fn test_restore_slow(
+    _user: swolemate_server::middleware::CurrentUser,
+    gate: web::Data<Gate>,
+) -> HttpResponse {
+    gate.pass().await
 }
 
 async fn json_body(resp: actix_web::dev::ServiceResponse) -> Value {
@@ -2377,7 +2436,7 @@ async fn login_does_not_leak_account_existence_via_status() {
 async fn login_is_rate_limited_by_ip_across_usernames() {
     let _env = TestEnv::new();
     let _attempts_guard = EnvVarGuard::set("LOGIN_RATE_LIMIT_ATTEMPTS", "3");
-    let _window_guard = EnvVarGuard::set("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "600");
+    let _window_guard = EnvVarGuard::set("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "86400");
     let (_db, app) = setup_test_app_raw().await;
 
     for i in 0..3 {
@@ -2503,6 +2562,24 @@ async fn admin_disable_user_revokes_existing_session() {
     assert_eq!(resp.status(), 401);
 }
 
+/// The status of a request to the agent door from `ip`, with a token nobody has.
+async fn bogus_mcp_attempt(
+    app: &impl actix_web::dev::Service<
+        actix_http::Request,
+        Response = actix_web::dev::ServiceResponse,
+        Error = actix_web::Error,
+    >,
+    ip: &str,
+) -> u16 {
+    let req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("x-real-ip", ip))
+        .insert_header((actix_web::http::header::AUTHORIZATION, "Bearer bogus-token"))
+        .set_json(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }))
+        .to_request();
+    test::call_service(app, req).await.status().as_u16()
+}
+
 #[actix_web::test]
 async fn mcp_auth_is_rate_limited_per_ip_before_db_lookup() {
     // B-MED-3: an unauthenticated flood of bogus bearer tokens is throttled by IP
@@ -2511,16 +2588,9 @@ async fn mcp_auth_is_rate_limited_per_ip_before_db_lookup() {
     let _limit = EnvVarGuard::set("MCP_AUTH_RATE_LIMIT_PER_MINUTE", "3");
     let (_db, app) = setup_test_app_raw().await;
 
-    let ip = "198.51.100.77";
     let mut statuses = Vec::new();
     for _ in 0..4 {
-        let req = test::TestRequest::post()
-            .uri("/mcp")
-            .insert_header(("x-real-ip", ip))
-            .insert_header((actix_web::http::header::AUTHORIZATION, "Bearer bogus-token"))
-            .set_json(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }))
-            .to_request();
-        statuses.push(test::call_service(&app, req).await.status().as_u16());
+        statuses.push(bogus_mcp_attempt(&app, "198.51.100.77").await);
     }
 
     // The first three bogus attempts are admitted (and rejected as unauthorized);
@@ -2530,6 +2600,32 @@ async fn mcp_auth_is_rate_limited_per_ip_before_db_lookup() {
         statuses[3], 429,
         "auth attempts must be rate limited per IP"
     );
+}
+
+/// The limits of the agent door are the ones the server started with. A variable
+/// that changes afterwards lets nobody past them.
+#[actix_web::test]
+async fn the_agent_door_keeps_the_limits_it_started_with() {
+    let _env = TestEnv::new();
+    let _auth_limit = EnvVarGuard::set("MCP_AUTH_RATE_LIMIT_PER_MINUTE", "3");
+    let _request_limit = EnvVarGuard::set("MCP_RATE_LIMIT_PER_MINUTE", "1");
+    let (_db, admin_cookie, app) = setup_test_app().await;
+    let _raised_auth_limit = EnvVarGuard::set("MCP_AUTH_RATE_LIMIT_PER_MINUTE", "1000000");
+    let _raised_request_limit = EnvVarGuard::set("MCP_RATE_LIMIT_PER_MINUTE", "1000000");
+
+    // One request for a signed-in account.
+    let token = progress_token(&app, &admin_cookie).await;
+    let first = mcp_call(&app, &token, 1, "list_workouts", json!({})).await;
+    assert!(first.get("result").is_some(), "{first}");
+    let second = mcp_call(&app, &token, 2, "list_workouts", json!({})).await;
+    assert_eq!(second["error"]["code"], -32029, "{second}");
+
+    // Three sign-in attempts for an address.
+    let mut statuses = Vec::new();
+    for _ in 0..4 {
+        statuses.push(bogus_mcp_attempt(&app, "198.51.100.78").await);
+    }
+    assert_eq!(statuses, [401, 401, 401, 429]);
 }
 
 #[actix_web::test]
@@ -2718,38 +2814,30 @@ async fn api_concurrency_returns_503_when_queue_times_out() {
     let _max_inflight = EnvVarGuard::set("API_MAX_INFLIGHT", "1");
     let _timeout_ms = EnvVarGuard::set("API_CONCURRENCY_TIMEOUT_MS", "15");
 
-    let (_db, app) =
-        setup_test_app_raw_with_cfg_and_concurrency(auth::SessionConfig::for_env("development"))
-            .await;
+    let gate = web::Data::new(Gate::default());
+    let (_db, app) = setup_test_app_raw_with_cfg_and_concurrency(
+        auth::SessionConfig::for_env("development"),
+        gate.clone(),
+    )
+    .await;
     let cookie = login_cookie(&app, ADMIN_USERNAME, ADMIN_PASSWORD).await;
     let cookie =
         change_password_cookie(&app, &cookie, ADMIN_PASSWORD, ADMIN_PASSWORD_CHANGED).await;
 
-    let slow_call = async {
-        let req = with_cookie(test::TestRequest::get(), &cookie)
-            .uri("/api/test/slow")
-            .to_request();
-        test::call_service(&app, req).await
-    };
-    let busy_call = async {
-        let mut statuses = Vec::new();
-        for delay in [10u64, 40, 80, 120] {
-            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-            let req = with_cookie(test::TestRequest::get(), &cookie)
-                .uri("/api/workouts")
-                .to_request();
-            statuses.push(test::call_service(&app, req).await.status().as_u16());
-        }
-        statuses
-    };
+    let slow = with_cookie(test::TestRequest::get(), &cookie)
+        .uri("/api/test/slow")
+        .to_request();
+    let mut slow = std::pin::pin!(test::call_service(&app, slow));
+    gate.hold(slow.as_mut()).await;
 
-    let (slow_resp, busy_statuses) = tokio::join!(slow_call, busy_call);
-    assert!(slow_resp.status().is_success());
-    assert!(
-        busy_statuses.contains(&503),
-        "expected at least one 503, got statuses: {:?}",
-        busy_statuses
-    );
+    // The only place is taken, so this one waits its 15 ms and is sent away.
+    let busy = with_cookie(test::TestRequest::get(), &cookie)
+        .uri("/api/workouts")
+        .to_request();
+    assert_eq!(test::call_service(&app, busy).await.status(), 503);
+
+    gate.open();
+    assert!(slow.await.status().is_success());
 }
 
 #[actix_web::test]
@@ -3524,46 +3612,41 @@ async fn api_concurrency_enforces_logs_backups_and_restore_class_limits() {
     let _restore = EnvVarGuard::set("API_MAX_INFLIGHT_BACKUP_RESTORE", "1");
     let _timeout = EnvVarGuard::set("API_CONCURRENCY_TIMEOUT_MS", "15");
 
-    let (_db, app) =
-        setup_test_app_raw_with_cfg_and_concurrency(auth::SessionConfig::for_env("development"))
-            .await;
+    let gate = web::Data::new(Gate::default());
+    let (_db, app) = setup_test_app_raw_with_cfg_and_concurrency(
+        auth::SessionConfig::for_env("development"),
+        gate.clone(),
+    )
+    .await;
     let cookie = login_cookie(&app, ADMIN_USERNAME, ADMIN_PASSWORD).await;
     let cookie =
         change_password_cookie(&app, &cookie, ADMIN_PASSWORD, ADMIN_PASSWORD_CHANGED).await;
 
-    for (slow_uri, same_class_uri) in [
-        ("/api/logs-slow", "/api/logs-slow"),
-        ("/api/backups-slow", "/api/backups-slow"),
-        ("/api/backups-slow/restore", "/api/backups-slow/restore"),
+    for slow_uri in [
+        "/api/logs-slow",
+        "/api/backups-slow",
+        "/api/backups-slow/restore",
     ] {
-        let hold = async {
-            let req = with_cookie(test::TestRequest::post(), &cookie)
-                .uri(slow_uri)
-                .to_request();
-            test::call_service(&app, req).await
-        };
+        let slow = with_cookie(test::TestRequest::post(), &cookie)
+            .uri(slow_uri)
+            .to_request();
+        let mut slow = std::pin::pin!(test::call_service(&app, slow));
+        gate.hold(slow.as_mut()).await;
 
-        let contended = async {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            let req = with_cookie(test::TestRequest::post(), &cookie)
-                .uri(same_class_uri)
-                .to_request();
-            test::call_service(&app, req).await
-        };
+        let same_class = with_cookie(test::TestRequest::post(), &cookie)
+            .uri(slow_uri)
+            .to_request();
+        let refused = test::call_service(&app, same_class).await;
+        assert_eq!(refused.status(), 503, "uri={slow_uri}");
 
-        let unaffected_global = async {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-            let req = with_cookie(test::TestRequest::get(), &cookie)
-                .uri("/api/workouts")
-                .to_request();
-            test::call_service(&app, req).await
-        };
+        let other_class = with_cookie(test::TestRequest::get(), &cookie)
+            .uri("/api/workouts")
+            .to_request();
+        let answered = test::call_service(&app, other_class).await;
+        assert!(answered.status().is_success(), "uri={slow_uri}");
 
-        let (hold_resp, contended_resp, global_resp) =
-            tokio::join!(hold, contended, unaffected_global);
-        assert!(hold_resp.status().is_success());
-        assert_eq!(contended_resp.status(), 503, "uri={same_class_uri}");
-        assert!(global_resp.status().is_success(), "uri={same_class_uri}");
+        gate.open();
+        assert!(slow.await.status().is_success(), "uri={slow_uri}");
     }
 }
 
@@ -4183,7 +4266,7 @@ async fn oauth_authorize_is_rate_limited_by_ip() {
     let _env = TestEnv::new();
     let _registration_guard = EnvVarGuard::set("OAUTH_ALLOW_DYNAMIC_CLIENT_REGISTRATION", "true");
     let _attempts_guard = EnvVarGuard::set("LOGIN_RATE_LIMIT_ATTEMPTS", "2");
-    let _window_guard = EnvVarGuard::set("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "600");
+    let _window_guard = EnvVarGuard::set("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "86400");
     let (_db, admin_cookie, app) = setup_test_app().await;
 
     create_user_as_admin(&app, &admin_cookie, "oauth-lock", "passwordpassword").await;

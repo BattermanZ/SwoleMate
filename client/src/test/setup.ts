@@ -1,6 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/svelte';
+import { cleanup, configure } from '@testing-library/svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
+
+// How long `waitFor` and `findBy…` wait for something to show. Their own limit
+// is 1 s, which a busy machine passes with nothing wrong. It stays under the
+// limit of a whole test (`vite.config.ts`), so that a wait that fails says what
+// it waited for. A test that fakes `setTimeout` stops this limit, and ends at
+// the other one. `vi.waitFor` does not read it, so the tests use `waitFor`.
+configure({ asyncUtilTimeout: 30_000 });
 
 function installBrowserMocks() {
 	Object.defineProperty(window, 'matchMedia', {
