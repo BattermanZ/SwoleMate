@@ -66,6 +66,7 @@ Tracker: GitHub issues on `BattermanZ/SwoleMate`, through `gh`. Coding standards
 
 - `just dev-start` needs the checkout's own `server.env`. `just check`, `just test` and `just build` need neither that file nor the network, once the dependencies of both halves have been downloaded. A recipe that needs them runs `npm ci` by itself when the lockfile is newer than the last install.
 - The development pair and the pair on the data copy use the same two ports, 2469 and 2470. Starting one stops the other.
+- `.claude/cloud-prepare.sh` readies a fresh Claude Code cloud machine: Node as `.nvmrc` names it, and the outside libraries downloaded and compiled. It reads the lockfiles, so a new dependency needs no edit: update it when the full check needs another tool or builds the libraries another way, or when the server's package is renamed.
 - The scripts behind the recipes are in `client/tools/`, and `just test-client` runs their tests. The ones that open a browser need Google Chrome, one needs Playwright's WebKit, and each says "skipped" without its browser.
 
 While working, run only the test the change touches: `just test-server <part of its name>` or `just test-client <file under client/>`. Run the full checks and tests at the gates the `implement` skill names.
