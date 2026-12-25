@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	type Variant = 'primary' | 'success' | 'ink' | 'soft' | 'ghost' | 'icon';
+	type Variant = 'primary' | 'success' | 'ink' | 'soft' | 'ghost' | 'danger' | 'icon';
 	type Size = 'sm' | 'md';
 
 	interface Props {
@@ -115,6 +115,12 @@
 		background: transparent;
 		color: var(--ink-soft);
 		border: 1px solid var(--line);
+	}
+
+	/* Something that removes: quiet, in the clay of a warning. */
+	.v-danger {
+		background: color-mix(in oklab, var(--clay) 10%, transparent);
+		color: var(--clay-text);
 	}
 
 	.v-icon {

@@ -11,16 +11,18 @@
 
 	interface Props {
 		kicker?: string;
+		/** The short hero of a page that is mostly a form or a list. */
+		slim?: boolean;
 		title?: Snippet;
 		sub?: Snippet;
 		actions?: Snippet;
 		children?: Snippet;
 	}
 
-	let { kicker, title, sub, actions, children }: Props = $props();
+	let { kicker, slim = false, title, sub, actions, children }: Props = $props();
 </script>
 
-<section class="hero">
+<section class="hero" class:slim>
 	{#if kicker}<div class="kicker">{kicker}</div>{/if}
 	{#if title}<h1>{@render title()}</h1>{/if}
 	{#if sub}<div class="sub">{@render sub()}</div>{/if}
@@ -93,6 +95,14 @@
 		color: var(--clay-2);
 	}
 
+	.slim {
+		padding: 16px 20px;
+		border-radius: 22px;
+	}
+	.slim h1,
+	.slim h1 :global(em) {
+		font-size: 22px;
+	}
 	.sub {
 		margin-top: 6px;
 		font: italic 400 13px/1.3 'Instrument Serif';
@@ -107,6 +117,7 @@
 	.hero-actions {
 		margin-top: 14px;
 		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 		position: relative;
 	}

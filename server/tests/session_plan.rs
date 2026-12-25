@@ -674,6 +674,147 @@ async fn cancelling_a_session_removes_its_copy_of_the_plan() {
     assert_eq!(plans.as_array().expect("plans").len(), 1);
 }
 
+// ── How often a plan was used ────────────────────────────────────────────────
+
+/// A session of 20 minutes from the plan, started `minutes` ago: one exercise
+/// added, then "End session".
+macro_rules! train_from_plan {
+    ($app:expr, $cookie:expr, $plan:expr, $minutes:expr) => {{
+        let start = ago($minutes);
+        let session = start_from_plan!($app, $cookie, $plan, start);
+        let (status, body) = call!(
+            $app,
+            $cookie,
+            post,
+            format!("/api/workouts/{session}/exercises"),
+            json!({ "exercise_type": "Bench Press", "start_time": start + Duration::minutes(5) })
+        );
+        assert_eq!(status, 201, "add an exercise: {body}");
+        let (status, body) = call!(
+            $app,
+            $cookie,
+            put,
+            format!("/api/workouts/{session}/end"),
+            json!({ "end_time": start + Duration::minutes(20), "feedback": "😊" })
+        );
+        assert_eq!(status, 200, "end the session: {body}");
+        session
+    }};
+}
+
+/// The Plans page says how often a plan was used and when last. Both come
+/// from the sessions that recorded the plan and count.
+#[actix_web::test]
+async fn a_plan_says_how_often_and_when_it_was_last_used() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let plan = save_plan!(app, cookie, push_day());
+    let other = save_plan!(app, cookie, push_day());
+
+    let first = train_from_plan!(app, cookie, plan, 3000);
+    let latest = train_from_plan!(app, cookie, plan, 1500);
+    assert!(first < latest);
+    let latest_start = session!(app, cookie, latest)["workout"]["start_time"].clone();
+
+    let plans = read!(app, cookie, "/api/templates");
+    let listed = |id: i64| {
+        plans
+            .as_array()
+            .expect("plans")
+            .iter()
+            .find(|listed| listed["id"] == id)
+            .expect("the plan is listed")
+            .clone()
+    };
+    assert_eq!(listed(plan)["times_used"], 2, "{plans}");
+    assert_eq!(listed(plan)["last_used_at"], latest_start, "{plans}");
+    // A plan no session recorded says nothing about its use.
+    assert_eq!(listed(other)["times_used"], 0, "{plans}");
+    assert_eq!(listed(other)["last_used_at"], Value::Null, "{plans}");
+
+    // One plan read alone says the same.
+    let one = read!(app, cookie, format!("/api/templates/{plan}"));
+    assert_eq!(one["template"]["times_used"], 2, "{one}");
+    assert_eq!(one["template"]["last_used_at"], latest_start, "{one}");
+}
+
+/// A session still running, and one cancelled, are no use of the plan yet:
+/// the count follows the one rule for a session that counts.
+#[actix_web::test]
+async fn a_running_or_cancelled_session_is_no_use_of_its_plan() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let plan = save_plan!(app, cookie, push_day());
+
+    let cancelled = start_from_plan!(app, cookie, plan, ago(90));
+    let (status, body) = call!(
+        app,
+        cookie,
+        delete,
+        format!("/api/workouts/{cancelled}"),
+        json!({})
+    );
+    assert!((200..300).contains(&status), "cancel the session: {body}");
+    start_from_plan!(app, cookie, plan, ago(5));
+
+    let plans = read!(app, cookie, "/api/templates");
+    assert_eq!(plans[0]["times_used"], 0, "{plans}");
+    assert_eq!(plans[0]["last_used_at"], Value::Null, "{plans}");
+}
+
+/// Another account's sessions never count for a plan, and a session that
+/// kept the plan's name after the plan was deleted counts for no plan.
+#[actix_web::test]
+async fn the_use_of_a_plan_is_counted_per_plan_of_this_account() {
+    let _env = ScratchEnv::new();
+    let (db, app, cookie) = signed_in_app!();
+    let gone = save_plan!(app, cookie, push_day());
+    train_from_plan!(app, cookie, gone, 600);
+    let (status, body) = call!(
+        app,
+        cookie,
+        delete,
+        format!("/api/templates/{gone}"),
+        json!({})
+    );
+    assert!((200..300).contains(&status), "delete the plan: {body}");
+
+    // A plan saved after that one was deleted starts with no use.
+    let fresh = save_plan!(app, cookie, push_day());
+    let plans = read!(app, cookie, "/api/templates");
+    assert_eq!(plans.as_array().expect("plans").len(), 1);
+    assert_eq!(plans[0]["id"], fresh);
+    assert_eq!(plans[0]["times_used"], 0, "{plans}");
+
+    // A second account trains from a plan of its own. The server never keeps
+    // another account's plan id with a session, so the record of that session
+    // is pointed at the first account's plan here, in the database itself.
+    let first = ["a", "second", "account", "for", "this", "test"].join("-");
+    let changed = ["its", "changed", "word", "for", "this", "test"].join("-");
+    let (status, body) = call!(
+        app,
+        cookie,
+        post,
+        "/api/admin/users",
+        json!({ "username": "second", "password": first, "role": "user" })
+    );
+    assert_eq!(status, 201, "{body}");
+    let other = sign_in!(app, "second", first, changed);
+    let theirs = save_plan!(app, other, push_day());
+    let their_session = train_from_plan!(app, other, theirs, 300);
+    let moved = sqlx::query("UPDATE workout_plans SET plan_id = ? WHERE workout_id = ?")
+        .bind(fresh)
+        .bind(their_session)
+        .execute(&db.pool().await)
+        .await
+        .expect("point the record at the other account's plan");
+    assert_eq!(moved.rows_affected(), 1);
+
+    let plans = read!(app, cookie, "/api/templates");
+    assert_eq!(plans[0]["times_used"], 0, "{plans}");
+    assert_eq!(plans[0]["last_used_at"], Value::Null, "{plans}");
+}
+
 // ── The agent door ───────────────────────────────────────────────────────────
 
 /// The door's tools answer as before, and a session it starts from a plan

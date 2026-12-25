@@ -29,11 +29,14 @@ type Fetcher = typeof fetch;
 
 export class ApiError extends Error {
 	readonly status: number;
+	/** The JSON the server answered with, when it sent any: a refusal can say more than its message. */
+	readonly body: unknown;
 
-	constructor(status: number, message: string) {
+	constructor(status: number, message: string, body: unknown = null) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
+		this.body = body;
 	}
 }
 
@@ -87,6 +90,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
 	if (!response.ok) {
 		const contentType = response.headers.get('content-type') ?? '';
 		let message = `HTTP error! status: ${response.status}`;
+		let body: unknown = null;
 
 		if (contentType.includes('application/json')) {
 			const error = (await response.json().catch(() => null)) as {
@@ -94,13 +98,14 @@ async function handleResponse<T>(response: Response): Promise<T> {
 				error?: string;
 			} | null;
 			message = error?.message || error?.error || message;
+			body = error;
 		} else {
 			const text = await response.text().catch(() => '');
 			if (text.trim()) message = text;
 		}
 
 		if (response.status === 401) unauthorizedHandler?.();
-		throw new ApiError(response.status, message);
+		throw new ApiError(response.status, message, body);
 	}
 
 	if (response.status === 204) {
@@ -284,17 +289,20 @@ export async function getWorkoutTemplate(
 	return handleResponse(response);
 }
 
+/**
+ * Saves a new plan. Under a key the server makes one plan however often the
+ * request arrives, and answers each time with the plan the first one made.
+ */
 export async function createWorkoutTemplate(
 	template: CreateWorkoutTemplateRequest,
-	fetcher: Fetcher = fetch
+	fetcher: Fetcher = fetch,
+	idempotencyKey?: string
 ): Promise<WorkoutTemplateDetail> {
 	const response = await fetcher(
 		`${API_BASE}/api/templates`,
 		withCredentials({
 			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
+			headers: idempotencyHeaders(idempotencyKey),
 			body: JSON.stringify(template)
 		})
 	);

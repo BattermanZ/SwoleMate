@@ -228,6 +228,12 @@ pub struct WorkoutTemplate {
     /// Changes on every save. An update names the one it started from.
     pub version: i64,
     pub exercise_count: i64,
+    /// How many sessions that count recorded this plan. 0 for a plan no such
+    /// session recorded: sessions started before the app kept the plan of a
+    /// session are not in it.
+    pub times_used: i64,
+    /// The start of the latest of those sessions.
+    pub last_used_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

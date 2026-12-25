@@ -196,3 +196,108 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** the older save is refused and the newer plan stays whole. The message is the server's, shown as it comes.
 - **Other option:** let the last save win, as before, which loses the other one's changes without a word. What the new editor shows here, and how it keeps the draft, is #34's to choose.
 - **Ticket:** #33.
+
+## A plan changed somewhere else while you were editing it
+
+- **What you see:** you edit a plan, and before you save it the same plan is saved from another device, another browser or by an agent. "Save plan" saves nothing and the top of the editor says: "**This plan was changed somewhere else after you started editing it.** Nothing was saved. Your version is still here, kept on this phone. The saved plan is now “Full body A”, with 6 exercises." Two buttons follow. "Save mine over it" saves your version in place of the newer one, whole. "Discard mine and show the saved plan" removes your draft and shows the plan as it now is, with "No changes". Until you choose, your draft stays on the screen and on the phone, and you can go on editing it. The editor also asks the server once when it opens on a draft kept from an earlier visit, so you see the same message before you type more. With no connection it finds out at the save. When the saved plan already holds exactly what your draft asks for, there is nothing to choose: the draft is dropped and the editor says "No changes". That is the case of a save that went through while its answer was lost.
+- **Chosen:** your draft is never dropped and the newer plan is never replaced without your word. The message is the editor's own, because the server's sentence ends on "Open it again", which the editor no longer needs.
+- **Other option:** show the two versions side by side and let you take parts of each. One plan is a short list, and the two buttons cover it.
+- **Ticket:** #34.
+
+## A plan deleted somewhere else while you were editing it
+
+- **What you see:** you edit a plan and it is deleted from another device or by an agent. At "Save plan", or when the editor opens on your kept draft, the top says: "**This plan was deleted somewhere else.** What you had is kept here as a new plan. “Save plan” makes it a plan again." The header changes to "New plan", the address to the new plan's, the bar says "**Not saved yet**, kept on this phone", and "Duplicate" and "Delete plan" go away. Saving makes a new plan with what you had. It starts with no use recorded: the sessions of the deleted plan keep its name but are not counted for the new one. A plan with no draft that no longer exists shows "**This plan no longer exists.** It may have been deleted on another device." and a button back to your plans.
+- **Chosen:** what you typed is worth more than the delete, so it stays, as a plan not saved yet. Nothing is created until you press "Save plan".
+- **Other option:** drop the draft with the plan, and say so.
+- **Ticket:** #34.
+
+## The same account in two tabs, and one draft
+
+- **What you see:** a browser keeps one unsaved plan per account. Two tabs open on the same plan show the same draft: what you change in one appears in the other when you come back to it, and a tab never asks about it. When one tab saves or discards the draft, the other one shows the saved plan again, or goes back to the list when the draft was a new plan. Two tabs on different plans cannot both hold unsaved work. The second tab to change something shows "You have an unsaved plan": "**Leg day**, 5 exercises, last changed 12 minutes ago. It is kept on this phone until you save or discard it." and under it "What you just changed here is on this screen only. “Resume it” leaves it behind.", with "Resume it", "Discard it and keep this one" and "Cancel". The question comes up while you type, so the keyboard starts on "Cancel". "Cancel", Escape and a tap beside the sheet change nothing: the other plan stays on the phone, your changes stay in this tab, the bar says "**Unsaved changes**, on this screen only" and the question is not asked again at every letter. You can save from there, and the other plan stays on the phone. Once the other tab saves or discards its plan, this tab's changes are kept on the phone again. "Discard it and keep this one" puts this tab's plan in the other's place, and the first tab then goes back to the saved plan or to the list. "Resume it" opens the other plan and drops what this tab changed. While a plan is "on this screen only", no message says "kept on this phone": a save that fails says "It is on this screen only: leave this page open, and save again when you are back online."
+- **Chosen:** one draft, as the owner settled, and no tab writes over the other's work without the question. Tabs talk through the browser's own storage, so it works with no connection.
+- **Other option:** let the last tab that typed win, which loses the other tab's work without a word.
+- **Ticket:** #34.
+
+## When an unsaved plan is kept, and when the editor asks about it
+
+- **What you see:** a new plan is kept from the moment you start it, and the bar says "**Not saved yet**, kept on this phone". Changes to a saved plan are kept while it differs from what is saved: "**Unsaved changes**, kept on this phone". A saved plan put back as it was says "No changes" and keeps nothing. The question "You have an unsaved plan" comes when you start another plan while unsaved work is kept: from "+ New plan" ("Discard it and start a new plan"), from another plan in the list ("Discard it and open Push day") and from another plan's address typed or bookmarked ("Discard it and open this plan"). Tapping the plan your unsaved changes belong to opens it with those changes and asks nothing, and so does "+ New plan" when the unsaved plan is a new one with nothing in it. "Cancel" in the editor asks before it drops work: "Discard this plan?", "Your changes to **Full body A** will be gone for good." or "The unsaved plan **Leg day** will be gone for good.", with "Discard" and "Keep editing". With nothing to lose the button says "Close" and leaves at once. When the phone cannot keep the draft (its storage is full or switched off), the bar says "**Unsaved changes.** This phone could not keep them: save before you leave". After a save the editor stays open on the saved plan, as the owner picked, with "**Saved.**" in the bar and "Saved Full body A." for three seconds at the top.
+- **Chosen:** a draft with nothing in it is no work, so it never raises the question. Signing out keeps the draft for your next sign-in on this browser, and another account never sees it.
+- **Other option:** ask every time a draft exists, empty or not.
+- **Ticket:** #34.
+
+## How often a plan was used
+
+- **What you see:** in the list, a plan says "5 exercises · used 17 times · last Sun 20 Dec", or "used once". A use is a session that counts, in History and Progress, and that kept this plan as its plan: started from it on Today or on the Plans page, or sent later from a phone that started it offline. A session still running, a cancelled one and one with nothing logged are no use. A plan no such session recorded says only "5 exercises". Sessions from before version 3.4.0 kept no plan, so every plan starts with no use shown, and "never used" would be wrong for most of them. A session keeps counting for its plan after the plan is renamed or edited. In the copy of 24 December 2026, 0 of the 12 plans show a use.
+- **Chosen:** count what the sessions recorded, and say nothing where nothing was recorded.
+- **Other option:** guess the past by matching the exercises of old sessions to plans.
+- **Ticket:** #34.
+
+## Adding an exercise to a plan
+
+- **What you see:** "Add an exercise" suggests up to five names as you type, each with "logged before" or "never logged", then "Add “…” new exercise" when what you typed is no known exercise. The prototype draws "14 sessions" there. An exercise you have logged comes in as you last did it: what it tracks, per side or not, and its settings. Its note stays empty, because the note of one session is not the plan's. Any other exercise comes in tracking reps and weight. Enter adds what you typed, under the spelling already known when there is one.
+- **Chosen:** two labels, because the list of names the server gives carries no count, and a count per suggestion would need a new figure for every exercise.
+- **Other option:** add the number of sessions per exercise to the server's list, for the figure the prototype draws.
+- **Ticket:** #34.
+
+## "Duplicate", "Delete plan" and "Save as plan" until plans can be merged
+
+- **What you see:** under a saved plan the editor has "Duplicate" and "Delete plan". "Duplicate" makes "Full body A copy" from the plan as it was last saved and opens the copy. With unsaved changes it does nothing and says: "**Save or discard your changes first.** “Duplicate” copies the plan as it was last saved." "Delete plan" asks "Delete this plan?", "**Full body A** will be gone for good. Sessions started from it keep what they had.", with "Delete plan" and "Keep it". With unsaved changes the sentence adds ", with the changes you have not saved". The button on a session's page in History is now "Save as plan", the name the Plans page gives it, and the plan it makes opens in the editor. The list of plans no longer has the old page's two columns on a wide screen with the editor beside the list: the list is the page, and a plan opens on its own page, as the prototype draws.
+- **Chosen:** both stay one tap away from the plan, as on the old page. Where "Duplicate" goes and what "Merge plans" does is #35's.
+- **Other option:** put both in the list, on each row.
+- **Ticket:** #34.
+
+## What the Plans page says when there is nothing to list
+
+- **What you see:** with no plan, the list says "No plan yet. “New plan” makes your first one." When the plans cannot be loaded it says "**Your plans could not be loaded.** Check the connection, then open this page again.", where the old page showed an empty list. "Start" is off with no connection, as before, and a start the server refuses shows the server's words above the list.
+- **Chosen:** an empty list and a failed one must not look the same.
+- **Other option:** list the plans the phone holds for an offline start. They can be older than the server's, and the editor would then open on a stale plan.
+- **Ticket:** #34.
+
+## What the editor shows when the server will not save a plan
+
+- **What you see:** "Save plan" on a plan that breaks a rule saves nothing. The top of the editor says "**This plan cannot be saved yet.**" and lists each thing to fix once, in the server's words: "Add at least one exercise.", "Exercise 2 needs a name.", "Plank: "Per side" needs weight." The same thing is said again next to its field, without the exercise's name in front (""Per side" needs weight."): under the plan's name, above the list for a plan with no exercise or with more than 64, and inside the exercise's line under its name, under "It tracks", under its note or under the setting. The field gets a red edge, and a refused setting marks its empty half. A closed line with something to fix opens by itself. The bar says "**2 things to fix** before it can be saved", the number of lines listed at the top. A mark goes away when you change its field, and "Save plan" asks the server again. "Exercise 2 needs a name." names the exercise by its place, so it also goes when you move or remove a line. A rule the editor cannot place on a field is said at the top only.
+- **Chosen:** the server's sentence at the top, whole, and the shorter one on the field. The editor checks no rule itself, the name included, so the page and the server cannot disagree.
+- **Other option:** check the rules in the editor too and grey "Save plan" out, which needs the rules written twice.
+- **Ticket:** #34.
+
+## What the editor says when a plan cannot be loaded, saved, duplicated or deleted
+
+- **What you see:** each of these stands at the top of the editor and leaves your draft as it was. With no connection at the save: "**The plan could not be saved: there is no connection.** It is kept on this phone. Save it again when you are back online." For any other failure of a save: "**The plan could not be saved.**", then the server's sentence when it sent one, then "It is kept on this phone." A plan that does not open: "**This plan could not be loaded.**", then the reason, with "Try again" and "Back to your plans". "**The plan could not be duplicated.**" and "**The plan could not be deleted.**", each followed by the reason, "There is no connection." when that is it. An address that names no plan says "This address names no plan." with a link back to your plans. A new plan the phone cannot keep says in the bar "**Not saved yet.** This phone could not keep it: save before you leave". A plan already deleted somewhere else when you press "Delete plan" is gone as you asked, and the editor goes back to the list without a message.
+- **Chosen:** one sentence for what failed, one for where your plan is now.
+- **Other option:** one general line, "Something went wrong", for all of them.
+- **Ticket:** #34.
+
+## The editor with no connection
+
+- **What you see:** when the app is opened with no connection, the editor opens on what the phone holds, your unsaved plan, and says at the top: "**No connection.** A plan is written and saved online. What you had is kept on this phone and waits for you." The plan's name, "Add an exercise", the arrows and the handle, everything inside a line, "Duplicate", "Delete plan" and "Save plan" are switched off. A line still opens, to be read. A saved plan with no unsaved changes on the phone does not open at all: "**This plan could not be loaded.** There is no connection.", with "Try again". "Cancel" still works and still asks before it drops your work. Everything comes back on when the phone reports the connection again, without loading the app anew. A connection that drops while the editor is open locks nothing, so that a weak signal does not switch the fields off under your fingers: the save finds out, says the plan could not be saved and keeps the draft.
+- **Chosen:** the owner settled that plans are not edited offline. The editor locks the plan when the app starts offline and keeps what was already typed.
+- **Other option:** lock the editor the moment the connection drops as well. In a gym with a weak signal the fields would go on and off while you type.
+- **Ticket:** #34.
+
+## A save that answers after you moved on
+
+- **What you see:** "Cancel" is switched off while a save is on its way, because a save that left cannot be called back. When you leave the editor another way before the answer comes, the plan is saved all the same: its draft is removed from the phone, you are not pulled back to the editor, and the list shows the plan the next time it loads. When you typed on while the save was on its way, the plan is saved as it was sent and what you typed after stays as "**Unsaved changes**". A refusal or a failure that answers after you left says nothing: the draft is as it was, and the next save finds out again. A new plan whose first save went through with its answer lost, sent again unchanged, is the same plan and never a second one. When that plan was changed somewhere else in between, the editor says: "**This plan was already saved, then changed somewhere else.** Your version is still here as unsaved changes. “Save plan” puts it in the place of the other one." Two cases stay imperfect, because the editor cannot know that a save whose answer was lost went through. A new plan changed before it is sent again is saved as a second plan beside the first. A saved plan changed before it is sent again is told "This plan was changed somewhere else", although the change was your own earlier save, and "Save mine over it" puts it right.
+- **Chosen:** an answer changes only the plan it was sent for, and never moves you from where you are.
+- **Other option:** stop you from leaving the editor until the save has answered.
+- **Ticket:** #34.
+
+## Another account signs in on the same browser while a plan is open
+
+- **What you see:** you edit a plan in one tab, and someone signs in as another account in another tab of the same browser. "Save plan" in your tab saves nothing and says: "**Another account is signed in on this browser.** Nothing was saved. Your plan is kept on this phone: sign in again as yourself, then save it." Your draft stays, under your account, and the other account never sees it. "Delete plan" and "Duplicate" answer the same way, with "Nothing was deleted." and "Nothing was copied.", and a plan opened in that tab says "**This plan could not be loaded.** Another account is signed in on this browser."
+- **Chosen:** the editor sends nothing that would be answered for another account. The same fault on the other screens of a tab left open is #66's.
+- **Other option:** let the save go. It answered "This plan was deleted somewhere else", which is wrong, or it made your new plan in the other account.
+- **Ticket:** #34.
+
+## A plan from before the rules, opened in the editor
+
+- **What you see:** a plan saved before version 3.4.0 can hold "Per side" on an exercise that tracks no weight, or "Left and right apart" without "Per side". The editor shows such an option as off, because an option under a switched-off parent is not drawn, and says "No changes". The next time you save the plan for any reason it is saved with the option off, and nothing is refused. This replaces what the entry "A plan the server will not save, on the Plans page of today" said of such a plan, that it says so the next time it is saved. In the copy of 24 December 2026 this is 1 of the 12 plans.
+- **Chosen:** an option that never had an effect is dropped without a word.
+- **Other option:** open the plan with the refusal already shown, for a fault you did not make and cannot see.
+- **Ticket:** #34.
+
+## "Save as plan" while an unsaved plan is kept
+
+- **What you see:** "Save as plan" on a session's page in History makes the plan at once and opens it in the editor. When an unsaved plan is kept on the phone, the editor asks "You have an unsaved plan" first, with "Resume it", "Discard it and open this plan" and "Cancel". Whatever you answer, the plan made from the session exists and is in the list.
+- **Chosen:** the same question as for any other plan opened over unsaved work.
+- **Other option:** ask on the session's page before the plan is made.
+- **Ticket:** #34.
