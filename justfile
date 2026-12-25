@@ -69,15 +69,29 @@ test-server name="":
 # and its open handles still keep the run going. The app's own tests have their
 # limits in client/vite.config.ts.
 #
-# The client's tests, then those of the tools. A file under client/ after it runs only that.
+# Both halves run at once, because the tools' tests mostly wait. What those say
+# is printed after the app's, and one half that fails does not stop the other.
+#
+# The client's tests, and those of the tools. A file under client/ after it runs only that.
 test-client name="": _client-deps
     #!/usr/bin/env bash
     set -euo pipefail
     cd client
     name={{ quote(name) }}
-    tools() { {{ node }} --test --test-timeout=300000 --test-force-exit "$1"; }
+    # `exec`, so that what is stopped below is the runner and not a shell around it.
+    tools() { exec {{ node }} --test --test-timeout=300000 --test-force-exit "$1"; }
     case "$name" in
-        "") npx --no-install vitest run && tools 'tools/*.test.mjs' ;;
+        "")
+            said=$(mktemp)
+            tools 'tools/*.test.mjs' > "$said" 2>&1 &
+            runner=$!
+            trap 'kill "$runner" 2>/dev/null || true; rm -f "$said"' EXIT
+            failed=0
+            npx --no-install vitest run || failed=1
+            wait "$runner" || failed=1
+            cat "$said"
+            exit "$failed"
+            ;;
         tools/*) tools "$name" ;;
         *) npx --no-install vitest run "$name" ;;
     esac
@@ -115,7 +129,7 @@ audit:
 dev-start: _client-deps dev-stop
     @mkdir -p {{ dev_dir }} && echo development > {{ dev_dir }}/running
     @just _start backend server cargo run --locked
-    @just _start frontend client npm run dev -- --host 0.0.0.0 --port {{ frontend_port }} --strictPort
+    @just _start frontend client npx --no-install vite dev --host 0.0.0.0 --port {{ frontend_port }} --strictPort
     @echo "starting {{ SWOLEMATE_APP_URL }}; \`just dev-wait\` returns once it answers"
 
 # Say what is running, since when, and how big the build folder is.
@@ -223,7 +237,7 @@ prod-check: _client-deps dev-stop
 copy-start fresh="": (_data-copy "check" fresh) build dev-stop (_data-copy "make" fresh)
     @mkdir -p {{ dev_dir }} && echo "the data copy" > {{ dev_dir }}/running
     @just _start backend {{ quote(SWOLEMATE_COPY_DIR) }} "$(just _target-dir)/debug/swolemate-server"
-    @just _start frontend client npm run preview -- --host 127.0.0.1 --port {{ frontend_port }} --strictPort
+    @just _start frontend client npx --no-install vite preview --host 127.0.0.1 --port {{ frontend_port }} --strictPort
     @just dev-wait 60
 
 _data-copy verb fresh:
@@ -292,6 +306,7 @@ release-publish version:
 
 # Start one half in the background, in a folder of its choice, as a process
 # group of its own. The server reads its settings and database from that folder.
+# A command given to it holds no bare `--`: some versions of just take it away.
 [positional-arguments]
 _start half folder +command:
     #!/usr/bin/env bash

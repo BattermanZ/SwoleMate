@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import test from 'node:test';
+import test, { describe } from 'node:test';
 import { chromium, webkit } from 'playwright';
 import { ROOT } from './common.mjs';
 import { missing, runTool, standInCopy, temporaryFolder } from './stand-in.mjs';
@@ -85,68 +85,79 @@ async function screens(t, ...args) {
 	return { out, ...(await runTool('screens.mjs', [out, ...args], env)) };
 }
 
-test('each path is photographed at the four sizes, the same on every run', { skip }, async (t) => {
-	const { out, code, stderr } = await screens(t, '/fine', '/app');
+// Two at a time: each spends most of its time waiting for pages to stand still.
+// The longest one comes first, so that the others fill the time beside it.
+describe('photographs in a real browser', { concurrency: 2 }, () => {
+	test(
+		'with the worker in control it waits for every answer, and the analytics script is no fault',
+		{ skip: skipWebkit },
+		async (t) => {
+			const pages = ['/controlled', '/elsewhere'];
+			const { code, stderr } = await screens(t, ...pages, '--webkit', '--worker');
 
-	assert.equal(stderr, '');
-	assert.equal(code, 0);
-	const expected = SIZES.flatMap((size) => [`app.${size}.png`, `fine.${size}.png`]);
-	assert.deepEqual(fs.readdirSync(out).sort(), expected.sort());
-	for (const name of expected) {
-		// A PNG states its width in the four bytes from the 16th on.
-		const width = fs.readFileSync(path.join(out, name)).readUInt32BE(16);
-		assert.equal(width, Number(name.split('.')[1].split('x')[0]), name);
-	}
+			assert.equal(code, 1);
+			for (const size of SIZES) {
+				assert.ok(
+					stderr.includes(`/controlled at ${size}: console error: the slow answer`),
+					stderr
+				);
+				assert.match(stderr, new RegExp(`/elsewhere at ${size}: console error: .*example\\.com`));
+			}
+			assert.match(stderr, /^error: 8 fault\(s\)/, 'nothing else is a fault');
+		}
+	);
 
-	const again = await screens(t, '/fine', '/app');
-	const same = await runTool('screens-same.mjs', [out, again.out]);
-	assert.equal(same.stdout, 'all 8 pictures are the same\n', same.stderr);
-});
+	test(
+		'each path is photographed at the four sizes, the same on every run',
+		{ skip },
+		async (t) => {
+			const { out, code, stderr } = await screens(t, '/fine', '/app');
 
-test('a console error fails the run, and the message names the page', { skip }, async (t) => {
-	const { out, code, stderr } = await screens(t, '/fine', '/logs', '/throws');
+			assert.equal(stderr, '');
+			assert.equal(code, 0);
+			const expected = SIZES.flatMap((size) => [`app.${size}.png`, `fine.${size}.png`]);
+			assert.deepEqual(fs.readdirSync(out).sort(), expected.sort());
+			for (const name of expected) {
+				// A PNG states its width in the four bytes from the 16th on.
+				const width = fs.readFileSync(path.join(out, name)).readUInt32BE(16);
+				assert.equal(width, Number(name.split('.')[1].split('x')[0]), name);
+			}
 
-	assert.equal(code, 1);
-	for (const size of SIZES) {
-		assert.ok(stderr.includes(`/logs at ${size}: console error: the set was not saved`), stderr);
-		assert.ok(stderr.includes(`/throws at ${size}: uncaught error:`), stderr);
-	}
-	assert.ok(!stderr.includes('/fine'), stderr);
-	assert.equal(fs.readdirSync(out).length, 12, 'every picture is still taken');
-});
+			const again = await screens(t, '/fine', '/app');
+			const same = await runTool('screens-same.mjs', [out, again.out]);
+			assert.equal(same.stdout, 'all 8 pictures are the same\n', same.stderr);
+		}
+	);
 
-test('a sideways scroll fails the run, at the sizes that scroll', { skip }, async (t) => {
-	const { code, stderr } = await screens(t, '/wide');
-
-	assert.equal(code, 1);
-	assert.match(stderr, /\/wide at 390x844: scrolls sideways by \d+ px/);
-	assert.match(stderr, /\/wide at 768x1024: scrolls sideways by \d+ px/);
-	assert.ok(!stderr.includes('1280x900') && !stderr.includes('1920x1080'), stderr);
-});
-
-test('it fails on a page that goes elsewhere, or asks another address', { skip }, async (t) => {
-	const { code, stderr } = await screens(t, '/moves', '/elsewhere');
-
-	assert.equal(code, 1);
-	assert.match(stderr, /\/moves at 390x844: the app went to \/login instead/);
-	assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
-});
-
-test(
-	'with the worker in control it waits for every answer, and the analytics script is no fault',
-	{ skip: skipWebkit },
-	async (t) => {
-		const pages = ['/controlled', '/elsewhere'];
-		const { code, stderr } = await screens(t, ...pages, '--webkit', '--worker');
+	test('a console error fails the run, and the message names the page', { skip }, async (t) => {
+		const { out, code, stderr } = await screens(t, '/fine', '/logs', '/throws');
 
 		assert.equal(code, 1);
 		for (const size of SIZES) {
-			assert.ok(stderr.includes(`/controlled at ${size}: console error: the slow answer`), stderr);
-			assert.match(stderr, new RegExp(`/elsewhere at ${size}: console error: .*example\\.com`));
+			assert.ok(stderr.includes(`/logs at ${size}: console error: the set was not saved`), stderr);
+			assert.ok(stderr.includes(`/throws at ${size}: uncaught error:`), stderr);
 		}
-		assert.match(stderr, /^error: 8 fault\(s\)/, 'nothing else is a fault');
-	}
-);
+		assert.ok(!stderr.includes('/fine'), stderr);
+		assert.equal(fs.readdirSync(out).length, 12, 'every picture is still taken');
+	});
+
+	test('a sideways scroll fails the run, at the sizes that scroll', { skip }, async (t) => {
+		const { code, stderr } = await screens(t, '/wide');
+
+		assert.equal(code, 1);
+		assert.match(stderr, /\/wide at 390x844: scrolls sideways by \d+ px/);
+		assert.match(stderr, /\/wide at 768x1024: scrolls sideways by \d+ px/);
+		assert.ok(!stderr.includes('1280x900') && !stderr.includes('1920x1080'), stderr);
+	});
+
+	test('it fails on a page that goes elsewhere, or asks another address', { skip }, async (t) => {
+		const { code, stderr } = await screens(t, '/moves', '/elsewhere');
+
+		assert.equal(code, 1);
+		assert.match(stderr, /\/moves at 390x844: the app went to \/login instead/);
+		assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
+	});
+});
 
 test('it takes no picture into the repo, whose folder `.dev` is ignored', async () => {
 	for (const folder of ['client/pictures', '.', path.join(ROOT, 'docs')]) {
