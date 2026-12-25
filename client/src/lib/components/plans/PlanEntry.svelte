@@ -77,6 +77,13 @@
 		return own.trim() === '' || other.trim() !== '';
 	}
 
+	/**
+	 * The note on one line. A note written on Today can hold several, and a
+	 * one-line field drops the breaks: "Feet high" and "Slow down" would be
+	 * saved as "Feet highSlow down" at the first letter typed.
+	 */
+	let noteLine = $derived(exercise.notes.replace(/\s*[\r\n]\s*/g, ' '));
+
 	const valueOf = (event: Event) => (event.currentTarget as HTMLInputElement).value;
 </script>
 
@@ -149,7 +156,7 @@
 					class="input"
 					class:bad={textsAt('notes').length > 0}
 					aria-invalid={textsAt('notes').length > 0}
-					value={exercise.notes}
+					value={noteLine}
 					placeholder="Cues, tempo…"
 					oninput={(event) => onnotes(valueOf(event))}
 				/>

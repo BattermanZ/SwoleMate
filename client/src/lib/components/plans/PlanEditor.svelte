@@ -16,13 +16,11 @@
 	import {
 		createWorkoutTemplate,
 		deleteWorkoutTemplate,
-		duplicateWorkoutTemplate,
 		getLastExerciseData,
 		getWorkoutTemplate,
 		isApiError,
 		updateWorkoutTemplate
 	} from '$lib/api';
-	import { getActiveUserId } from '$lib/auth/scope';
 	import { Btn, PageHero } from '$lib/components/ui';
 	import { PLANS, draftAddress, planAddress } from '$lib/plans/address';
 	import {
@@ -44,7 +42,9 @@
 		track,
 		withLinesOf,
 		type DraftExercise,
+		type DraftSource,
 		type Mark,
+		type PlanContent,
 		type PlanDraft,
 		type Refusal,
 		type SavedPlan,
@@ -52,11 +52,17 @@
 	} from '$lib/plans/draft';
 	import { dragOrder } from '$lib/plans/dragOrder';
 	import { dropDraft, keepDraft, readDraft, watchDraft } from '$lib/plans/draftStore';
+	import { copyOfPlan } from '$lib/plans/madeFrom';
+	import { focusArrow } from '$lib/plans/moveFocus';
+	import { ANOTHER_ACCOUNT, anotherAccountThan, whyOf } from '$lib/plans/requests';
+	import { takeHandedDraft } from '$lib/plans/startDraft';
 	import { isNetworkFailure } from '$lib/today/controller/utils';
 	import type { WorkoutTemplateDetail } from '$lib/types';
 	import AddExercise from './AddExercise.svelte';
 	import DraftQuestion from './DraftQuestion.svelte';
 	import PlanEntry from './PlanEntry.svelte';
+	import SaveBar from './SaveBar.svelte';
+	import StartDraft from './StartDraft.svelte';
 	import Sheet from '$lib/components/ui/Sheet.svelte';
 
 	/**
@@ -124,15 +130,7 @@
 		away = !draft || navigation.to.url.pathname !== planAddress(draft.saved?.id ?? null);
 	});
 
-	const ANOTHER_ACCOUNT = 'Another account is signed in on this browser.';
-	/**
-	 * Another account signed in from another tab of this browser: a request
-	 * would be answered for that account, not for the one this editor is for.
-	 */
-	function anotherAccountHere(): boolean {
-		const active = getActiveUserId();
-		return active !== null && active !== String(accountId);
-	}
+	const anotherAccountHere = () => anotherAccountThan(accountId);
 
 	let work = $derived(draft ? holdsWork(draft) : false);
 	let count = $derived(draft?.exercises.length ?? 0);
@@ -144,9 +142,6 @@
 	let behindAnother = $derived(heldBack || question?.found === 'writing');
 	/** Whether what the screen shows is also on the device. */
 	let onDevice = $derived(keptOnDevice && !behindAnother);
-
-	const whyOf = (e: unknown) =>
-		isNetworkFailure(e) ? 'There is no connection.' : e instanceof Error ? e.message : '';
 
 	// ── Opening ─────────────────────────────────────────────────────────────
 
@@ -186,6 +181,14 @@
 		leaving = false;
 		away = false;
 
+		// A copy or a merge the device had no room for comes straight here.
+		const handed = takeHandedDraft(accountId);
+		if (handed && wanted === 'new') {
+			draft = handed;
+			phase = 'ready';
+			keep();
+			return;
+		}
 		const stored = aside ? null : readDraft(accountId);
 		if (stored && targetOf(stored) === wanted) {
 			draft = stored;
@@ -598,9 +601,17 @@
 		return () => !gone && !away && token === opening && draft?.saved?.id === planId;
 	}
 
-	async function duplicate() {
-		if (!draft?.saved || working) return;
-		if (work) {
+	let starter = $state<StartDraft | null>(null);
+
+	/**
+	 * Opens the editor on a copy of the plan as it is saved, not saved itself.
+	 * Unsaved changes to the plan are asked about first, as any unsaved work.
+	 */
+	function duplicate() {
+		if (!draft?.saved || saving || working) return;
+		if (work && !onDevice) {
+			// The question would be about what the device holds, and these
+			// changes are not there: they would go without a word.
 			notice = {
 				strong: 'Save or discard your changes first.',
 				text: '“Duplicate” copies the plan as it was last saved.'
@@ -613,19 +624,9 @@
 			bringNoticesIntoView();
 			return;
 		}
-		const here = stillOn(draft.saved.id);
-		working = true;
 		notice = null;
-		try {
-			const copy = await duplicateWorkoutTemplate(draft.saved.id, { name: `${draft.name} copy` });
-			if (here()) await goto(planAddress(copy.template.id));
-		} catch (e) {
-			if (!here()) return;
-			notice = { strong: 'The plan could not be duplicated.', text: whyOf(e) };
-			bringNoticesIntoView();
-		} finally {
-			working = false;
-		}
+		const saved = movedOn ?? draft.saved;
+		starter?.start(copyOfPlan($state.snapshot(saved.content) as PlanContent));
 	}
 
 	async function deletePlan() {
@@ -844,13 +845,7 @@
 		await tick();
 		// A question that the move raised has the keyboard now.
 		if (question || confirming) return;
-		const line = Array.from(document.querySelectorAll('[data-entry]')).find(
-			(entry) => entry.getAttribute('data-entry') === exerciseId
-		);
-		const same = line?.querySelector<HTMLButtonElement>(`[data-move="${by}"]`);
-		const other = line?.querySelector<HTMLButtonElement>(`[data-move="${-by}"]`);
-		// At the end of the list its button switches off: the other one takes over.
-		(same && !same.disabled ? same : other)?.focus();
+		focusArrow(exerciseId, by);
 	}
 
 	let dragged = $state<string | null>(null);
@@ -871,6 +866,17 @@
 
 	// ── What the screen says ────────────────────────────────────────────────
 
+	const MADE_FROM: Record<DraftSource, string> = {
+		copy: 'New plan from a copy',
+		merge: 'New plan from a merge',
+		session: 'New plan from a session'
+	};
+	let heading = $derived.by(() => {
+		if (!draft) return target === 'new' ? 'New plan' : 'Edit plan';
+		if (draft.saved) return 'Edit plan';
+		return (draft.from && MADE_FROM[draft.from]) ?? 'New plan';
+	});
+
 	/** Each thing to fix once, in the server's words. */
 	let topMessages = $derived([...new Set(marks.map((mark) => mark.message))]);
 	let nameMarks = $derived(marks.filter((mark) => mark.field === 'name'));
@@ -890,9 +896,7 @@
 	{/if}
 
 	<PageHero kicker="► Plans" slim>
-		{#snippet title()}{(draft ? !draft.saved : target === 'new')
-				? 'New plan'
-				: 'Edit plan'}{/snippet}
+		{#snippet title()}{heading}{/snippet}
 		{#snippet sub()}A plan is an ordered list of exercises. Sets, reps and weights come from what
 			you did last time.{/snippet}
 	</PageHero>
@@ -916,6 +920,7 @@
 			</div>
 		</div>
 	{:else if phase === 'ready' && draft}
+		{@const savedPlan = draft.saved}
 		{#if offline || movedOn || notice || topMessages.length > 0}
 			<div class="notices" bind:this={noticesEl}>
 				{#if offline}
@@ -1018,7 +1023,7 @@
 
 		{#if draft.saved}
 			<div class="chips">
-				<Btn variant="soft" size="sm" disabled={working || offline} onclick={duplicate}>
+				<Btn variant="soft" size="sm" disabled={working || saving || offline} onclick={duplicate}>
 					Duplicate
 				</Btn>
 				<Btn
@@ -1032,27 +1037,27 @@
 			</div>
 		{/if}
 
-		<div class="savebar">
-			<div class="state" role="status" aria-label="Where this plan stands">
+		<SaveBar label="Where this plan stands">
+			{#snippet state()}
 				{#if topMessages.length > 0}
 					<b>{topMessages.length} {topMessages.length === 1 ? 'thing' : 'things'} to fix</b> before it
 					can be saved
 				{:else if justSaved && !work}
 					<b>Saved.</b>
-				{:else if !draft.saved || work}
-					{@const what = draft.saved ? 'Unsaved changes' : 'Not saved yet'}
+				{:else if !savedPlan || work}
+					{@const what = savedPlan ? 'Unsaved changes' : 'Not saved yet'}
 					{#if onDevice}
 						<b>{what}</b>, kept on this phone
 					{:else if behindAnother}
 						<b>{what}</b>, on this screen only
 					{:else}
-						<b>{what}.</b> This phone could not keep {draft.saved ? 'them' : 'it'}: save before you
+						<b>{what}.</b> This phone could not keep {savedPlan ? 'them' : 'it'}: save before you
 						leave
 					{/if}
 				{:else}
 					No changes
 				{/if}
-			</div>
+			{/snippet}
 			<!-- A save on its way cannot be called back: "Cancel" waits for its answer. -->
 			<Btn variant="soft" size="sm" disabled={saving} onclick={cancel}>
 				{work || !draft.saved ? 'Cancel' : 'Close'}
@@ -1060,9 +1065,16 @@
 			<Btn variant="primary" size="sm" disabled={saving || offline} onclick={save}>
 				{saving ? 'Saving…' : 'Save plan'}
 			</Btn>
-		</div>
+		</SaveBar>
 	{/if}
 </div>
+
+<!-- Unsaved work here that is on the device is this plan's own. -->
+<StartDraft
+	bind:this={starter}
+	{accountId}
+	continueLabel={work ? 'Discard it and copy the saved plan' : 'Discard it and copy this plan'}
+/>
 
 {#if question}
 	<DraftQuestion
@@ -1211,31 +1223,6 @@
 		flex-wrap: wrap;
 		gap: 8px;
 	}
-	.savebar {
-		position: sticky;
-		/* Above the phone's menu, which is 68px high. */
-		bottom: calc(80px + env(safe-area-inset-bottom));
-		z-index: 12;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		background: color-mix(in oklab, var(--card) 94%, transparent);
-		backdrop-filter: blur(10px);
-		border: 1px solid var(--line);
-		border-radius: 20px;
-		padding: 10px;
-		box-shadow: 0 14px 28px -12px var(--shadow-card);
-	}
-	.state {
-		flex: 1;
-		min-width: 0;
-		padding-left: 6px;
-		font: 600 12px/1.3 'Onest';
-		color: var(--ink-soft);
-	}
-	.state b {
-		color: var(--ink);
-	}
 	.toast {
 		position: sticky;
 		top: calc(64px + env(safe-area-inset-top));
@@ -1249,9 +1236,6 @@
 		box-shadow: 0 12px 24px -10px var(--shadow-strong);
 	}
 	@media (min-width: 1024px) {
-		.savebar {
-			bottom: 16px;
-		}
 		.toast {
 			top: 12px;
 		}

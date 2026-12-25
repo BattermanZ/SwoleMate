@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { navigating } from '$app/state';
-	import { cancelWorkout, createWorkoutTemplateFromWorkout } from '$lib/api';
+	import { cancelWorkout } from '$lib/api';
 	import { auth } from '$lib/auth';
+	import StartDraft from '$lib/components/plans/StartDraft.svelte';
 	import { Badge, Btn, Card, Notice } from '$lib/components/ui';
-	import { planAddress } from '$lib/plans/address';
 	import { exercisesText } from '$lib/plans/draft';
+	import { planOfSession } from '$lib/plans/madeFrom';
 	import { restTimer } from '$lib/rest/restTimer.svelte';
 	import { lengthText, sessionCounts, sessionIsRunning } from '$lib/sessions/facts';
-	import { openConfirm, openPrompt } from '$lib/stores/confirm';
+	import { openConfirm } from '$lib/stores/confirm';
 	import { clockTime, dayAndYearLabel } from '$lib/today/format';
 	import type { OpenSession } from '$lib/types';
 	import EditTimes from './EditTimes.svelte';
@@ -40,7 +41,7 @@
 		return [time, lengthText(session), exercisesText(session.exercises.length)].join(' · ');
 	});
 
-	let busy = $state<'deleting' | 'saving-plan' | null>(null);
+	let deleting = $state(false);
 	let editing = $state(false);
 	let error = $state<string | null>(null);
 
@@ -60,7 +61,7 @@
 		});
 		if (!sure) return;
 
-		busy = 'deleting';
+		deleting = true;
 		try {
 			await cancelWorkout(session.id);
 			// The rest between two sets goes with the session it belongs to.
@@ -70,31 +71,16 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'The session could not be deleted.';
 		} finally {
-			busy = null;
+			deleting = false;
 		}
 	}
 
-	async function saveAsPlan() {
-		if (refusedOffline('a plan is saved online.')) return;
-		const first = session.exercises[0]?.exercise.exercise_type;
-		const name = (
-			await openPrompt({
-				title: 'Save as plan',
-				inputLabel: 'Plan name',
-				defaultValue: first ? `${first} plan` : 'Workout plan'
-			})
-		)?.trim();
-		if (!name) return;
+	let starter = $state<StartDraft | null>(null);
 
-		busy = 'saving-plan';
-		try {
-			const created = await createWorkoutTemplateFromWorkout(session.id, { name });
-			await goto(planAddress(created.template.id));
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'The plan could not be saved.';
-		} finally {
-			busy = null;
-		}
+	/** Opens the editor on an unsaved plan with what was done in this session. */
+	function saveAsPlan() {
+		if (refusedOffline('a plan is written and saved online.')) return;
+		starter?.start(planOfSession(session));
 	}
 
 	function editTimes() {
@@ -138,15 +124,13 @@
 	{/if}
 	{#if session.notes}<p class="note">{session.notes}</p>{/if}
 	<div class="actions">
-		<Btn variant="soft" size="sm" onclick={saveAsPlan} disabled={busy !== null}>
-			{busy === 'saving-plan' ? 'Saving…' : 'Save as plan'}
-		</Btn>
+		<Btn variant="soft" size="sm" onclick={saveAsPlan} disabled={deleting}>Save as plan</Btn>
 		<!-- A running session gets its end from "End session" on Today. -->
 		{#if !running}
-			<Btn variant="soft" size="sm" onclick={editTimes} disabled={busy !== null}>Edit times</Btn>
+			<Btn variant="soft" size="sm" onclick={editTimes} disabled={deleting}>Edit times</Btn>
 		{/if}
-		<Btn variant="danger" size="sm" onclick={remove} disabled={busy !== null}>
-			{busy === 'deleting' ? 'Deleting…' : 'Delete'}
+		<Btn variant="danger" size="sm" onclick={remove} disabled={deleting}>
+			{deleting ? 'Deleting…' : 'Delete'}
 		</Btn>
 	</div>
 	{#if error}<div class="error" role="alert"><Notice tone="error">{error}</Notice></div>{/if}
@@ -157,6 +141,12 @@
 {:else}
 	<Card><div class="small">No exercises recorded.</div></Card>
 {/each}
+
+<StartDraft
+	bind:this={starter}
+	accountId={$authState.user?.id ?? null}
+	continueLabel="Discard it and use this session"
+/>
 
 {#if editing}
 	<EditTimes {session} onsaved={timesSaved} onclose={() => (editing = false)} />

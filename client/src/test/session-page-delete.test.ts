@@ -13,12 +13,10 @@ vi.mock('$app/navigation', () => ({
 }));
 vi.mock('$app/state', () => ({ navigating: { to: null } }));
 vi.mock('$lib/api', () => ({
-	cancelWorkout: vi.fn(async () => undefined),
-	createWorkoutTemplateFromWorkout: vi.fn()
+	cancelWorkout: vi.fn(async () => undefined)
 }));
 vi.mock('$lib/stores/confirm', () => ({
-	openConfirm: vi.fn(async () => true),
-	openPrompt: vi.fn()
+	openConfirm: vi.fn(async () => true)
 }));
 
 const START = '2026-12-24T09:18:00.000Z';

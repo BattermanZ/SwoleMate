@@ -22,9 +22,8 @@ pub async fn get_template(
     db.get_workout_template(user_id, template_id).await
 }
 
-/// Saves a new plan, for the web route, the agent door, "Duplicate" and "Save
-/// as plan" alike: the rules for a plan are checked here, once, before
-/// anything is written. With a key, a plan sent twice is saved once.
+/// Saves a new plan, for the web route and every tool of the agent door alike:
+/// the rules for a plan are checked here, once, before anything is written. With a key, a plan sent twice is saved once.
 pub async fn create_template(
     db: &Database,
     user_id: i64,
@@ -55,6 +54,8 @@ pub async fn delete_template(
     db.delete_workout_template(user_id, template_id).await
 }
 
+/// Copies a plan in one step, for the agent door. The app builds its copy as a
+/// draft and saves it whole.
 pub async fn duplicate_template(
     db: &Database,
     user_id: i64,
@@ -79,6 +80,7 @@ pub async fn duplicate_template(
     create_template(db, user_id, &create_req, None).await
 }
 
+/// Makes a plan from a session in one step, for the agent door, as above.
 pub async fn create_template_from_workout(
     db: &Database,
     user_id: i64,

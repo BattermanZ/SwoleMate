@@ -8,9 +8,7 @@ import type {
 	CreateExerciseRequest,
 	UpdateExerciseRequest,
 	CreateSetRequest,
-	CreateWorkoutTemplateFromWorkoutRequest,
 	CreateWorkoutTemplateRequest,
-	DuplicateWorkoutTemplateRequest,
 	ExerciseList,
 	ExercisePage,
 	ExerciseStanding,
@@ -334,42 +332,6 @@ export async function deleteWorkoutTemplate(id: number, fetcher: Fetcher = fetch
 			headers: {
 				'Content-Type': 'application/json'
 			}
-		})
-	);
-	return handleResponse(response);
-}
-
-export async function duplicateWorkoutTemplate(
-	id: number,
-	payload: DuplicateWorkoutTemplateRequest,
-	fetcher: Fetcher = fetch
-): Promise<WorkoutTemplateDetail> {
-	const response = await fetcher(
-		`${API_BASE}/api/templates/${id}/duplicate`,
-		withCredentials({
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(payload)
-		})
-	);
-	return handleResponse(response);
-}
-
-export async function createWorkoutTemplateFromWorkout(
-	workoutId: number,
-	payload: CreateWorkoutTemplateFromWorkoutRequest,
-	fetcher: Fetcher = fetch
-): Promise<WorkoutTemplateDetail> {
-	const response = await fetcher(
-		`${API_BASE}/api/workouts/${workoutId}/template`,
-		withCredentials({
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(payload)
 		})
 	);
 	return handleResponse(response);

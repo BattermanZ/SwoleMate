@@ -160,17 +160,6 @@ pub async fn delete_template(
     Ok(HttpResponse::NoContent().finish())
 }
 
-#[post("/api/templates/{id}/duplicate")]
-pub async fn duplicate_template(
-    user: CurrentUser,
-    db: web::Data<Database>,
-    id: web::Path<i64>,
-    req: web::Json<DuplicateWorkoutTemplateRequest>,
-) -> Result<HttpResponse, AppError> {
-    let template = templates::duplicate_template(db.get_ref(), user.0.id, *id, &req.0).await?;
-    Ok(HttpResponse::Created().json(template))
-}
-
 #[post("/api/templates/{id}/start")]
 pub async fn start_workout_from_template(
     http_req: HttpRequest,
@@ -502,16 +491,13 @@ pub async fn cancel_workout(
     })))
 }
 
-#[post("/api/workouts/{id}/template")]
-pub async fn create_template_from_workout(
-    user: CurrentUser,
-    db: web::Data<Database>,
-    id: web::Path<i64>,
-    req: web::Json<CreateWorkoutTemplateFromWorkoutRequest>,
-) -> Result<HttpResponse, AppError> {
-    let template =
-        templates::create_template_from_workout(db.get_ref(), user.0.id, *id, &req.0).await?;
-    Ok(HttpResponse::Created().json(template))
+/// An address the app no longer has, asked for by a page loaded before an
+/// update. Without this answer the agent door gives its own, 401, which the
+/// page takes for signed out.
+async fn no_such_address() -> HttpResponse {
+    HttpResponse::NotFound().json(json!({
+        "error": "The app was updated since this page was loaded. Load the page again."
+    }))
 }
 
 #[get("/api/backups")]
@@ -727,7 +713,6 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(get_template)
         .service(update_template)
         .service(delete_template)
-        .service(duplicate_template)
         .service(start_workout_from_template)
         .service(create_exercise)
         .service(end_exercise)
@@ -742,7 +727,6 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(get_exercise_page)
         .service(cancel_exercise)
         .service(cancel_workout)
-        .service(create_template_from_workout)
         .service(list_backups)
         .service(create_manual_backup)
         .service(restore_backup)
@@ -751,7 +735,9 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(mcp_tokens::list_mcp_tokens)
         .service(mcp_tokens::create_mcp_token)
         .service(mcp_tokens::revoke_mcp_token)
-        .service(mcp_tokens::rotate_mcp_token);
+        .service(mcp_tokens::rotate_mcp_token)
+        // Last: it takes every address under /api that nothing above answered.
+        .service(web::scope("/api").default_service(web::to(no_such_address)));
 }
 
 fn is_safe_backup_filename(filename: &str) -> bool {

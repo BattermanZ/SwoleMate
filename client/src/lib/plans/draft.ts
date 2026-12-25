@@ -45,11 +45,16 @@ export type PlanContent = { name: string; exercises: DraftExercise[] };
 /** A plan as the server holds it, at the version it was read. */
 export type SavedPlan = { id: number; version: number; content: PlanContent };
 
+/** What a new plan was made from, when it did not start empty (`madeFrom.ts`). */
+export type DraftSource = 'copy' | 'merge' | 'session';
+
 export type PlanDraft = PlanContent & {
 	/** Tells this draft from another one kept under the same account. */
 	draftId: string;
 	/** The saved plan this draft edits, as it was when the editing began. `null` for a plan not saved yet. */
 	saved: SavedPlan | null;
+	/** Absent for a plan started from nothing, and for one that edits a saved plan. */
+	from?: DraftSource;
 	/** When the person last changed it, on this device's clock. */
 	changedAt: string;
 	/** The last request that asked for a new plan: its key and what it carried. */
@@ -129,6 +134,15 @@ function copyOf(content: PlanContent): PlanContent {
 			...exercise,
 			settings: exercise.settings.map((setting) => ({ ...setting }))
 		}))
+	};
+}
+
+/** The same exercise as a line of another draft. */
+export function copyOfLine(exercise: DraftExercise): DraftExercise {
+	return {
+		...exercise,
+		id: newId(),
+		settings: exercise.settings.map((setting) => ({ ...setting, id: newId() }))
 	};
 }
 

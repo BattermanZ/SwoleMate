@@ -95,9 +95,12 @@ describe('The list of plans', () => {
 		expect(screen.queryByText(/never used/i)).not.toBeInTheDocument();
 	});
 
-	it('leaves "Merge plans" to the ticket that builds it', () => {
+	it('has a way to "Merge plans"', () => {
 		show();
-		expect(screen.queryByRole('button', { name: /merge/i })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Merge plans' })).toHaveAttribute(
+			'href',
+			'/templates/merge'
+		);
 	});
 
 	it('says so when the plans could not be loaded, in place of an empty list', () => {
