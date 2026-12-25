@@ -967,12 +967,17 @@
 							<Btn
 								variant="primary"
 								size="sm"
-								disabled={saving || offline}
+								disabled={saving || copying || offline}
 								onclick={saveMineOverIt}
 							>
 								Save mine over it
 							</Btn>
-							<Btn variant="danger" size="sm" disabled={saving} onclick={takeTheSavedOne}>
+							<Btn
+								variant="danger"
+								size="sm"
+								disabled={saving || copying}
+								onclick={takeTheSavedOne}
+							>
 								Discard mine and show the saved plan
 							</Btn>
 						</div>
@@ -1089,8 +1094,9 @@
 					No changes
 				{/if}
 			{/snippet}
-			<!-- A save on its way cannot be called back: "Cancel" waits for its answer. -->
-			<Btn variant="soft" size="sm" disabled={saving} onclick={cancel}>
+			<!-- A save on its way cannot be called back: "Cancel" waits for its answer. It
+			     waits for a copy too, whose question would open under its own. -->
+			<Btn variant="soft" size="sm" disabled={saving || copying} onclick={cancel}>
 				{work || !draft.saved ? 'Cancel' : 'Close'}
 			</Btn>
 			<Btn variant="primary" size="sm" disabled={saving || copying || offline} onclick={save}>

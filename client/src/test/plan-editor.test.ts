@@ -1523,6 +1523,28 @@ describe('"Duplicate"', () => {
 		expect(readDraft(ME)?.name).toBe('Full body, newer (copy)');
 	});
 
+	it('waits for the reading before anything else is answered', async () => {
+		api.updateWorkoutTemplate.mockRejectedValueOnce(
+			changedElsewhere(fullBody(8, 'Full body, newer'))
+		);
+		await openSaved();
+		await type(planName(), 'Full body B');
+		await fireEvent.click(saveButton());
+		await screen.findByRole('button', { name: 'Save mine over it' });
+		const answer = pending<WorkoutTemplateDetail>();
+		api.getWorkoutTemplate.mockReturnValue(answer.promise);
+
+		await fireEvent.click(duplicateButton());
+
+		const waiting = ['Save mine over it', 'Discard mine and show the saved plan', 'Cancel'];
+		for (const name of waiting) expect(screen.getByRole('button', { name })).toBeDisabled();
+
+		answer.resolve(fullBody(8, 'Full body, newer'));
+		const dialog = await screen.findByRole('dialog', { name: 'You have an unsaved plan' });
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		for (const name of waiting) expect(screen.getByRole('button', { name })).toBeEnabled();
+	});
+
 	it('says so when the plan was deleted, or cannot be read', async () => {
 		await openSaved();
 		api.getWorkoutTemplate.mockRejectedValueOnce(noConnection());
