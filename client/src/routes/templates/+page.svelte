@@ -47,7 +47,9 @@
 		tracks_weight: boolean;
 		settings: DraftSetting[];
 	};
-	type DraftTemplate = { id?: number; name: string; exercises: DraftExercise[] };
+	// `version` is the saved plan's, as the page loaded it or as the last save
+	// gave it back. A new plan has none yet.
+	type DraftTemplate = { id?: number; version?: number; name: string; exercises: DraftExercise[] };
 
 	const authState = auth.state;
 
@@ -64,6 +66,26 @@
 	let unansweredStart: PlanStart | null = null;
 	let deleting = $state(false);
 	let draft = $state<DraftTemplate>(createBlankDraft());
+	let noticesEl = $state<HTMLElement | null>(null);
+
+	// The messages stand at the top of the page and "Save template" at the
+	// bottom of a long one. A refusal that appears off screen would look like
+	// nothing happened, so the page brings every message of a failure into view,
+	// once for each failure. A message already on screen moves nothing, and
+	// neither does a turn of the tablet, which draws the message again. The
+	// margins of `.page-notices` keep it clear of the bar at the top and the
+	// phone's menu at the bottom, which both stand over the page.
+	let broughtIntoView: string | null = null;
+	$effect(() => {
+		const notices = noticesEl;
+		if (!pageError) {
+			broughtIntoView = null;
+			return;
+		}
+		if (!notices || broughtIntoView === pageError) return;
+		broughtIntoView = pageError;
+		notices.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+	});
 
 	let canEdit = $derived(!$authState.offline);
 
@@ -78,6 +100,7 @@
 	function toDraft(detail: WorkoutTemplateDetail): DraftTemplate {
 		return {
 			id: detail.template.id,
+			version: detail.template.version,
 			name: detail.template.name,
 			exercises: detail.exercises.map((ex) => {
 				const tracking = decodeTrackingFields(
@@ -121,9 +144,9 @@
 						time: ex.tracks_time,
 						weight: ex.tracks_weight
 					}),
-					...ex.settings
-						.filter((s) => s.key.trim() && s.value.trim())
-						.map((s) => ({ key: s.key.trim(), value: s.value.trim() }))
+					// A half-filled setting is sent as it is. The server refuses it and
+					// says which exercise, so it never disappears without a word.
+					...ex.settings.map((s) => ({ key: s.key.trim(), value: s.value.trim() }))
 				]
 			}))
 		};
@@ -135,12 +158,17 @@
 		loadingDetail = true;
 		try {
 			const detail = await getWorkoutTemplate(id);
+			// An answer for a plan the person has left since is dropped. Shown, it
+			// would put one plan's content under another plan's id, and "Save
+			// template" would send it there.
+			if (selectedId !== id) return;
 			draft = toDraft(detail);
 		} catch (e) {
+			if (selectedId !== id) return;
 			detailError = e instanceof Error ? e.message : 'Failed to load template';
 			draft = createBlankDraft();
 		} finally {
-			loadingDetail = false;
+			if (selectedId === id) loadingDetail = false;
 		}
 	}
 
@@ -148,6 +176,7 @@
 		selectedId = 'new';
 		draft = createBlankDraft();
 		detailError = null;
+		loadingDetail = false;
 	}
 
 	function addExercise() {
@@ -206,15 +235,14 @@
 
 	async function handleSave() {
 		pageError = pageNotice = null;
-		if (!draft.name.trim()) {
-			pageError = 'Template name is required.';
-			return;
-		}
 		saving = true;
 		try {
 			const input = draftToInput(draft);
-			if (typeof selectedId === 'number') {
-				const updated = await updateWorkoutTemplate(selectedId, input);
+			if (typeof selectedId === 'number' && draft.version !== undefined) {
+				const updated = await updateWorkoutTemplate(selectedId, {
+					...input,
+					version: draft.version
+				});
 				draft = toDraft(updated);
 				pageNotice = 'Template updated.';
 			} else {
@@ -312,11 +340,15 @@
 {/snippet}
 
 {#snippet notices()}
-	{#if pageError}
-		<Notice tone="error">{pageError}</Notice>
-	{/if}
-	{#if pageNotice}
-		<Notice tone="success">{pageNotice}</Notice>
+	{#if pageError || pageNotice}
+		<div class="page-notices" bind:this={noticesEl}>
+			{#if pageError}
+				<Notice tone="error">{pageError}</Notice>
+			{/if}
+			{#if pageNotice}
+				<Notice tone="success">{pageNotice}</Notice>
+			{/if}
+		</div>
 	{/if}
 {/snippet}
 
@@ -460,7 +492,14 @@
 										label="Per-side"
 										checked={ex.per_side_weight}
 										disabled={!canEdit}
-										onchange={(v) => updateExercise(ex.localId, { per_side_weight: v })}
+										onchange={(v) =>
+											updateExercise(
+												ex.localId,
+												// "Split L/R" shows only with "Per-side", so it goes off with it.
+												v
+													? { per_side_weight: true }
+													: { per_side_weight: false, split_weight: false }
+											)}
 									/>
 									{#if ex.per_side_weight}
 										<Chk
@@ -550,6 +589,16 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
+	}
+	/* Spaced as the page spaces its own parts, so the messages sit where they did. */
+	.page-notices {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		/* Where a scroll to the messages stops: under the bar at the top, which
+		   is 57px high, and above the phone's menu, 68px high. */
+		scroll-margin-top: calc(72px + env(safe-area-inset-top));
+		scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom));
 	}
 	.list {
 		display: flex;

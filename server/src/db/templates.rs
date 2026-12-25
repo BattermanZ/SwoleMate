@@ -1,18 +1,66 @@
 use super::session_plans::{WhenOneRuns, ONE_SESSION_AT_A_TIME};
-use super::Database;
+use super::{exercise_names::failed, Database};
 use crate::{errors::AppError, models::*};
-use chrono::Utc;
 use log::{debug, error, info};
-use sqlx::{Row, Sqlite, Transaction};
+use sqlx::{Row, SqliteConnection};
 
-impl Database {
-    async fn get_template_settings_for_exercise(
-        &self,
-        user_id: i64,
-        template_exercise_id: i64,
-        pool: &sqlx::Pool<Sqlite>,
-    ) -> Result<Vec<WorkoutTemplateExerciseSetting>, AppError> {
-        let rows = sqlx::query(
+/// A plan with its exercises and their settings, read on one connection: a
+/// caller inside a transaction gets the plan as that transaction left it.
+pub(super) async fn read_plan(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    template_id: i64,
+) -> Result<WorkoutTemplateDetail, AppError> {
+    let row = sqlx::query(
+        r#"
+        SELECT
+            t.id,
+            t.name,
+            t.version,
+            t.created_at,
+            t.updated_at,
+            COUNT(e.id) AS exercise_count
+        FROM workout_templates t
+        LEFT JOIN workout_template_exercises e
+            ON e.template_id = t.id AND e.user_id = t.user_id
+        WHERE t.id = ? AND t.user_id = ?
+        GROUP BY t.id, t.name, t.version, t.created_at, t.updated_at
+        "#,
+    )
+    .bind(template_id)
+    .bind(user_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(failed("fetch a plan"))?
+    .ok_or_else(|| AppError::NotFound(format!("Template #{} not found", template_id)))?;
+
+    let template = WorkoutTemplate {
+        id: row.get("id"),
+        name: row.get("name"),
+        version: row.get("version"),
+        exercise_count: row.get("exercise_count"),
+        created_at: row.get("created_at"),
+        updated_at: row.get("updated_at"),
+    };
+
+    let rows = sqlx::query(
+        r#"
+        SELECT id, template_id, position, exercise_type, notes, per_side_weight, split_weight
+        FROM workout_template_exercises
+        WHERE template_id = ? AND user_id = ?
+        ORDER BY position ASC, id ASC
+        "#,
+    )
+    .bind(template_id)
+    .bind(user_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(failed("fetch the exercises of a plan"))?;
+
+    let mut exercises = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id: i64 = row.get("id");
+        let settings = sqlx::query(
             r#"
             SELECT id, template_exercise_id, setting_key, setting_value
             FROM workout_template_exercise_settings
@@ -20,141 +68,38 @@ impl Database {
             ORDER BY id ASC
             "#,
         )
-        .bind(template_exercise_id)
+        .bind(id)
         .bind(user_id)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to fetch template exercise settings: {}", e);
-            AppError::DatabaseError(e)
-        })?;
-
-        Ok(rows
-            .into_iter()
-            .map(|row| WorkoutTemplateExerciseSetting {
-                id: row.get("id"),
-                template_exercise_id: row.get("template_exercise_id"),
-                setting_key: row.get("setting_key"),
-                setting_value: row.get("setting_value"),
-            })
-            .collect())
+        .map_err(failed("fetch the settings of a plan"))?
+        .into_iter()
+        .map(|row| WorkoutTemplateExerciseSetting {
+            id: row.get("id"),
+            template_exercise_id: row.get("template_exercise_id"),
+            setting_key: row.get("setting_key"),
+            setting_value: row.get("setting_value"),
+        })
+        .collect();
+        exercises.push(WorkoutTemplateExercise {
+            id,
+            template_id: row.get("template_id"),
+            position: row.get("position"),
+            exercise_type: row.get("exercise_type"),
+            notes: row.get("notes"),
+            per_side_weight: row.get::<i64, _>("per_side_weight") != 0,
+            split_weight: row.get::<i64, _>("split_weight") != 0,
+            settings,
+        });
     }
 
-    async fn get_template_exercises(
-        &self,
-        user_id: i64,
-        template_id: i64,
-        pool: &sqlx::Pool<Sqlite>,
-    ) -> Result<Vec<WorkoutTemplateExercise>, AppError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT id, template_id, position, exercise_type, notes, per_side_weight, split_weight
-            FROM workout_template_exercises
-            WHERE template_id = ? AND user_id = ?
-            ORDER BY position ASC, id ASC
-            "#,
-        )
-        .bind(template_id)
-        .bind(user_id)
-        .fetch_all(pool)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to fetch template exercises: {}", e);
-            AppError::DatabaseError(e)
-        })?;
+    Ok(WorkoutTemplateDetail {
+        template,
+        exercises,
+    })
+}
 
-        let mut exercises = Vec::with_capacity(rows.len());
-        for row in rows {
-            let id: i64 = row.get("id");
-            let settings = self
-                .get_template_settings_for_exercise(user_id, id, pool)
-                .await?;
-            exercises.push(WorkoutTemplateExercise {
-                id,
-                template_id: row.get("template_id"),
-                position: row.get("position"),
-                exercise_type: row.get("exercise_type"),
-                notes: row.get("notes"),
-                per_side_weight: row.get::<i64, _>("per_side_weight") != 0,
-                split_weight: row.get::<i64, _>("split_weight") != 0,
-                settings,
-            });
-        }
-
-        Ok(exercises)
-    }
-
-    async fn insert_template_exercises(
-        &self,
-        user_id: i64,
-        template_id: i64,
-        exercises: &[WorkoutTemplateExerciseRequest],
-        tx: &mut Transaction<'_, Sqlite>,
-    ) -> Result<(), AppError> {
-        for (index, exercise) in exercises.iter().enumerate() {
-            let split_weight = exercise.split_weight.unwrap_or(false);
-            let per_side_weight = exercise.per_side_weight.unwrap_or(false) || split_weight;
-
-            let result = sqlx::query(
-                r#"
-                INSERT INTO workout_template_exercises (
-                    user_id,
-                    template_id,
-                    position,
-                    exercise_type,
-                    notes,
-                    per_side_weight,
-                    split_weight
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                RETURNING id
-                "#,
-            )
-            .bind(user_id)
-            .bind(template_id)
-            .bind(index as i64)
-            .bind(&exercise.exercise_type)
-            .bind(&exercise.notes)
-            .bind(per_side_weight)
-            .bind(split_weight)
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(|e| {
-                error!(target: "database", "Failed to insert template exercise: {}", e);
-                AppError::DatabaseError(e)
-            })?;
-
-            let template_exercise_id: i64 = result.get("id");
-            if let Some(settings) = exercise.settings.as_ref() {
-                for setting in settings {
-                    sqlx::query(
-                        r#"
-                        INSERT INTO workout_template_exercise_settings (
-                            user_id,
-                            template_exercise_id,
-                            setting_key,
-                            setting_value
-                        )
-                        VALUES (?, ?, ?, ?)
-                        "#,
-                    )
-                    .bind(user_id)
-                    .bind(template_exercise_id)
-                    .bind(&setting.key)
-                    .bind(&setting.value)
-                    .execute(&mut **tx)
-                    .await
-                    .map_err(|e| {
-                        error!(target: "database", "Failed to insert template setting: {}", e);
-                        AppError::DatabaseError(e)
-                    })?;
-                }
-            }
-        }
-
-        Ok(())
-    }
-
+impl Database {
     pub async fn list_workout_templates(
         &self,
         user_id: i64,
@@ -167,6 +112,7 @@ impl Database {
             SELECT
                 t.id,
                 t.name,
+                t.version,
                 t.created_at,
                 t.updated_at,
                 COUNT(e.id) AS exercise_count
@@ -174,7 +120,7 @@ impl Database {
             LEFT JOIN workout_template_exercises e
                 ON e.template_id = t.id AND e.user_id = t.user_id
             WHERE t.user_id = ?
-            GROUP BY t.id, t.name, t.created_at, t.updated_at
+            GROUP BY t.id, t.name, t.version, t.created_at, t.updated_at
             ORDER BY t.updated_at DESC, t.id DESC
             "#,
         )
@@ -191,6 +137,7 @@ impl Database {
             .map(|row| WorkoutTemplate {
                 id: row.get("id"),
                 name: row.get("name"),
+                version: row.get("version"),
                 exercise_count: row.get("exercise_count"),
                 created_at: row.get("created_at"),
                 updated_at: row.get("updated_at"),
@@ -205,145 +152,11 @@ impl Database {
     ) -> Result<WorkoutTemplateDetail, AppError> {
         debug!(target: "database", "Fetching workout template #{}", template_id);
 
-        let pool = self.pool().await;
-        let row = sqlx::query(
-            r#"
-            SELECT
-                t.id,
-                t.name,
-                t.created_at,
-                t.updated_at,
-                COUNT(e.id) AS exercise_count
-            FROM workout_templates t
-            LEFT JOIN workout_template_exercises e
-                ON e.template_id = t.id AND e.user_id = t.user_id
-            WHERE t.id = ? AND t.user_id = ?
-            GROUP BY t.id, t.name, t.created_at, t.updated_at
-            "#,
-        )
-        .bind(template_id)
-        .bind(user_id)
-        .fetch_optional(&pool)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to fetch template: {}", e);
-            AppError::DatabaseError(e)
-        })?
-        .ok_or_else(|| AppError::NotFound(format!("Template #{} not found", template_id)))?;
-
-        let template = WorkoutTemplate {
-            id: row.get("id"),
-            name: row.get("name"),
-            exercise_count: row.get("exercise_count"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
-        };
-        let exercises = self
-            .get_template_exercises(user_id, template_id, &pool)
-            .await?;
-
-        Ok(WorkoutTemplateDetail {
-            template,
-            exercises,
-        })
-    }
-
-    pub async fn create_workout_template(
-        &self,
-        user_id: i64,
-        req: &CreateWorkoutTemplateRequest,
-    ) -> Result<WorkoutTemplateDetail, AppError> {
-        debug!(target: "database", "Creating workout template '{}'", req.name);
-
+        // One transaction, so the plan, its exercises and their settings are
+        // read as of the same moment.
         let pool = self.pool().await;
         let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
-        let now = Utc::now();
-
-        let result = sqlx::query(
-            r#"
-            INSERT INTO workout_templates (user_id, name, created_at, updated_at)
-            VALUES (?, ?, ?, ?)
-            RETURNING id
-            "#,
-        )
-        .bind(user_id)
-        .bind(&req.name)
-        .bind(now)
-        .bind(now)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to create template: {}", e);
-            AppError::DatabaseError(e)
-        })?;
-
-        let template_id: i64 = result.get("id");
-        self.insert_template_exercises(user_id, template_id, &req.exercises, &mut tx)
-            .await?;
-
-        tx.commit().await.map_err(AppError::DatabaseError)?;
-        info!(target: "database", "Created template #{}", template_id);
-        self.get_workout_template(user_id, template_id).await
-    }
-
-    pub async fn update_workout_template(
-        &self,
-        user_id: i64,
-        template_id: i64,
-        req: &UpdateWorkoutTemplateRequest,
-    ) -> Result<WorkoutTemplateDetail, AppError> {
-        debug!(target: "database", "Updating workout template #{}", template_id);
-
-        let pool = self.pool().await;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
-        let now = Utc::now();
-
-        let result = sqlx::query(
-            r#"
-            UPDATE workout_templates
-            SET name = ?, updated_at = ?
-            WHERE id = ? AND user_id = ?
-            "#,
-        )
-        .bind(&req.name)
-        .bind(now)
-        .bind(template_id)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to update template: {}", e);
-            AppError::DatabaseError(e)
-        })?;
-
-        if result.rows_affected() == 0 {
-            return Err(AppError::NotFound(format!(
-                "Template #{} not found",
-                template_id
-            )));
-        }
-
-        sqlx::query(
-            r#"
-            DELETE FROM workout_template_exercises
-            WHERE template_id = ? AND user_id = ?
-            "#,
-        )
-        .bind(template_id)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| {
-            error!(target: "database", "Failed to replace template exercises: {}", e);
-            AppError::DatabaseError(e)
-        })?;
-
-        self.insert_template_exercises(user_id, template_id, &req.exercises, &mut tx)
-            .await?;
-
-        tx.commit().await.map_err(AppError::DatabaseError)?;
-        info!(target: "database", "Updated template #{}", template_id);
-        self.get_workout_template(user_id, template_id).await
+        read_plan(&mut tx, user_id, template_id).await
     }
 
     pub async fn delete_workout_template(
@@ -413,9 +226,9 @@ impl Database {
 
         // The session holds the plan as it is now, exercises and all. It creates
         // none of them: each is created when the person gets to it. The plan is
-        // the server's own, so it is not held to the rules for saving one:
-        // "Duplicate" can take a name past the length allowed, and such a plan
-        // still starts a session. An exercise nobody could add starts nothing.
+        // the server's own, so it is not held to the rules for saving one: a
+        // plan stored before a rule existed still starts a session. An exercise
+        // nobody could add starts nothing.
         let plan = SessionPlanRequest {
             id: Some(template.template.id),
             name: template.template.name,

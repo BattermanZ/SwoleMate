@@ -11,6 +11,7 @@ mod exercises;
 pub mod idempotency;
 pub mod mcp_tokens;
 pub mod oauth;
+pub mod plan_save;
 mod progress;
 mod progress_consistency;
 mod session_plans;

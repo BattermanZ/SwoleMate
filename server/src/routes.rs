@@ -32,6 +32,10 @@ pub async fn health_check() -> HttpResponse {
     }))
 }
 
+/// What a page loaded before plans had a version reads when it saves one.
+const UPDATE_NEEDS_VERSION: &str =
+    "This page is from an older version of SwoleMate. Reload it, then save the plan again.";
+
 /// Read an optional client-supplied `Idempotency-Key` header, trimmed and length-
 /// bounded so a hostile client cannot bloat the dedup table (F-HIGH-3).
 fn idempotency_key(req: &HttpRequest) -> Option<String> {
@@ -118,14 +122,18 @@ pub async fn get_templates(
     Ok(HttpResponse::Ok().json(templates))
 }
 
+/// Saves a new plan. With an `Idempotency-Key`, a save sent twice makes one
+/// plan: the second answers with the plan the first one made.
 #[post("/api/templates")]
 pub async fn create_template(
+    http_req: HttpRequest,
     user: CurrentUser,
     db: web::Data<Database>,
     req: web::Json<CreateWorkoutTemplateRequest>,
 ) -> Result<HttpResponse, AppError> {
-    req.validate().map_err(AppError::BadRequest)?;
-    let template = templates::create_template(db.get_ref(), user.0.id, &req.0).await?;
+    let key = idempotency_key(&http_req);
+    let template =
+        templates::create_template(db.get_ref(), user.0.id, &req.0, key.as_deref()).await?;
     Ok(HttpResponse::Created().json(template))
 }
 
@@ -146,7 +154,11 @@ pub async fn update_template(
     id: web::Path<i64>,
     req: web::Json<UpdateWorkoutTemplateRequest>,
 ) -> Result<HttpResponse, AppError> {
-    req.validate().map_err(AppError::BadRequest)?;
+    // Without the version it started from, an update could be written over a
+    // newer plan. Only a page loaded before plans had a version sends none.
+    if req.version.is_none() {
+        return Err(AppError::BadRequest(UPDATE_NEEDS_VERSION.to_string()));
+    }
     let template = templates::update_template(db.get_ref(), user.0.id, *id, &req.0).await?;
     Ok(HttpResponse::Ok().json(template))
 }
@@ -168,7 +180,6 @@ pub async fn duplicate_template(
     id: web::Path<i64>,
     req: web::Json<DuplicateWorkoutTemplateRequest>,
 ) -> Result<HttpResponse, AppError> {
-    req.validate().map_err(AppError::BadRequest)?;
     let template = templates::duplicate_template(db.get_ref(), user.0.id, *id, &req.0).await?;
     Ok(HttpResponse::Created().json(template))
 }
@@ -471,7 +482,6 @@ pub async fn create_template_from_workout(
     id: web::Path<i64>,
     req: web::Json<CreateWorkoutTemplateFromWorkoutRequest>,
 ) -> Result<HttpResponse, AppError> {
-    req.validate().map_err(AppError::BadRequest)?;
     let template =
         templates::create_template_from_workout(db.get_ref(), user.0.id, *id, &req.0).await?;
     Ok(HttpResponse::Created().json(template))

@@ -360,7 +360,8 @@ async fn editing_the_plan_changes_nothing_in_the_running_session() {
         format!("/api/templates/{plan}"),
         json!({
             "name": "Pull day",
-            "exercises": [{ "exercise_type": "Barbell Row", "notes": "Flat back" }]
+            "exercises": [{ "exercise_type": "Barbell Row", "notes": "Flat back" }],
+            "version": 1
         })
     );
     assert_eq!(status, 200, "{body}");
@@ -411,7 +412,7 @@ async fn a_session_sent_later_brings_its_plan() {
         cookie,
         put,
         format!("/api/templates/{plan}"),
-        json!({ "name": "Pull day", "exercises": [{ "exercise_type": "Barbell Row" }] })
+        json!({ "name": "Pull day", "exercises": [{ "exercise_type": "Barbell Row" }], "version": 1 })
     );
     assert_eq!(status, 200);
 
@@ -586,29 +587,25 @@ async fn a_session_sent_under_the_key_of_a_cancelled_one_is_a_new_session() {
     assert_eq!(sessions.as_array().expect("sessions").len(), 1);
 }
 
-/// "Duplicate" adds " Copy" to a name and can take it past the length a saved
-/// plan may have. Such a plan still starts a session: the server copies its own
-/// plan as it stands.
+/// A plan stored with a name past the length a saved plan may have still
+/// starts a session: the server copies its own plan as it stands. "Duplicate"
+/// could store such a name before it passed through the rules for a plan, so
+/// the row is written here as it would have been.
 #[actix_web::test]
 async fn a_plan_whose_name_is_longer_than_a_saved_one_may_be_still_starts() {
     let _env = ScratchEnv::new();
-    let (_db, app, cookie) = signed_in_app!();
-    let mut long = push_day();
-    long["name"] = json!("P".repeat(118));
-    let plan = save_plan!(app, cookie, long);
-    let (status, copy) = call!(
-        app,
-        cookie,
-        post,
-        format!("/api/templates/{plan}/duplicate"),
-        json!({})
-    );
-    assert_eq!(status, 201, "{copy}");
-    let name = copy["template"]["name"].as_str().expect("name").to_string();
+    let (db, app, cookie) = signed_in_app!();
+    let plan = save_plan!(app, cookie, push_day());
+    let name = format!("{} Copy", "P".repeat(118));
     assert_eq!(name.len(), 123, "this test needs a name past 120");
-    let copy = copy["template"]["id"].as_i64().expect("plan id");
+    sqlx::query("UPDATE workout_templates SET name = ? WHERE id = ?")
+        .bind(&name)
+        .bind(plan)
+        .execute(&db.pool().await)
+        .await
+        .expect("store the long name");
 
-    let session = start_from_plan!(app, cookie, copy, ago(5));
+    let session = start_from_plan!(app, cookie, plan, ago(5));
     let read = session!(app, cookie, session);
     assert_eq!(read["plan"]["name"], json!(name));
     assert_eq!(read["plan"]["exercises"].as_array().expect("copy").len(), 3);

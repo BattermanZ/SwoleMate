@@ -16,6 +16,7 @@ function listed(id: number, name: string, updatedAt: string): WorkoutTemplate {
 	return {
 		id,
 		name,
+		version: 1,
 		exercise_count: 1,
 		created_at: '2026-05-01T08:00:00Z',
 		updated_at: updatedAt

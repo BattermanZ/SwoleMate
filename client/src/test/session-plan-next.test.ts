@@ -160,6 +160,7 @@ describe('the copy of a plan a device starts a session from', () => {
 			template: {
 				id: 9,
 				name: 'Leg day',
+				version: 1,
 				exercise_count: 2,
 				created_at: '2026-05-01T08:00:00Z',
 				updated_at: '2026-05-02T08:00:00Z'
