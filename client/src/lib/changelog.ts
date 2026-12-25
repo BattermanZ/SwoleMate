@@ -35,6 +35,8 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'You can start from a plan with no connection. Your phone keeps the plans it loaded the last time Today was open with one.'
 		],
 		fixes: [
+			'A plan that cannot be saved says why: which exercise, and what is missing. A plan needs at least one exercise, and "per side" needs weight. A half-filled setting is no longer dropped without a word.',
+			'A plan you have open in two places is no longer overwritten by the older one. The second save is refused and says the plan was changed.',
 			'The star on a set now marks a real best: the heaviest set, then the most reps at that weight, or the longest hold. It used to follow an estimate, which could star a lighter set.',
 			'"Last time" no longer shows a session where you added the exercise and logged nothing. It shows the last one where you did a set.',
 			'"Bench press" and "bench Press" are one exercise everywhere. Names that differ only by capitals, or by a space at the end, no longer split your history.',

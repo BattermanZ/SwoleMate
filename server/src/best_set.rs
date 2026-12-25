@@ -32,13 +32,19 @@ impl Measures {
     /// What a tracking setting says. One that names neither reps nor time
     /// says nothing, as on the client.
     pub fn of_setting(value: &str) -> Option<Measures> {
+        let measures = Measures::named_in(value);
+        (measures.reps || measures.time).then_some(measures)
+    }
+
+    /// The measures a tracking setting names, whether or not that is
+    /// something an exercise can track.
+    pub fn named_in(value: &str) -> Measures {
         let names = |field: &str| value.split(',').any(|part| part.trim() == field);
-        let measures = Measures {
+        Measures {
             weight: names("weight"),
             reps: names("reps"),
             time: names("time"),
-        };
-        (measures.reps || measures.time).then_some(measures)
+        }
     }
 
     /// What the sets themselves show, for an exercise logged before exercises

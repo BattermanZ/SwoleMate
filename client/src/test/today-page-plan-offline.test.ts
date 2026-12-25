@@ -36,6 +36,7 @@ const pushDay: WorkoutTemplateDetail = {
 	template: {
 		id: 4,
 		name: 'Push day',
+		version: 1,
 		exercise_count: 2,
 		created_at: '2026-05-01T08:00:00Z',
 		updated_at: '2026-05-02T08:00:00Z'

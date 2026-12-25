@@ -3,17 +3,17 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-const MAX_NOTES_LEN: usize = 2000;
+pub(crate) const MAX_NOTES_LEN: usize = 2000;
 const MAX_FEEDBACK_LEN: usize = 64;
-const MAX_EXERCISE_TYPE_LEN: usize = 80;
-const MAX_TEMPLATE_NAME_LEN: usize = 120;
-const MAX_SETTING_KEY_LEN: usize = 64;
-const MAX_SETTING_VALUE_LEN: usize = 128;
-const MAX_SETTINGS_PER_EXERCISE: usize = 24;
+pub(crate) const MAX_EXERCISE_TYPE_LEN: usize = 80;
+pub(crate) const MAX_TEMPLATE_NAME_LEN: usize = 120;
+pub(crate) const MAX_SETTING_KEY_LEN: usize = 64;
+pub(crate) const MAX_SETTING_VALUE_LEN: usize = 128;
+pub(crate) const MAX_SETTINGS_PER_EXERCISE: usize = 24;
 /// The setting of an exercise that says what it tracks, as the client writes
 /// it: `reps,weight`, `time`, `time,weight`.
 pub const TRACKING_FIELDS_SETTING_KEY: &str = "_tracking_fields";
-const MAX_TEMPLATE_EXERCISES: usize = 64;
+pub(crate) const MAX_TEMPLATE_EXERCISES: usize = 64;
 const MAX_REPS: i64 = 500;
 const MAX_WEIGHT_KG: f64 = 2000.0;
 const MAX_DURATION_SECONDS: i64 = 24 * 60 * 60;
@@ -225,6 +225,8 @@ pub struct Set {
 pub struct WorkoutTemplate {
     pub id: i64,
     pub name: String,
+    /// Changes on every save. An update names the one it started from.
+    pub version: i64,
     pub exercise_count: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -440,6 +442,19 @@ pub struct WorkoutTemplateExerciseRequest {
     pub settings: Option<Vec<ExerciseSettingRequest>>,
 }
 
+impl WorkoutTemplateExerciseRequest {
+    /// Whether left and right are logged apart.
+    pub fn split(&self) -> bool {
+        self.split_weight.unwrap_or(false)
+    }
+
+    /// Whether the weight is per side. With no word on it, "left and right
+    /// apart" says it: apart means per side.
+    pub fn per_side(&self) -> bool {
+        self.per_side_weight.unwrap_or_else(|| self.split())
+    }
+}
+
 /// An exercise of a saved plan, as the request that would save it again: what
 /// "Duplicate" and the copy a session takes of its plan both start from.
 impl From<WorkoutTemplateExercise> for WorkoutTemplateExerciseRequest {
@@ -463,6 +478,8 @@ impl From<WorkoutTemplateExercise> for WorkoutTemplateExerciseRequest {
     }
 }
 
+/// A whole plan to save. `plan_rules::check` says whether it may be, and the
+/// template service runs that check for every way a plan is saved.
 #[derive(Debug, Deserialize)]
 pub struct CreateWorkoutTemplateRequest {
     pub name: String,
@@ -470,27 +487,16 @@ pub struct CreateWorkoutTemplateRequest {
     pub exercises: Vec<WorkoutTemplateExerciseRequest>,
 }
 
-impl CreateWorkoutTemplateRequest {
-    pub fn validate(&self) -> Result<(), String> {
-        validate_nonempty_len("name", &self.name, MAX_TEMPLATE_NAME_LEN)?;
-        validate_template_exercises(&self.exercises)?;
-        Ok(())
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct UpdateWorkoutTemplateRequest {
     pub name: String,
     #[serde(default)]
     pub exercises: Vec<WorkoutTemplateExerciseRequest>,
-}
-
-impl UpdateWorkoutTemplateRequest {
-    pub fn validate(&self) -> Result<(), String> {
-        validate_nonempty_len("name", &self.name, MAX_TEMPLATE_NAME_LEN)?;
-        validate_template_exercises(&self.exercises)?;
-        Ok(())
-    }
+    /// The version of the plan this update started from. The web route asks
+    /// for it. The agent door may leave it out, and the update then goes
+    /// through whatever the plan's version is.
+    #[serde(default)]
+    pub version: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -499,24 +505,9 @@ pub struct DuplicateWorkoutTemplateRequest {
     pub name: Option<String>,
 }
 
-impl DuplicateWorkoutTemplateRequest {
-    pub fn validate(&self) -> Result<(), String> {
-        if let Some(name) = self.name.as_ref() {
-            validate_nonempty_len("name", name, MAX_TEMPLATE_NAME_LEN)?;
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct CreateWorkoutTemplateFromWorkoutRequest {
     pub name: String,
-}
-
-impl CreateWorkoutTemplateFromWorkoutRequest {
-    pub fn validate(&self) -> Result<(), String> {
-        validate_nonempty_len("name", &self.name, MAX_TEMPLATE_NAME_LEN)
-    }
 }
 
 #[derive(Debug, Deserialize)]

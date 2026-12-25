@@ -233,7 +233,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_template",
-            "description": "Fetch one workout template with ordered exercises. Use this to inspect template contents before update, duplicate, delete, or start_workout_from_template.",
+            "description": "Fetch one workout template with ordered exercises and its `version`, which changes on every update. Use this to inspect template contents before update, duplicate, delete, or start_workout_from_template.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -260,7 +260,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "create_template",
-            "description": "Create a workout template. Templates define planned exercises, not logged sets. Requires workouts.write scope.",
+            "description": "Create a workout template. Templates define planned exercises, not logged sets. A template needs a name and 1 to 64 exercises, each with a name. An exercise tracks reps or time, or both: the setting `_tracking_fields` says which (`reps,weight`, `time`, `reps`), and without it the exercise tracks reps and weight. per_side_weight needs weight tracked, and split_weight needs per_side_weight. A setting needs a key and a value. A template that breaks a rule is refused, and the answer names the rule and the exercise. The answer carries the template's `version`. Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -298,7 +298,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "update_template",
-            "description": "Replace a workout template's name and full exercise list. Include every exercise that should remain. Requires workouts.write scope.",
+            "description": "Replace a workout template's name and full exercise list. Include every exercise that should remain. The rules of create_template apply. Every update gives the template a new `version`. Pass the `version` you read with get_template to have the update refused, with nothing saved, when the template was changed since. Without `version` the update replaces the template as it stands. Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -493,6 +493,16 @@ fn tool_definitions() -> Value {
         }
     ]);
     if let Value::Array(entries) = &mut defs {
+        // Added here and not above: the list is as long as one `json!` can be.
+        if let Some(update) = entries
+            .iter_mut()
+            .find(|entry| entry["name"] == "update_template")
+        {
+            update["inputSchema"]["properties"]["version"] = json!({
+                "type": "integer",
+                "description": "Optional. The template's version as last read. The update is refused when the template has a newer one, and the answer then holds the template as it stands under `current`."
+            });
+        }
         entries.push(json!({
             "name": "get_progress_overview",
             "description": "Fetch an overall training progress summary for the authenticated user: last-7-day and last-30-day period summaries with comparisons against the preceding period, plus recent personal records (recent_prs) and recent best efforts (recent_bests). Requires progress.read scope.",
@@ -569,8 +579,38 @@ fn summarize_audit_value(value: &Value) -> Value {
     }
 }
 
-fn rpc_error_from_app_error(err: AppError) -> (i64, &'static str, &'static str, Option<String>) {
-    match err {
+/// A tool call that failed: the error's number and name, its code, a line of
+/// detail, and for a plan that was not saved what the web route answers with
+/// too, under the same name.
+struct ToolFailure {
+    code: i64,
+    message: &'static str,
+    error_code: &'static str,
+    detail: Option<String>,
+    more: Option<(&'static str, Value)>,
+}
+
+impl From<(i64, &'static str, &'static str, Option<String>)> for ToolFailure {
+    fn from(
+        (code, message, error_code, detail): (i64, &'static str, &'static str, Option<String>),
+    ) -> Self {
+        ToolFailure {
+            code,
+            message,
+            error_code,
+            detail,
+            more: None,
+        }
+    }
+}
+
+fn rpc_error_from_app_error(err: AppError) -> ToolFailure {
+    let more = match &err {
+        AppError::PlanRefused(refused) => Some(("refusals", json!(refused.0))),
+        AppError::PlanChanged(current) => Some(("current", json!(current))),
+        _ => None,
+    };
+    let failure: (i64, &'static str, &'static str, Option<String>) = match err {
         AppError::BadRequest(detail) => (-32602, "Invalid params", "invalid_params", Some(detail)),
         AppError::NotFound(detail) => (-32004, "Not found", "not_found", Some(detail)),
         AppError::Forbidden | AppError::Unauthorized => (-32001, "Forbidden", "forbidden", None),
@@ -578,9 +618,28 @@ fn rpc_error_from_app_error(err: AppError) -> (i64, &'static str, &'static str, 
             (-32029, "Too Many Requests", "rate_limited", Some(detail))
         }
         AppError::Conflict(detail) => (-32009, "Conflict", "conflict", Some(detail)),
+        AppError::PlanRefused(refused) => (
+            -32602,
+            "Invalid params",
+            "invalid_params",
+            Some(refused.summary()),
+        ),
+        AppError::PlanChanged(current) => (
+            -32009,
+            "Conflict",
+            "conflict",
+            Some(format!(
+                "The template has changed: it is now at version {}. Nothing was saved. Read it again with get_template, then update from that version.",
+                current.template.version
+            )),
+        ),
         AppError::DatabaseError(_) | AppError::InternalError(_) => {
             (-32000, "Internal error", "internal_error", None)
         }
+    };
+    ToolFailure {
+        more,
+        ..failure.into()
     }
 }
 
@@ -935,7 +994,13 @@ async fn handle_mcp_message(
                         .await;
                     rpc_result(rpc.id.expect("validated request id"), result)
                 }
-                Err((code, message, error_code, detail)) => {
+                Err(ToolFailure {
+                    code,
+                    message,
+                    error_code,
+                    detail,
+                    more,
+                }) => {
                     let _ = db
                         .write_mcp_audit_log(
                             Some(principal.user_id),
@@ -952,6 +1017,9 @@ async fn handle_mcp_message(
                     if let Some(detail) = detail {
                         data["detail"] = json!(detail);
                     }
+                    if let Some((name, value)) = more {
+                        data[name] = value;
+                    }
                     rpc_error_with_data(rpc.id, code, message, data)
                 }
             };
@@ -966,7 +1034,7 @@ async fn call_tool(
     args: &Value,
     principal: &McpPrincipal,
     db: &Database,
-) -> Result<Value, (i64, &'static str, &'static str, Option<String>)> {
+) -> Result<Value, ToolFailure> {
     match name {
         "list_workouts" => {
             require_scope(principal, authz::McpScope::WorkoutsRead)?;
@@ -1086,8 +1154,7 @@ async fn call_tool(
         "create_template" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;
             let request: CreateWorkoutTemplateRequest = parse_args(args)?;
-            request.validate().map_err(invalid_params)?;
-            let template = templates::create_template(db, principal.user_id, &request)
+            let template = templates::create_template(db, principal.user_id, &request, None)
                 .await
                 .map_err(rpc_error_from_app_error)?;
             Ok(tool_success(json!(template)))
@@ -1095,7 +1162,6 @@ async fn call_tool(
         "update_template" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;
             let request: UpdateTemplateToolArgs = parse_args(args)?;
-            request.request.validate().map_err(invalid_params)?;
             let template =
                 templates::update_template(db, principal.user_id, request.id, &request.request)
                     .await
@@ -1115,7 +1181,6 @@ async fn call_tool(
         "duplicate_template" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;
             let request: DuplicateTemplateToolArgs = parse_args(args)?;
-            request.request.validate().map_err(invalid_params)?;
             let template =
                 templates::duplicate_template(db, principal.user_id, request.id, &request.request)
                     .await
@@ -1125,7 +1190,6 @@ async fn call_tool(
         "create_template_from_workout" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;
             let request: CreateTemplateFromWorkoutToolArgs = parse_args(args)?;
-            request.request.validate().map_err(invalid_params)?;
             let template = templates::create_template_from_workout(
                 db,
                 principal.user_id,
@@ -1222,7 +1286,7 @@ async fn call_tool(
                 "message": "Workout times updated successfully"
             })))
         }
-        _ => Err((-32601, "Tool not found", "tool_not_found", None)),
+        _ => Err((-32601, "Tool not found", "tool_not_found", None).into()),
     }
 }
 

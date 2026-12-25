@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod middleware;
 pub mod models;
 pub mod oauth;
+pub mod plan_rules;
 pub mod routes;
 pub mod schema;
 pub mod services;

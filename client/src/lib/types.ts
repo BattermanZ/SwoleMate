@@ -128,6 +128,8 @@ export interface WorkoutWithExercises extends Workout {
 export interface WorkoutTemplate {
 	id: number;
 	name: string;
+	/** Changes on every save. An update names the one it started from. */
+	version: number;
 	exercise_count: number;
 	created_at: string;
 	updated_at: string;
@@ -172,6 +174,8 @@ export interface CreateWorkoutTemplateRequest {
 export interface UpdateWorkoutTemplateRequest {
 	name: string;
 	exercises: WorkoutTemplateExerciseInput[];
+	/** The version of the plan the update started from. The server refuses an older one. */
+	version: number;
 }
 
 export interface DuplicateWorkoutTemplateRequest {

@@ -249,6 +249,15 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
             ON workout_plan_exercise_settings(plan_exercise_id, id);
         "#,
     ),
+    (
+        19,
+        r#"
+        -- A plan gets a version, which grows by one on every save. Every plan
+        -- that exists starts at 1.
+        -- Applied by `db::plan_save::migrate_plan_versions` (kept as a placeholder for versioning).
+        SELECT 1;
+        "#,
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"
@@ -418,6 +427,12 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
             if *version == 17 {
                 // Records its own version, inside its transaction.
                 crate::session_activity::migrate_logged_times(pool).await?;
+                continue;
+            }
+
+            if *version == 19 {
+                // Records its own version, inside its transaction.
+                crate::db::plan_save::migrate_plan_versions(pool).await?;
                 continue;
             }
 

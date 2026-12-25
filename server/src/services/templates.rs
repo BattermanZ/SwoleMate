@@ -7,6 +7,7 @@ use crate::{
         UpdateWorkoutTemplateRequest, WorkoutTemplate, WorkoutTemplateDetail,
         WorkoutTemplateExerciseRequest,
     },
+    plan_rules,
 };
 
 pub async fn list_templates(db: &Database, user_id: i64) -> Result<Vec<WorkoutTemplate>, AppError> {
@@ -21,21 +22,29 @@ pub async fn get_template(
     db.get_workout_template(user_id, template_id).await
 }
 
+/// Saves a new plan, for the web route, the agent door, "Duplicate" and "Save
+/// as plan" alike: the rules for a plan are checked here, once, before
+/// anything is written. With a key, a plan sent twice is saved once.
 pub async fn create_template(
     db: &Database,
     user_id: i64,
     req: &CreateWorkoutTemplateRequest,
+    idempotency_key: Option<&str>,
 ) -> Result<WorkoutTemplateDetail, AppError> {
-    db.create_workout_template(user_id, req).await
+    plan_rules::check(&req.name, &req.exercises).map_err(AppError::PlanRefused)?;
+    db.save_new_plan(user_id, req, idempotency_key).await
 }
 
+/// Replaces a saved plan, under the same rules. An update that names the
+/// version it started from is refused when the plan has moved on.
 pub async fn update_template(
     db: &Database,
     user_id: i64,
     template_id: i64,
     req: &UpdateWorkoutTemplateRequest,
 ) -> Result<WorkoutTemplateDetail, AppError> {
-    db.update_workout_template(user_id, template_id, req).await
+    plan_rules::check(&req.name, &req.exercises).map_err(AppError::PlanRefused)?;
+    db.save_plan_update(user_id, template_id, req).await
 }
 
 pub async fn delete_template(
@@ -67,7 +76,7 @@ pub async fn duplicate_template(
             .collect(),
     };
 
-    db.create_workout_template(user_id, &create_req).await
+    create_template(db, user_id, &create_req, None).await
 }
 
 pub async fn create_template_from_workout(
@@ -102,7 +111,7 @@ pub async fn create_template_from_workout(
             .collect(),
     };
 
-    db.create_workout_template(user_id, &create_req).await
+    create_template(db, user_id, &create_req, None).await
 }
 
 /// Starts a session from a plan, for Today's picker, the Plans page and the

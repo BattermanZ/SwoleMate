@@ -1,3 +1,5 @@
+use crate::models::WorkoutTemplateDetail;
+use crate::plan_rules::PlanRefused;
 use actix_web::{HttpResponse, ResponseError};
 use log::error;
 use serde_json::json;
@@ -42,7 +44,20 @@ pub enum AppError {
 
     #[error("Bad request: {0}")]
     BadRequest(String),
+
+    /// A plan that breaks a rule for saving one (`plan_rules`).
+    #[error("Plan refused: {}", .0.rules())]
+    PlanRefused(PlanRefused),
+
+    /// An update of a plan that started from an older version of it. It holds
+    /// the plan as it stands, which nothing was written over.
+    #[error("Plan changed: it is at version {}", .0.template.version)]
+    PlanChanged(Box<WorkoutTemplateDetail>),
 }
+
+/// What the person reads when their update started from an older version.
+pub const PLAN_CHANGED: &str =
+    "This plan was changed somewhere else after you opened it, so nothing was saved. Open it again to see it as it is now.";
 
 impl ResponseError for AppError {
     fn error_response(&self) -> HttpResponse {
@@ -56,6 +71,8 @@ impl ResponseError for AppError {
             AppError::Conflict(_) => "conflict",
             AppError::NotFound(_) => "not_found",
             AppError::BadRequest(_) => "bad_request",
+            AppError::PlanRefused(_) => "plan_refused",
+            AppError::PlanChanged(_) => "plan_changed",
         };
 
         error!(
@@ -65,7 +82,12 @@ impl ResponseError for AppError {
                 "event": "error_occurred",
                 "error_type": error_type,
                 "error_message": self.to_string(),
-                "error_details": format!("{:?}", self)
+                "error_details": match self {
+                    // What the person typed stays out of the log: a refusal
+                    // is logged by its rules, a changed plan by its version.
+                    AppError::PlanRefused(_) | AppError::PlanChanged(_) => self.to_string(),
+                    _ => format!("{:?}", self),
+                }
             })
         );
 
@@ -101,6 +123,18 @@ impl ResponseError for AppError {
             })),
             AppError::NotFound(msg) => HttpResponse::NotFound().json(json!({
                 "error": msg
+            })),
+            // `error` holds the messages on one line, for a client that shows
+            // a single one. `code` is the name the log gives the error.
+            AppError::PlanRefused(refused) => HttpResponse::BadRequest().json(json!({
+                "error": refused.summary(),
+                "code": error_type,
+                "refusals": refused.0
+            })),
+            AppError::PlanChanged(current) => HttpResponse::Conflict().json(json!({
+                "error": PLAN_CHANGED,
+                "code": error_type,
+                "current": current
             })),
         }
     }

@@ -1,12 +1,16 @@
-use super::Database;
+use super::{exercise_names::failed, Database};
 use crate::errors::AppError;
 use log::error;
+use sqlx::{Row, Sqlite, Transaction};
 
 /// Server-side idempotency for the two non-idempotent POST creates (workout /
 /// exercise). The offline-sync client sends a stable `Idempotency-Key` per
 /// offline entity; if a create's HTTP response is lost, the retry carries the
 /// same key and we return the already-created resource instead of duplicating it
 /// (F-HIGH-3).
+///
+/// A new plan takes a key too. `claim_plan_key` writes it inside the
+/// transaction that writes the plan (`plan_save.rs`).
 ///
 /// Runtime-checked (non-macro) queries so the change needs no sqlx offline-cache
 /// regeneration.
@@ -141,3 +145,64 @@ impl Database {
 
 pub const KIND_WORKOUT: &str = "workout";
 pub const KIND_EXERCISE: &str = "exercise";
+pub const KIND_PLAN: &str = "plan";
+
+/// Puts the key on the plan just inserted in `tx`. Gives back the plan the key
+/// already stands for, when this account still has it: the caller then drops
+/// its own. A key whose plan was deleted since moves to the new plan.
+pub(super) async fn claim_plan_key(
+    user_id: i64,
+    key: &str,
+    template_id: i64,
+    tx: &mut Transaction<'_, Sqlite>,
+) -> Result<Option<i64>, AppError> {
+    let claimed = sqlx::query(
+        r#"
+        INSERT OR IGNORE INTO idempotency_keys (user_id, request_kind, idempotency_key, resource_id)
+        VALUES (?, ?, ?, ?)
+        "#,
+    )
+    .bind(user_id)
+    .bind(KIND_PLAN)
+    .bind(key)
+    .bind(template_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(failed("record the key of a plan"))?;
+    if claimed.rows_affected() == 1 {
+        return Ok(None);
+    }
+
+    let row = sqlx::query(
+        r#"
+        SELECT t.id AS plan_id
+        FROM idempotency_keys k
+        LEFT JOIN workout_templates t ON t.id = k.resource_id AND t.user_id = k.user_id
+        WHERE k.user_id = ? AND k.request_kind = ? AND k.idempotency_key = ?
+        "#,
+    )
+    .bind(user_id)
+    .bind(KIND_PLAN)
+    .bind(key)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(failed("read the key of a plan"))?;
+    if let Some(first) = row.get::<Option<i64>, _>("plan_id") {
+        return Ok(Some(first));
+    }
+
+    sqlx::query(
+        r#"
+        UPDATE idempotency_keys SET resource_id = ?
+        WHERE user_id = ? AND request_kind = ? AND idempotency_key = ?
+        "#,
+    )
+    .bind(template_id)
+    .bind(user_id)
+    .bind(KIND_PLAN)
+    .bind(key)
+    .execute(&mut **tx)
+    .await
+    .map_err(failed("move the key of a plan"))?;
+    Ok(None)
+}
