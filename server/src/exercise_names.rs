@@ -6,8 +6,10 @@
 //! The client states the same rule in `client/src/lib/exercises/names.ts`, and
 //! `exercise_names.cases.json` holds both to the same answers.
 //!
-//! Nothing is stored about it. A query that needs the rows of one exercise
-//! first asks which spellings the account holds for it (`db/exercise_names.rs`).
+//! Nothing is stored about it in what was logged. A query that needs the rows
+//! of one exercise first asks which spellings the account holds for it
+//! (`db/exercise_names.rs`). What belongs to the exercise itself is stored
+//! under its [`key`]: its rest time (`db/rest_times.rs`).
 
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;

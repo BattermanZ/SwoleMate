@@ -8,6 +8,7 @@ import {
 	replaceSets
 } from '$lib/api';
 import { refreshHeldPlans } from '$lib/offline/plans';
+import { syncRestTimes } from '$lib/rest/restTimes';
 import { listOfflineSessions } from '$lib/offline/todaySessions';
 import { get } from 'svelte/store';
 import {
@@ -90,6 +91,7 @@ export function createSyncActions(args: {
 			// The server now holds sessions it did not hold when Today asked where
 			// each exercise stands: the answers are asked again.
 			state.standings.set({});
+			void syncRestTimes();
 			await refreshFromBackend();
 		} catch (e) {
 			if (isNetworkFailure(e)) {

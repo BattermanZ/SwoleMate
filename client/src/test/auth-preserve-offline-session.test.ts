@@ -108,4 +108,35 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		vi.doUnmock('$app/environment');
 		vi.unstubAllGlobals();
 	});
+
+	it('keeps the rest times and the countdown on a 401, and removes them on sign-out', async () => {
+		vi.stubGlobal('indexedDB', undefined);
+		vi.doMock('$app/environment', () => ({ browser: true }));
+		const { auth } = await import('$lib/auth');
+		const signIn = () =>
+			auth.login(
+				'alice',
+				crypto.randomUUID(),
+				vi.fn(async () =>
+					jsonResponse({
+						status: 'ok',
+						user: { id: 1, username: 'alice', role: 'user', must_change_password: false }
+					})
+				) as unknown as typeof fetch
+			);
+		const keys = ['restTimes', 'restTimer'].map((name) => `swolemate:u1:offline.today.${name}`);
+		const kept = () => keys.filter((key) => localStorage.getItem(key) !== null);
+
+		await signIn();
+		for (const key of keys) localStorage.setItem(key, '{}');
+		await auth.refresh(vi.fn(async () => jsonResponse({ message: 'Unauthorized' }, 401)) as never);
+		expect(kept()).toEqual(keys);
+
+		await signIn();
+		await auth.logout(vi.fn(async () => jsonResponse({ status: 'ok' })) as never);
+		await vi.waitFor(() => expect(kept()).toEqual([]));
+
+		vi.doUnmock('$app/environment');
+		vi.unstubAllGlobals();
+	});
 });

@@ -254,6 +254,13 @@ export interface StandingMeasures {
 	time: boolean;
 }
 
+/** The rest a person chose for an exercise, 0 for no rest timer. */
+export interface RestTime {
+	/** What every spelling of the exercise's name has in common. Never shown. */
+	exercise_key: string;
+	rest_seconds: number;
+}
+
 /**
  * Where an exercise stands before the session now running, as
  * `GET /api/exercises/standing/{name}` gives it. The server works all of it

@@ -1,3 +1,4 @@
+use crate::exercise_names::without_end_spaces;
 use crate::session_activity::refuse_future;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ pub(crate) const MAX_TEMPLATE_EXERCISES: usize = 64;
 const MAX_REPS: i64 = 500;
 const MAX_WEIGHT_KG: f64 = 2000.0;
 const MAX_DURATION_SECONDS: i64 = 24 * 60 * 60;
+const MAX_REST_SECONDS: i64 = 60 * 60;
 const MAX_TIMEZONE_OFFSET_MINUTES: i64 = 14 * 60;
 const ALLOWED_FEEDBACK: [&str; 3] = ["😊", "😐", "😞"];
 
@@ -580,6 +582,38 @@ impl CreateSetRequest {
         }
         if let Some(v) = right {
             validate_f64("weight_right", v, 0.0, MAX_WEIGHT_KG)?;
+        }
+        Ok(())
+    }
+}
+
+/// How long a person rests after an exercise, 0 for no rest timer. The
+/// exercise is named by its key (`exercise_names::key`).
+#[derive(Debug, Serialize, FromRow)]
+pub struct RestTime {
+    pub exercise_key: String,
+    pub rest_seconds: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RestTimeRequest {
+    pub exercise_type: String,
+    pub rest_seconds: i64,
+    /// When the person chose it, on the device's clock.
+    pub chosen_at: DateTime<Utc>,
+}
+
+impl RestTimeRequest {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_nonempty_len(
+            "exercise_type",
+            without_end_spaces(&self.exercise_type),
+            MAX_EXERCISE_TYPE_LEN,
+        )?;
+        if !(0..=MAX_REST_SECONDS).contains(&self.rest_seconds) {
+            return Err(format!(
+                "rest_seconds must be between 0 and {MAX_REST_SECONDS}"
+            ));
         }
         Ok(())
     }

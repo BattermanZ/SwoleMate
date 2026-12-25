@@ -14,6 +14,7 @@ pub mod oauth;
 pub mod plan_save;
 mod progress;
 mod progress_consistency;
+mod rest_times;
 mod session_plans;
 pub use session_plans::WhenOneRuns;
 mod templates;

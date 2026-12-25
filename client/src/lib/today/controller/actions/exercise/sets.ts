@@ -17,7 +17,7 @@ export type ExerciseSetActions = {
 		weightRight?: number,
 		durationSeconds?: number,
 		loggedAt?: string
-	) => Promise<void>;
+	) => Promise<boolean>;
 	updateSet: (exerciseId: number, setId: number, patch: Omit<UiSet, 'id'>) => Promise<void>;
 	removeSet: (exerciseId: number, setId: number) => Promise<void>;
 };
@@ -149,7 +149,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 	) {
 		// The moment of the tap, or the end of a hold that logged itself. A set
 		// that has to wait for a connection keeps it.
-		await storeSet(exerciseId, {
+		return storeSet(exerciseId, {
 			reps,
 			weight,
 			weightLeft,
@@ -159,9 +159,10 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 		});
 	}
 
-	async function storeSet(exerciseId: number, logged: Omit<UiSet, 'id'>) {
+	/** False when the set was not logged: the server refused it. */
+	async function storeSet(exerciseId: number, logged: Omit<UiSet, 'id'>): Promise<boolean> {
 		const session = get(state.currentSession);
-		if (!session) return;
+		if (!session) return false;
 		state.error.set(null);
 
 		try {
@@ -175,7 +176,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 					})
 				});
 				await persistInProgressSession(state);
-				return;
+				return true;
 			}
 
 			state.loading.set(true);
@@ -193,15 +194,16 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 					})
 				};
 			});
+			return true;
 		} catch (e) {
 			if (isNetworkFailure(e)) {
 				setOffline(state);
 				await persistInProgressSession(state);
 				await hydrateOfflineState(state);
-				await storeSet(exerciseId, logged);
-			} else {
-				state.error.set(getErrorMessage(e));
+				return await storeSet(exerciseId, logged);
 			}
+			state.error.set(getErrorMessage(e));
+			return false;
 		} finally {
 			state.loading.set(false);
 		}

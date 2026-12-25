@@ -258,6 +258,24 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
         SELECT 1;
         "#,
     ),
+    (
+        20,
+        r#"
+        -- How long a person rests after an exercise, once they have chosen: 0
+        -- is no rest timer. `exercise_key` is `exercise_names::key` of the
+        -- exercise's name. `chosen_at` is when the choice was made on the
+        -- device, so that one sent late does not replace a newer one.
+        CREATE TABLE IF NOT EXISTS exercise_rest_times (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            exercise_key TEXT NOT NULL,
+            rest_seconds INTEGER NOT NULL,
+            chosen_at DATETIME NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            UNIQUE (user_id, exercise_key)
+        );
+        "#,
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"

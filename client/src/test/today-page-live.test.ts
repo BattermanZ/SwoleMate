@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	cancelWorkout,
 	createSet,
@@ -9,6 +9,7 @@ import {
 	getWorkouts
 } from '$lib/api';
 import type { Exercise, SessionPlan, Set, Workout } from '$lib/types';
+import { restTimer } from '$lib/rest/restTimer.svelte';
 import TodayPage from '../routes/+page.svelte';
 
 vi.mock('$lib/api', () => ({
@@ -87,6 +88,9 @@ const counts = () => screen.getByTestId('session-counts').textContent?.replace(/
 const strip = () => within(screen.getByRole('region', { name: 'Session' }));
 
 describe('the live session', () => {
+	// A set logged by one test starts a rest, which outlives the page.
+	afterEach(() => restTimer.end());
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		localStorage.setItem('auth.activeUserId', '1');
@@ -207,6 +211,8 @@ describe('the live session', () => {
 		render(TodayPage);
 		await waitFor(() => expect(counts()).toBe('0 of 4 exercises · 1 set'));
 		await fireEvent.click(screen.getByRole('button', { name: '▶ Log set 2' }));
+		// The strip is the countdown of the rest until it is skipped.
+		await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
 
 		await waitFor(() => expect(counts()).toBe('0 of 4 exercises · 2 sets'));
 		expect(await screen.findByRole('button', { name: '▶ Log set 3' })).toBeInTheDocument();

@@ -7,6 +7,7 @@
 	import { NextSetForm } from '$lib/today/nextSetForm.svelte';
 	import { recordGroupIndex } from '$lib/today/records';
 	import type { SetEntryPayload, UiExercise, UiSet } from '$lib/today/types';
+	import { clock } from '$lib/today/format';
 	import type { ExerciseStanding } from '$lib/types';
 
 	/**
@@ -22,6 +23,12 @@
 		lastTime?: LastTimeShown | undefined;
 		/** Where the exercise stands before this session. Absent until the server has answered. */
 		standing?: ExerciseStanding | null;
+		/** The seconds the person rests after this exercise, 0 for no rest timer. */
+		restSeconds?: number;
+		/** Opens the choice of the rest time. */
+		onOpenRest?: () => void;
+		/** A hold starts to count down. */
+		onStartHold?: () => void;
 		onDelete?: () => void;
 		onMarkDone?: () => void;
 		onAddSet?: (payload: SetEntryPayload) => void;
@@ -41,6 +48,9 @@
 		disabled = false,
 		lastTime,
 		standing,
+		restSeconds = 0,
+		onOpenRest,
+		onStartHold,
 		onDelete,
 		onMarkDone,
 		onAddSet,
@@ -160,7 +170,20 @@
 				</div>
 			{/if}
 			<div bind:this={entryEl}>
-				<SetEntry {exercise} {form} {onAddSet} {onUpdateSet} bind:holding />
+				<SetEntry {exercise} {form} {onAddSet} {onUpdateSet} {onStartHold} bind:holding />
+			</div>
+			<div class="rest-line">
+				<button
+					class="rest-chip"
+					type="button"
+					onclick={onOpenRest}
+					aria-label="Rest {restSeconds ? clock(restSeconds) : 'off'}, change"
+				>
+					Rest <b>{restSeconds ? clock(restSeconds) : 'off'}</b> <span aria-hidden="true">▾</span>
+				</button>
+				<span class="rest-says">
+					{restSeconds ? 'starts when you log a set' : 'no countdown for this exercise'}
+				</span>
 			</div>
 		</section>
 
@@ -283,6 +306,41 @@
 	}
 	.pills {
 		margin-bottom: 12px;
+	}
+
+	.rest-line {
+		margin-top: 10px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.rest-chip {
+		flex: none;
+		border: 1px solid var(--line);
+		background: var(--card-3);
+		color: var(--ink-2);
+		border-radius: 999px;
+		padding: 8px 12px;
+		font:
+			700 12px/1 'Onest',
+			system-ui,
+			sans-serif;
+		display: inline-flex;
+		gap: 6px;
+		align-items: center;
+		cursor: pointer;
+	}
+	.rest-chip b {
+		color: var(--ink);
+		font-variant-numeric: tabular-nums;
+	}
+	.rest-says {
+		font:
+			500 12px/1.35 'Onest',
+			system-ui,
+			sans-serif;
+		color: var(--ink-soft);
 	}
 
 	.note-input {

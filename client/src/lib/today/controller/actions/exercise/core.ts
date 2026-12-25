@@ -42,7 +42,7 @@ export function createExerciseCoreActions(args: {
 		weightLeft?: number,
 		weightRight?: number,
 		durationSeconds?: number
-	) => Promise<void>;
+	) => Promise<unknown>;
 	refreshFromBackend: () => Promise<void>;
 }): ExerciseCoreActions {
 	const { state, addSet, refreshFromBackend } = args;

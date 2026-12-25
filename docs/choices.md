@@ -301,3 +301,45 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** the same question as for any other plan opened over unsaved work.
 - **Other option:** ask on the session's page before the plan is made.
 - **Ticket:** #34.
+
+## When the rest countdown stops by itself
+
+- **What you see:** the countdown ends without a tap on "Skip" when you mark its exercise done, start a hold, remove its exercise, or end, cancel or delete the session. It also ends when the server refuses the set that started it. Marking another exercise done leaves it running, so a superset keeps its rest. When the session was ended on another device, the countdown goes the next time Today asks the server.
+- **Chosen:** the prototype ends it for "Mark done" and for a hold, and draws one exercise at a time. The other cases follow from that.
+- **Other option:** keep it running after "Mark done", as a rest before the next exercise.
+- **Ticket:** #28.
+
+## A set of an exercise with no rest timer
+
+- **What you see:** there is one countdown at a time, and it belongs to the last set logged. When you do a superset and the second exercise is on "No rest timer", logging its set ends the countdown of the first one and starts none.
+- **Chosen:** as in the prototype. You have just done a set, so the rest before it is over.
+- **Other option:** leave the first exercise's countdown running through that set.
+- **Ticket:** #28.
+
+## A finished rest nobody dismissed
+
+- **What you see:** "Rest over" counts up until you dismiss it or log the next set, as you decided. If the app is closed and opened again more than two hours after the rest ended, it is gone.
+- **Chosen:** a count of hours says nothing about a rest.
+- **Other option:** keep counting, however long.
+- **Ticket:** #28.
+
+## Changing the rest time during a rest
+
+- **What you see:** the rest still counts from the set. After 30 seconds of a 1:30 rest, choosing 2:00 leaves 1:30, and choosing 0:30 or less says "Rest over" with the time since, without a chime. The new time replaces what "+15 s" added. When the rest is already over and you choose a longer time that has not passed yet, the countdown goes on and chimes at its new end. Choosing a time for another exercise than the one you rest from leaves the countdown as it is. "+15 s" itself changes only this one rest, never the time remembered for the exercise.
+- **Chosen:** the countdown shows what it would have shown had you chosen the time before the set. The prototype differs in one point: there, a time already passed starts counting up from 0:00.
+- **Other option:** start the new time again from the moment you choose it.
+- **Ticket:** #28.
+
+## Where and when the rest chimes
+
+- **What you see:** the chime sounds at zero on any page of the app, not only on Today, when the app is on screen and "Timer sound" is on. When the phone was locked or another app was open at zero, it stays silent, also when you come back. After a reload it needs one tap on a button or a link before it may sound: browsers ask for that. The sentence under "Timer sound" in Settings now names the rest as well as the hold.
+- **Chosen:** a chime that comes late says something wrong, so a missed one is dropped.
+- **Other option:** chime on return, when the rest ended while you were away.
+- **Ticket:** #28.
+
+## A rest time chosen with no connection
+
+- **What you see:** it counts at once on the phone where you chose it, and is sent when the connection is back, on whatever page you are. Another device shows it when you open the app there or come back to it. When you chose another time for the same exercise on another device since then, the later choice stands. Signing out before a choice was sent drops it, as it drops a session not yet sent.
+- **Chosen:** each choice carries the time it was made.
+- **Other option:** the last one to arrive wins.
+- **Ticket:** #28.

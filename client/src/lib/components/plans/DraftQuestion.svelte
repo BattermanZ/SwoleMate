@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Btn } from '$lib/components/ui';
 	import { agoText, exercisesText, type PlanDraft } from '$lib/plans/draft';
-	import PlanSheet from './PlanSheet.svelte';
+	import Sheet from '$lib/components/ui/Sheet.svelte';
 
 	/**
 	 * Asked when another plan is started while unsaved work is kept on the
@@ -24,11 +24,7 @@
 </script>
 
 <!-- Asked in the middle of typing, the key that lands on the sheet must change nothing. -->
-<PlanSheet
-	title="You have an unsaved plan"
-	onclose={oncancel}
-	focus={overChange ? 'last' : 'first'}
->
+<Sheet title="You have an unsaved plan" onclose={oncancel} focus={overChange ? 'last' : 'first'}>
 	<p>
 		<b>{draft.name.trim() || 'A plan without a name'}</b>, {exercisesText(draft.exercises.length)},
 		last changed {agoText(draft.changedAt)}. It is kept on this phone until you save or discard it.
@@ -41,4 +37,4 @@
 		<Btn variant="danger" onclick={ondiscard}>{continueLabel}</Btn>
 		<Btn variant="soft" onclick={oncancel}>Cancel</Btn>
 	{/snippet}
-</PlanSheet>
+</Sheet>

@@ -319,7 +319,7 @@
 		<div class="toggle-row">
 			<div>
 				<div class="t">Timer sound</div>
-				<p>Play a chime when a timed-set countdown finishes (foreground only).</p>
+				<p>Play a chime when a hold or a rest ends, while the app is on screen.</p>
 			</div>
 			<Chk
 				label={timerSoundEnabled ? 'On' : 'Off'}

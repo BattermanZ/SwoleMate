@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 
 	/**
-	 * A question the Plans screens ask before something is lost: a sheet from
+	 * A question or a choice over the page: a sheet from
 	 * the bottom on a phone, a dialog in the middle on a computer.
 	 */
 	interface Props {
@@ -41,10 +41,10 @@
 		class="sheet"
 		role="dialog"
 		aria-modal="true"
-		aria-labelledby="plan-sheet-title"
+		aria-labelledby="sheet-title"
 		bind:this={sheet}
 	>
-		<h2 id="plan-sheet-title">{title}</h2>
+		<h2 id="sheet-title">{title}</h2>
 		{@render children?.()}
 		<div class="actions">{@render actions()}</div>
 	</div>
