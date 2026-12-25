@@ -34,7 +34,7 @@ export const load: PageLoad = async ({ fetch, url }): Promise<ExercisePageData> 
 		logger.error('exercise', 'Failed to load the page of an exercise', { error });
 		// Returned and never thrown. SvelteKit answers a thrown failure by asking
 		// which version of the app is out, and loads the whole app again when it
-		// is another one. The service worker can hold an old answer to that, and
+		// is another one. Workers up to 3.3.0 can hold an old answer to that, and
 		// then the page would load again without end.
 		return { asked, exercise: null, state: 'failed', failedAt: Date.now() };
 	}
