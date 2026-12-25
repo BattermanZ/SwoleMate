@@ -16,6 +16,7 @@ use crate::models::{
     MAX_SETTINGS_PER_EXERCISE, MAX_SETTING_KEY_LEN, MAX_SETTING_VALUE_LEN, MAX_TEMPLATE_EXERCISES,
     MAX_TEMPLATE_NAME_LEN, TRACKING_FIELDS_SETTING_KEY,
 };
+use crate::text_length::characters;
 use serde::Serialize;
 
 /// How many messages `PlanRefused::summary` and `PlanRefused::rules` spell
@@ -136,7 +137,7 @@ pub fn check(name: &str, exercises: &[WorkoutTemplateExerciseRequest]) -> Result
 
     if name.trim().is_empty() {
         refusals.push(Rule::PlanName.broken(None, None, "Give the plan a name.".to_string()));
-    } else if name.len() > MAX_TEMPLATE_NAME_LEN {
+    } else if characters(name) > MAX_TEMPLATE_NAME_LEN {
         refusals.push(Rule::PlanName.broken(
             None,
             None,
@@ -182,7 +183,7 @@ fn check_exercise(
 ) {
     let numbered = format!("Exercise {}", position + 1);
     let name = exercise.exercise_type.trim();
-    let name_fits = exercise.exercise_type.len() <= MAX_EXERCISE_TYPE_LEN;
+    let name_fits = characters(&exercise.exercise_type) <= MAX_EXERCISE_TYPE_LEN;
     // How the messages call the exercise: by its name when it has one that a
     // plan may hold, by its place otherwise.
     let called = if name.is_empty() || !name_fits {
@@ -213,7 +214,7 @@ fn check_exercise(
     if exercise
         .notes
         .as_ref()
-        .is_some_and(|notes| notes.len() > MAX_NOTES_LEN)
+        .is_some_and(|notes| characters(notes) > MAX_NOTES_LEN)
     {
         refuse(
             Rule::NoteLength,
@@ -237,7 +238,7 @@ fn check_exercise(
             format!("{called}: track reps or time, or both."),
         );
     }
-    if tracked.is_some_and(|tracked| tracked.len() > MAX_SETTING_VALUE_LEN) {
+    if tracked.is_some_and(|tracked| characters(tracked) > MAX_SETTING_VALUE_LEN) {
         refuse(
             Rule::TrackingLength,
             tracking,
@@ -281,7 +282,7 @@ fn check_exercise(
                 Some(at),
                 format!("{called}: a setting needs a name and a value. Fill it in or remove it."),
             );
-        } else if setting.key.len() > MAX_SETTING_KEY_LEN {
+        } else if characters(&setting.key) > MAX_SETTING_KEY_LEN {
             refuse(
                 Rule::SettingLength,
                 Some(at),
@@ -289,7 +290,7 @@ fn check_exercise(
                     "{called}: the name of a setting is too long, {MAX_SETTING_KEY_LEN} characters at most."
                 ),
             );
-        } else if setting.value.len() > MAX_SETTING_VALUE_LEN {
+        } else if characters(&setting.value) > MAX_SETTING_VALUE_LEN {
             refuse(
                 Rule::SettingLength,
                 Some(at),

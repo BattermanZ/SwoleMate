@@ -105,6 +105,18 @@ describe('a copy of a plan', () => {
 		expect(requestOf(draft).exercises).toEqual(requestOf(source).exercises);
 	});
 
+	it('has a name that fits the 120 characters of a saved one, cut between two characters', () => {
+		const copyOf = (name: string) => copyOfPlan({ name, exercises: [] }).name;
+
+		expect(copyOf('ж'.repeat(113))).toBe(`${'ж'.repeat(113)} (copy)`);
+		expect(copyOf('ж'.repeat(120))).toBe(`${'ж'.repeat(113)} (copy)`);
+		// One character that a string of JavaScript holds as two.
+		expect(copyOf('💪'.repeat(113))).toBe(`${'💪'.repeat(113)} (copy)`);
+		expect(copyOf('💪'.repeat(120))).toBe(`${'💪'.repeat(113)} (copy)`);
+		// Cut right after a space: one space is left before "(copy)".
+		expect(copyOf(`${'n'.repeat(112)} ${'m'.repeat(7)}`)).toBe(`${'n'.repeat(112)} (copy)`);
+	});
+
 	it('shares nothing with the plan: a change to either leaves the other as it was', () => {
 		const source = savedPlanOf(legDay()).content;
 		const draft = copyOfPlan(source);

@@ -349,7 +349,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "duplicate_template",
-            "description": "Duplicate a workout template, optionally with a new name. Requires workouts.write scope.",
+            "description": "Duplicate a workout template, optionally with a new name. Without one the copy takes the name of the original, cut short when it is too long, and \" Copy\". Requires workouts.write scope.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

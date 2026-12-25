@@ -1,5 +1,6 @@
 use crate::backup::{self, BackupType};
 use crate::middleware::{AdminUser, CurrentUser};
+use crate::plan_body::PlanJson;
 use crate::services::{exercise_list, exercise_page, exercises, templates, workouts};
 use crate::{best_set::Measures, db::Database, errors::AppError, models::*};
 use actix_web::{delete, get, post, put, web, HttpRequest, HttpResponse};
@@ -39,9 +40,9 @@ pub async fn create_workout(
     http_req: HttpRequest,
     user: CurrentUser,
     db: web::Data<Database>,
-    workout_req: web::Json<CreateWorkoutRequest>,
+    workout_req: PlanJson<CreateWorkoutRequest>,
 ) -> Result<HttpResponse, AppError> {
-    workout_req.validate().map_err(AppError::BadRequest)?;
+    workout_req.0.validate().map_err(AppError::BadRequest)?;
     let key = idempotency_key(&http_req);
     let workout_id =
         workouts::create_workout(db.get_ref(), user.0.id, &workout_req.0, key.as_deref()).await?;
@@ -116,7 +117,7 @@ pub async fn create_template(
     http_req: HttpRequest,
     user: CurrentUser,
     db: web::Data<Database>,
-    req: web::Json<CreateWorkoutTemplateRequest>,
+    req: PlanJson<CreateWorkoutTemplateRequest>,
 ) -> Result<HttpResponse, AppError> {
     let key = idempotency_key(&http_req);
     let template =
@@ -139,11 +140,11 @@ pub async fn update_template(
     user: CurrentUser,
     db: web::Data<Database>,
     id: web::Path<i64>,
-    req: web::Json<UpdateWorkoutTemplateRequest>,
+    req: PlanJson<UpdateWorkoutTemplateRequest>,
 ) -> Result<HttpResponse, AppError> {
     // Without the version it started from, an update could be written over a
     // newer plan. Only a page loaded before plans had a version sends none.
-    if req.version.is_none() {
+    if req.0.version.is_none() {
         return Err(AppError::BadRequest(UPDATE_NEEDS_VERSION.to_string()));
     }
     let template = templates::update_template(db.get_ref(), user.0.id, *id, &req.0).await?;
@@ -401,13 +402,12 @@ pub async fn get_last_exercise_data(
     exercise_type: web::Path<String>,
     query: web::Query<LastExerciseQuery>,
 ) -> Result<HttpResponse, AppError> {
-    let decoded_type = urlencoding::decode(&exercise_type)
-        .map_err(|e| AppError::BadRequest(format!("Invalid exercise type: {}", e)))?
-        .into_owned();
+    // The path arrives decoded, here and in the route below. Decoding it again
+    // would misread a name that holds a percent sign.
     let data = exercises::get_last_exercise_data(
         db.get_ref(),
         user.0.id,
-        &decoded_type,
+        &exercise_type,
         query.exclude_workout_id,
     )
     .await?;
@@ -429,8 +429,6 @@ pub async fn get_exercise_standing(
     exercise_type: web::Path<String>,
     query: web::Query<ExerciseStandingQuery>,
 ) -> Result<HttpResponse, AppError> {
-    // The path arrives decoded. Decoding it again would misread a name that
-    // holds a percent sign.
     let tracked_now = query
         .tracks
         .as_deref()

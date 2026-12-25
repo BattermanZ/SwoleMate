@@ -3,6 +3,7 @@ use crate::auth::{normalize_username, Role};
 use crate::db::Database;
 use crate::errors::AppError;
 use crate::middleware::AdminUser;
+use crate::text_length::characters;
 use actix_web::{get, post, web, HttpResponse};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -54,7 +55,7 @@ pub async fn create_user(
     body: web::Json<CreateUserRequest>,
 ) -> Result<HttpResponse, AppError> {
     let username = normalize_username(&body.username);
-    if username.is_empty() || username.len() > 64 {
+    if username.is_empty() || characters(&username) > 64 {
         return Err(AppError::BadRequest(
             "username must be between 1 and 64 characters".to_string(),
         ));
