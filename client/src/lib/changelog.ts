@@ -32,11 +32,15 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'Exercises you marked done fold into short cards under "Done this session". "Edit" opens one again.',
 			'With no session running, Today lists your last sessions, and each opens its page in History.',
 			'A session started from a plan remembers it. The exercises still to come show after a reload, on your other devices, and for a session started from the Plans page.',
-			'You can start from a plan with no connection. Your phone keeps the plans it loaded the last time Today was open with one.'
+			'You can start from a plan with no connection. Your phone keeps the plans it loaded the last time Today was open with one.',
+			'Plans has a new editor, the same for a new plan and an existing one. Each exercise is one line that opens when you tap it. Drag the handle or use the arrows to change the order.',
+			'A plan you are writing is kept on your phone until you save or discard it. It is still there after a reload, a closed browser or a lost connection.',
+			'The list of plans says how many exercises each one has, and how often and when you last used it.',
+			'"Save as template" on a session in History is now "Save as plan", and opens the new plan in the editor.'
 		],
 		fixes: [
-			'A plan that cannot be saved says why: which exercise, and what is missing. A plan needs at least one exercise, and "per side" needs weight. A half-filled setting is no longer dropped without a word.',
-			'A plan you have open in two places is no longer overwritten by the older one. The second save is refused and says the plan was changed.',
+			'A plan that cannot be saved says why, next to the field: which exercise, and what is missing. A plan needs at least one exercise, and "per side" needs weight. A half-filled setting is no longer dropped without a word.',
+			'A plan you have open in two places is no longer overwritten by the older one. The second save is held back and says the plan was changed. You choose whether to save yours over it.',
 			'The star on a set now marks a real best: the heaviest set, then the most reps at that weight, or the longest hold. It used to follow an estimate, which could star a lighter set.',
 			'"Last time" no longer shows a session where you added the exercise and logged nothing. It shows the last one where you did a set.',
 			'"Bench press" and "bench Press" are one exercise everywhere. Names that differ only by capitals, or by a space at the end, no longer split your history.',

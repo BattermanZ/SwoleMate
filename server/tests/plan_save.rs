@@ -730,6 +730,41 @@ async fn a_plan_the_rules_accept_is_saved_whole() {
     assert_eq!(status, 201, "{started}");
 }
 
+/// Duplicate names are allowed: two plans may share a name, whether the second
+/// one is saved new under it or renamed to it.
+#[actix_web::test]
+async fn two_plans_may_share_a_name() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let first = save_plan!(app, cookie, push_day());
+
+    let second = save_plan!(app, cookie, push_day());
+    assert_ne!(id_of(&first), id_of(&second));
+    assert_eq!(second["template"]["name"], "Push day");
+
+    let mut other = push_day();
+    other["name"] = json!("Pull day");
+    let third = save_plan!(app, cookie, other);
+    let (status, renamed) = call!(
+        app,
+        cookie,
+        put,
+        format!("/api/templates/{}", id_of(&third)),
+        from_version(push_day(), version_of(&third))
+    );
+    assert_eq!(status, 200, "{renamed}");
+    assert_eq!(renamed["template"]["name"], "Push day");
+
+    let plans = read!(app, cookie, "/api/templates");
+    let names: Vec<&str> = plans
+        .as_array()
+        .expect("plans")
+        .iter()
+        .map(|plan| plan["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, vec!["Push day"; 3]);
+}
+
 // ── Updates and versions ─────────────────────────────────────────────────────
 
 /// `plan` as an update that started from `version`.

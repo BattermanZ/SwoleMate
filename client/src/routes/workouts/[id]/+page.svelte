@@ -8,6 +8,7 @@
 	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
 	import { isTrackingFieldsSetting } from '$lib/today/tracking';
 	import { sessionMinutes } from '$lib/sessions/facts';
+	import { planAddress } from '$lib/plans/address';
 	import { openConfirm, openPrompt } from '$lib/stores/confirm';
 	import type { WorkoutWithExercises } from '$lib/types';
 
@@ -28,7 +29,7 @@
 	});
 
 	let deleting = $state(false);
-	let savingTemplate = $state(false);
+	let savingPlan = $state(false);
 	let error = $state<string | null>(null);
 
 	function durationMinutes(w: WorkoutWithExercises | null): number | null {
@@ -66,37 +67,37 @@
 		}
 	}
 
-	async function handleSaveAsTemplate() {
+	async function saveAsPlan() {
 		if (!workout || typeof workout.id !== 'number') {
 			error = 'Invalid workout ID';
 			return;
 		}
 		if ($authState.offline) {
-			error = 'Offline mode: templates are available when you are back online.';
+			error = 'There is no connection: a plan is saved online.';
 			return;
 		}
 		const defaultName =
 			workout.exercises.length > 0
-				? `${workout.exercises[0].exercise.exercise_type} template`
-				: 'Workout template';
+				? `${workout.exercises[0].exercise.exercise_type} plan`
+				: 'Workout plan';
 		const name = (
 			await openPrompt({
-				title: 'Save as template',
-				inputLabel: 'Template name',
+				title: 'Save as plan',
+				inputLabel: 'Plan name',
 				defaultValue: defaultName
 			})
 		)?.trim();
 		if (!name) return;
 
-		savingTemplate = true;
+		savingPlan = true;
 		error = null;
 		try {
 			const created = await createWorkoutTemplateFromWorkout(workout.id, { name });
-			await goto(`/templates?template=${created.template.id}`);
+			await goto(planAddress(created.template.id));
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to save template';
+			error = e instanceof Error ? e.message : 'The plan could not be saved.';
 		} finally {
-			savingTemplate = false;
+			savingPlan = false;
 		}
 	}
 </script>
@@ -137,8 +138,8 @@
 			{/if}
 
 			<div class="actions">
-				<Btn variant="soft" size="sm" onclick={handleSaveAsTemplate} disabled={savingTemplate}>
-					{savingTemplate ? 'Saving…' : 'Save as template'}
+				<Btn variant="soft" size="sm" onclick={saveAsPlan} disabled={savingPlan}>
+					{savingPlan ? 'Saving…' : 'Save as plan'}
 				</Btn>
 				<Btn variant="soft" size="sm" onclick={handleDelete} disabled={deleting}>
 					{deleting ? 'Deleting…' : 'Delete'}

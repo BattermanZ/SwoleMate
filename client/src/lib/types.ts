@@ -131,6 +131,10 @@ export interface WorkoutTemplate {
 	/** Changes on every save. An update names the one it started from. */
 	version: number;
 	exercise_count: number;
+	/** How many sessions that count recorded this plan. 0 says nothing about use before the app kept it. */
+	times_used: number;
+	/** The start of the latest of those sessions. */
+	last_used_at: string | null;
 	created_at: string;
 	updated_at: string;
 }

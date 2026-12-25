@@ -224,7 +224,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "list_templates",
-            "description": "List workout templates for the authenticated user. Use this first when you need template IDs before fetching or starting from a template.",
+            "description": "List workout templates for the authenticated user. Use this first when you need template IDs before fetching or starting from a template. Each carries `exercise_count`, and `times_used` with `last_used_at`: the sessions that count and recorded this template as their plan. Sessions from before plans were recorded are not counted.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},

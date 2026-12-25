@@ -2,7 +2,54 @@ use super::session_plans::{WhenOneRuns, ONE_SESSION_AT_A_TIME};
 use super::{exercise_names::failed, Database};
 use crate::{errors::AppError, models::*};
 use log::{debug, error, info};
-use sqlx::{Row, SqliteConnection};
+use sqlx::{sqlite::SqliteRow, Row, SqliteConnection};
+
+/// A plan's own row with what is counted for it: its exercises, and its use.
+///
+/// A plan is used by a session that recorded it and counts, by the one rule
+/// for that (`workout_facts`). A session still running, one that ended with no
+/// length and one that recorded no plan are no use of it. `last_used_at` is
+/// the start of the latest such session.
+const PLAN_ROW: &str = r#"
+    SELECT
+        t.id,
+        t.name,
+        t.version,
+        t.created_at,
+        t.updated_at,
+        (
+            SELECT COUNT(*)
+            FROM workout_template_exercises e
+            WHERE e.template_id = t.id AND e.user_id = t.user_id
+        ) AS exercise_count,
+        (
+            SELECT COUNT(*)
+            FROM workout_plans p
+            JOIN workout_facts f ON f.workout_id = p.workout_id
+            WHERE p.plan_id = t.id AND p.user_id = t.user_id AND f.counts = 1
+        ) AS times_used,
+        (
+            SELECT MAX(w.start_time)
+            FROM workout_plans p
+            JOIN workout_facts f ON f.workout_id = p.workout_id
+            JOIN workouts w ON w.id = p.workout_id
+            WHERE p.plan_id = t.id AND p.user_id = t.user_id AND f.counts = 1
+        ) AS last_used_at
+    FROM workout_templates t
+"#;
+
+fn plan_of(row: &SqliteRow) -> WorkoutTemplate {
+    WorkoutTemplate {
+        id: row.get("id"),
+        name: row.get("name"),
+        version: row.get("version"),
+        exercise_count: row.get("exercise_count"),
+        times_used: row.get("times_used"),
+        last_used_at: row.get("last_used_at"),
+        created_at: row.get("created_at"),
+        updated_at: row.get("updated_at"),
+    }
+}
 
 /// A plan with its exercises and their settings, read on one connection: a
 /// caller inside a transaction gets the plan as that transaction left it.
@@ -11,37 +58,14 @@ pub(super) async fn read_plan(
     user_id: i64,
     template_id: i64,
 ) -> Result<WorkoutTemplateDetail, AppError> {
-    let row = sqlx::query(
-        r#"
-        SELECT
-            t.id,
-            t.name,
-            t.version,
-            t.created_at,
-            t.updated_at,
-            COUNT(e.id) AS exercise_count
-        FROM workout_templates t
-        LEFT JOIN workout_template_exercises e
-            ON e.template_id = t.id AND e.user_id = t.user_id
-        WHERE t.id = ? AND t.user_id = ?
-        GROUP BY t.id, t.name, t.version, t.created_at, t.updated_at
-        "#,
-    )
-    .bind(template_id)
-    .bind(user_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(failed("fetch a plan"))?
-    .ok_or_else(|| AppError::NotFound(format!("Template #{} not found", template_id)))?;
-
-    let template = WorkoutTemplate {
-        id: row.get("id"),
-        name: row.get("name"),
-        version: row.get("version"),
-        exercise_count: row.get("exercise_count"),
-        created_at: row.get("created_at"),
-        updated_at: row.get("updated_at"),
-    };
+    let row = sqlx::query(&format!("{PLAN_ROW} WHERE t.id = ? AND t.user_id = ?"))
+        .bind(template_id)
+        .bind(user_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(failed("fetch a plan"))?
+        .ok_or_else(|| AppError::NotFound(format!("Template #{} not found", template_id)))?;
+    let template = plan_of(&row);
 
     let rows = sqlx::query(
         r#"
@@ -107,23 +131,9 @@ impl Database {
         debug!(target: "database", "Listing workout templates");
 
         let pool = self.pool().await;
-        let rows = sqlx::query(
-            r#"
-            SELECT
-                t.id,
-                t.name,
-                t.version,
-                t.created_at,
-                t.updated_at,
-                COUNT(e.id) AS exercise_count
-            FROM workout_templates t
-            LEFT JOIN workout_template_exercises e
-                ON e.template_id = t.id AND e.user_id = t.user_id
-            WHERE t.user_id = ?
-            GROUP BY t.id, t.name, t.version, t.created_at, t.updated_at
-            ORDER BY t.updated_at DESC, t.id DESC
-            "#,
-        )
+        let rows = sqlx::query(&format!(
+            "{PLAN_ROW} WHERE t.user_id = ? ORDER BY t.updated_at DESC, t.id DESC"
+        ))
         .bind(user_id)
         .fetch_all(&pool)
         .await
@@ -132,17 +142,7 @@ impl Database {
             AppError::DatabaseError(e)
         })?;
 
-        Ok(rows
-            .into_iter()
-            .map(|row| WorkoutTemplate {
-                id: row.get("id"),
-                name: row.get("name"),
-                version: row.get("version"),
-                exercise_count: row.get("exercise_count"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
-            })
-            .collect())
+        Ok(rows.iter().map(plan_of).collect())
     }
 
     pub async fn get_workout_template(

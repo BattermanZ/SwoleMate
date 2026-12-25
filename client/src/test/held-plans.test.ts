@@ -18,6 +18,8 @@ function listed(id: number, name: string, updatedAt: string): WorkoutTemplate {
 		name,
 		version: 1,
 		exercise_count: 1,
+		times_used: 0,
+		last_used_at: null,
 		created_at: '2026-05-01T08:00:00Z',
 		updated_at: updatedAt
 	};
