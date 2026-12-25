@@ -224,6 +224,7 @@ SwoleMate/
 ├── server/                 # Rust backend
 │   ├── src/                # app code (routes, db modules, middleware)
 │   ├── tests/              # integration tests
+│   ├── examples/           # makes the empty database the SQL queries are checked against
 │   └── .sqlx/              # SQLx offline metadata (checked into git)
 ├── scripts/                # helper scripts (node)
 ├── docker-compose.yml      # builds client + server from source

@@ -3,6 +3,14 @@ name = "swolemate-server"
 version = "3.3.0"
 edition = "2021"
 
+# `app` is the server beyond the schema setup, and on in every build but one.
+# `just sqlx-refresh` and `just check-server` build the example
+# `swolemate_server_empty_database` without it: the setup and what the setup
+# calls compile while the checked queries of the rest do not match `.sqlx` yet.
+[features]
+default = ["app"]
+app = []
+
 [dependencies]
 actix-web = "4.9"
 actix-cors = "0.7"

@@ -30,9 +30,13 @@ default:
 # Check formatting and lints, server then client. Changes nothing.
 check: check-server check-client
 
-# The server's half of `check`: rustfmt, and clippy with warnings as errors.
+# The query data comes before clippy, which stops at a query that has none
+# without saying which recipe adds it.
+#
+# The server's half of `check`: rustfmt, server/.sqlx, and clippy with warnings as errors.
 check-server:
     cd server && cargo fmt --check
+    @{{ node }} client/tools/sqlx-data.mjs check
     cd server && cargo clippy --locked --all-targets -- -D warnings
 
 # The client's half of `check`: svelte-check, Prettier, ESLint.
@@ -44,6 +48,14 @@ check-client: _client-deps
 format: _client-deps
     cd server && cargo fmt
     cd client && npm run --silent format
+
+# After a change to a checked query (`query!` and its variants) or to the
+# schema. It makes an empty database of its own in a scratch folder, and reads
+# no other. Commit what it changes.
+#
+# Make server/.sqlx hold what the server's queries need, and nothing else.
+sqlx-refresh:
+    @{{ node }} client/tools/sqlx-data.mjs refresh
 
 # Run every test, server then client. Needs no network and no `server.env`.
 test: test-server test-client

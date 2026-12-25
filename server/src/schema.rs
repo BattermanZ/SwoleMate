@@ -254,7 +254,7 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
         r#"
         -- A plan gets a version, which grows by one on every save. Every plan
         -- that exists starts at 1.
-        -- Applied by `db::plan_save::migrate_plan_versions` (kept as a placeholder for versioning).
+        -- Applied by `plan_versions::migrate_plan_versions` (kept as a placeholder for versioning).
         SELECT 1;
         "#,
     ),
@@ -285,11 +285,18 @@ CREATE TABLE IF NOT EXISTS schema_version (
 );
 "#;
 
+/// Brings a database, an empty one included, to the current version.
+///
+/// `just sqlx-refresh` and `just check-server` run it to make the database the
+/// checked queries are checked against, so it runs before those queries can
+/// compile. No query here,
+/// or in a module this calls, is a checked one (`query!` and its variants), and
+/// no such module stands behind the `app` feature in `lib.rs`.
 pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::Error> {
     sqlx::query(SCHEMA_VERSION_TABLE).execute(pool).await?;
 
-    let has_version_table = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_version'"#
+    let has_version_table = sqlx::query_scalar::<_, i64>(
+        r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_version'"#,
     )
     .fetch_one(pool)
     .await?
@@ -298,15 +305,15 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
     let needs_schema_update = if !has_version_table {
         true
     } else {
-        sqlx::query_scalar!(r#"SELECT COUNT(*) FROM schema_version WHERE version = 1"#)
+        sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM schema_version WHERE version = 1"#)
             .fetch_one(pool)
             .await?
             == 0
     };
 
     if needs_schema_update {
-        let has_workouts = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workouts'"#
+        let has_workouts = sqlx::query_scalar::<_, i64>(
+            r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workouts'"#,
         )
         .fetch_one(pool)
         .await?
@@ -326,10 +333,10 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
     }
 
     for (version, update_sql) in SCHEMA_UPDATES {
-        let version_exists = sqlx::query_scalar!(
+        let version_exists = sqlx::query_scalar::<_, i64>(
             r#"SELECT COUNT(*) FROM schema_version WHERE version = ?"#,
-            *version
         )
+        .bind(*version)
         .fetch_one(pool)
         .await?
             > 0;
@@ -450,7 +457,7 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
 
             if *version == 19 {
                 // Records its own version, inside its transaction.
-                crate::db::plan_save::migrate_plan_versions(pool).await?;
+                crate::plan_versions::migrate_plan_versions(pool).await?;
                 continue;
             }
 
@@ -472,17 +479,18 @@ pub async fn setup_schema(pool: &sqlx::Pool<sqlx::Sqlite>) -> Result<(), sqlx::E
                 continue;
             }
 
-            let has_workouts_table = sqlx::query_scalar!(
-                r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workouts'"#
+            let has_workouts_table = sqlx::query_scalar::<_, i64>(
+                r#"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workouts'"#,
             )
             .fetch_one(pool)
             .await?
                 > 0;
 
             if has_workouts_table {
-                let workout_count = sqlx::query_scalar!(r#"SELECT COUNT(*) FROM workouts"#)
-                    .fetch_one(pool)
-                    .await?;
+                let workout_count =
+                    sqlx::query_scalar::<_, i64>(r#"SELECT COUNT(*) FROM workouts"#)
+                        .fetch_one(pool)
+                        .await?;
                 if workout_count > 0 {
                     backup::create_backup(backup::BackupType::Auto)
                         .await
