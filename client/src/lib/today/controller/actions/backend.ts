@@ -12,6 +12,7 @@ import {
 	refreshPendingSyncCount,
 	setOffline
 } from '../offline';
+import { restTimer } from '$lib/rest/restTimer.svelte';
 import type { TodayState } from '../state';
 import { getErrorMessage, isNetworkFailure } from '../utils';
 import { resetLocalSessionUi } from './shared';
@@ -80,6 +81,9 @@ export async function refreshFromBackend(state: TodayState) {
 				);
 			} else {
 				state.currentSession.set(null);
+				// Neither the server nor the device has a session: it was ended or
+				// deleted elsewhere, and its rest goes with it.
+				restTimer.end();
 				state.sessionNotes.set('');
 			}
 		}

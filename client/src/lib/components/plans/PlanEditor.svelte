@@ -57,7 +57,7 @@
 	import AddExercise from './AddExercise.svelte';
 	import DraftQuestion from './DraftQuestion.svelte';
 	import PlanEntry from './PlanEntry.svelte';
-	import PlanSheet from './PlanSheet.svelte';
+	import Sheet from '$lib/components/ui/Sheet.svelte';
 
 	/**
 	 * The one editor for a plan, new or saved. It works on a draft kept on the
@@ -1078,7 +1078,7 @@
 		oncancel={cancelQuestion}
 	/>
 {:else if confirming === 'discard' && draft}
-	<PlanSheet title="Discard this plan?" onclose={() => (confirming = null)}>
+	<Sheet title="Discard this plan?" onclose={() => (confirming = null)}>
 		<p>
 			{draft.saved ? 'Your changes to' : 'The unsaved plan'}
 			<b>{planName || 'without a name'}</b> will be gone for good.
@@ -1087,9 +1087,9 @@
 			<Btn variant="danger" onclick={leave}>Discard</Btn>
 			<Btn variant="primary" onclick={() => (confirming = null)}>Keep editing</Btn>
 		{/snippet}
-	</PlanSheet>
+	</Sheet>
 {:else if confirming === 'delete' && draft?.saved}
-	<PlanSheet title="Delete this plan?" onclose={() => (confirming = null)}>
+	<Sheet title="Delete this plan?" onclose={() => (confirming = null)}>
 		<p>
 			<b>{draft.saved.content.name}</b> will be gone for good{work
 				? ', with the changes you have not saved'
@@ -1099,7 +1099,7 @@
 			<Btn variant="danger" onclick={deletePlan}>Delete plan</Btn>
 			<Btn variant="primary" onclick={() => (confirming = null)}>Keep it</Btn>
 		{/snippet}
-	</PlanSheet>
+	</Sheet>
 {/if}
 
 <style>

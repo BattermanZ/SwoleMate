@@ -1,7 +1,8 @@
 //! Which rows are one exercise.
 //!
-//! `exercise_names` says when two names are the same exercise, and nothing is
-//! stored about it. A query that wants the rows of one exercise asks here for
+//! `exercise_names` says when two names are the same exercise. No row of what
+//! was logged stores it; only the rest times are kept under the key
+//! (`rest_times`). A query that wants the rows of one exercise asks here for
 //! the spellings the account has logged it under, and reads those:
 //!
 //! ```sql

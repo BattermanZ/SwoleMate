@@ -390,6 +390,29 @@ pub async fn get_exercise_types(
     Ok(HttpResponse::Ok().json(types))
 }
 
+/// The rest times the person has chosen, one per exercise.
+#[get("/api/exercises/rest-times")]
+pub async fn get_rest_times(
+    user: CurrentUser,
+    db: web::Data<Database>,
+) -> Result<HttpResponse, AppError> {
+    let rest_times = db.rest_times(user.0.id).await?;
+    Ok(HttpResponse::Ok().json(rest_times))
+}
+
+/// Keeps the rest time of an exercise and answers with the one that stands,
+/// which is another when a newer choice was already there.
+#[put("/api/exercises/rest-times")]
+pub async fn choose_rest_time(
+    user: CurrentUser,
+    db: web::Data<Database>,
+    req: web::Json<RestTimeRequest>,
+) -> Result<HttpResponse, AppError> {
+    req.validate().map_err(AppError::BadRequest)?;
+    let stands = db.choose_rest_time(user.0.id, &req.0).await?;
+    Ok(HttpResponse::Ok().json(stands))
+}
+
 #[derive(serde::Deserialize)]
 pub struct LastExerciseQuery {
     exclude_workout_id: Option<i64>,
@@ -754,6 +777,8 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(replace_sets)
         .service(write_logs)
         .service(get_exercise_types)
+        .service(get_rest_times)
+        .service(choose_rest_time)
         .service(get_last_exercise_data)
         .service(get_exercise_standing)
         .service(cancel_exercise)

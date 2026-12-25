@@ -59,8 +59,10 @@ async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> 
 		if (plainKey.startsWith('swolemate-cache:') || plainKey.includes(':swolemate-cache:')) {
 			return inUserScope(plainKey);
 		}
-		// Unsynced workout session records — hold logged sets not yet on the server.
-		if (plainKey.includes('offline.today.session.')) {
+		// Unsynced workout session records hold logged sets not yet on the server.
+		// The rest times hold choices not yet sent, and the countdown is part of
+		// the session.
+		if (plainKey.includes('offline.today.session.') || plainKey.includes('offline.today.rest')) {
 			if (preserveWorkoutSessions) return false;
 			return inUserScope(plainKey);
 		}

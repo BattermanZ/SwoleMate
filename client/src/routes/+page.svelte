@@ -1,12 +1,15 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
-	import { nameKey } from '$lib/exercises/names';
+	import { onMount, tick, untrack } from 'svelte';
+	import { unlockTimerChime } from '$lib/audio/timerChime';
+	import { nameKey, sameExercise } from '$lib/exercises/names';
+	import { restTimer } from '$lib/rest/restTimer.svelte';
+	import { chooseRestTime, restSecondsOf, restTimes } from '$lib/rest/restTimes';
 	import { plansToPickFrom } from '$lib/today/planStart';
 	import { readDemoModePreference } from '$lib/preferences/demoMode';
 	import { createTodayController } from '$lib/today/controller';
 	import { findLastTime } from '$lib/today/lastTime';
 	import { standingKey } from '$lib/today/standing';
-	import type { UiExercise } from '$lib/today/types';
+	import type { SetEntryPayload, UiExercise } from '$lib/today/types';
 	import type { WorkoutTemplate } from '$lib/types';
 	import { Btn, Card, Notice } from '$lib/components/ui';
 	import SessionStrip from '$lib/components/today/SessionStrip.svelte';
@@ -15,6 +18,7 @@
 	import PlanNext from '$lib/components/today/PlanNext.svelte';
 	import ExerciseComposer from '$lib/components/today/ExerciseComposer.svelte';
 	import PastSessions from '$lib/components/today/PastSessions.svelte';
+	import RestSheet from '$lib/components/today/RestSheet.svelte';
 	import EndSessionModal from '$lib/components/today/EndSessionModal.svelte';
 
 	const c = createTodayController();
@@ -96,6 +100,53 @@
 		}
 	});
 
+	/** The exercise whose rest time is being chosen. */
+	let choosingRestOf = $state<string | null>(null);
+
+	// The countdown goes with its session. Before one has been on the page there
+	// is nothing to go by: it is still loading, and `refreshFromBackend` says
+	// when there is none.
+	let sawSession = false;
+	$effect(() => {
+		if ($currentSession) sawSession = true;
+		else if (sawSession) untrack(() => restTimer.end());
+	});
+
+	/** The countdown goes with its exercise, once that is out of the session. */
+	async function removeExercise(ex: UiExercise) {
+		await c.removeExercise(ex.id);
+		if (!$currentSession?.exercises.some((other) => sameExercise(other.name, ex.name)))
+			restTimer.end(ex.name);
+	}
+
+	/** Logs a set and starts the rest after it, from the tap or from the end of the hold. */
+	async function logSet(ex: UiExercise, p: SetEntryPayload) {
+		const rest = restSecondsOf($restTimes, ex.name);
+		// Inside the tap, so that the chime may ring later without one. The set
+		// of a hold comes without a tap: the one that started it did this.
+		if (rest > 0 && !p.loggedAt) void unlockTimerChime();
+		const endThisRest = restTimer.start(
+			ex.name,
+			rest,
+			p.loggedAt ? new Date(p.loggedAt).getTime() : undefined
+		);
+		const logged = await c.addSet(
+			ex.id,
+			p.reps,
+			p.weight,
+			p.weightLeft,
+			p.weightRight,
+			p.durationSeconds,
+			p.loggedAt
+		);
+		if (!logged) endThisRest();
+	}
+
+	function chooseRest(exercise: string, seconds: number) {
+		void chooseRestTime(exercise, seconds);
+		restTimer.change(exercise, seconds);
+	}
+
 	async function openTemplatePicker() {
 		templatePickerOpen = true;
 		templateError = null;
@@ -118,8 +169,9 @@
 	}
 
 	/** What comes next takes the exercise's place at the top of the page. */
-	async function markDoneAndScroll(exerciseId: number) {
-		await c.markExerciseDone(exerciseId);
+	async function markDoneAndScroll(ex: UiExercise) {
+		restTimer.end(ex.name);
+		await c.markExerciseDone(ex.id);
 		await tick();
 		window.scrollTo?.({ top: 0, behavior: 'smooth' });
 	}
@@ -197,10 +249,12 @@
 		disabled={$loading}
 		lastTime={findLastTime(ex.name, $recentSessions, $lastTimeByExercise)}
 		standing={$standings[standingKey(sessionId, ex)]}
-		onDelete={() => c.removeExercise(ex.id)}
-		onMarkDone={() => markDoneAndScroll(ex.id)}
-		onAddSet={(p) =>
-			c.addSet(ex.id, p.reps, p.weight, p.weightLeft, p.weightRight, p.durationSeconds, p.loggedAt)}
+		onDelete={() => removeExercise(ex)}
+		onMarkDone={() => markDoneAndScroll(ex)}
+		restSeconds={restSecondsOf($restTimes, ex.name)}
+		onOpenRest={() => (choosingRestOf = ex.name)}
+		onStartHold={() => restTimer.end()}
+		onAddSet={(p) => logSet(ex, p)}
 		onUpdateSet={(setId, p) =>
 			c.updateSet(ex.id, setId, {
 				reps: p.reps,
@@ -256,6 +310,9 @@
 			planName={plan?.name}
 			disabled={$loading}
 			onEnd={c.openEndModal}
+			rest={restTimer.shown}
+			onAddRest={() => restTimer.addSeconds(15)}
+			onEndRest={() => restTimer.end()}
 		/>
 
 		<!-- The exercise comes first. On a computer it stands left, and the plan,
@@ -317,6 +374,16 @@
 		<PastSessions sessions={$recentSessions} />
 	{/if}
 </div>
+
+{#if choosingRestOf !== null}
+	{@const exercise = choosingRestOf}
+	<RestSheet
+		{exercise}
+		seconds={restSecondsOf($restTimes, exercise)}
+		onChoose={(seconds) => chooseRest(exercise, seconds)}
+		onclose={() => (choosingRestOf = null)}
+	/>
+{/if}
 
 <EndSessionModal
 	open={$endModalOpen}

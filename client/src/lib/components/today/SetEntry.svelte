@@ -15,10 +15,19 @@
 		form: NextSetForm;
 		onAddSet?: (payload: SetEntryPayload) => void;
 		onUpdateSet?: (setId: number, payload: SetEntryPayload) => void;
+		/** A hold starts to count down. */
+		onStartHold?: () => void;
 		/** Whether a hold is counting down, for the card to read. */
 		holding?: boolean;
 	}
-	let { exercise, form, onAddSet, onUpdateSet, holding = $bindable(false) }: Props = $props();
+	let {
+		exercise,
+		form,
+		onAddSet,
+		onUpdateSet,
+		onStartHold,
+		holding = $bindable(false)
+	}: Props = $props();
 
 	let tracksReps = $derived(exercise.tracksReps ?? true);
 	let tracksTime = $derived(exercise.tracksTime ?? false);
@@ -64,6 +73,7 @@
 	}
 
 	function startHold() {
+		onStartHold?.();
 		hold.start(form.durationSeconds, (seconds, endedAt) => {
 			form.logged();
 			onAddSet?.({ ...payload(seconds), loggedAt: endedAt.toISOString() });

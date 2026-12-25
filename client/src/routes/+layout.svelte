@@ -1,10 +1,12 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/auth';
 	import { logger } from '$lib/logger';
+	import { restTimer } from '$lib/rest/restTimer.svelte';
+	import { followRestTimes } from '$lib/rest/restTimes';
 	import { requestPersistentStorage } from '$lib/pwa/persistentStorage';
 	import { BottomNav, type NavItem } from '$lib/components/ui';
 	import ConfirmHost from '$lib/components/ui/ConfirmHost.svelte';
@@ -44,6 +46,17 @@
 			// and drop a must-change-password user on '/' (F-LOW-4).
 			void goto($authState.user?.must_change_password ? '/settings' : '/');
 		}
+	});
+
+	// The rest between two sets runs on every page, and belongs to the account:
+	// another one, or none, does not hear it.
+	let account = $derived($authState.user?.id ?? null);
+	$effect(() => {
+		void account;
+		return untrack(() => {
+			restTimer.resume();
+			return followRestTimes();
+		});
 	});
 
 	// Once the user is authenticated, show the changelog if the app has updated

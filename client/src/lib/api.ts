@@ -18,6 +18,7 @@ import type {
 	UpdateWorkoutTemplateRequest,
 	VolumeStats,
 	ProgressOverview,
+	RestTime,
 	SessionPlan,
 	WorkoutTemplate,
 	WorkoutTemplateDetail
@@ -438,6 +439,31 @@ export async function getExerciseStanding(
 	const response = await fetcher(
 		`${API_BASE}/api/exercises/standing/${encodeURIComponent(exerciseType)}${suffix}`,
 		withCredentials(undefined)
+	);
+	return handleResponse(response);
+}
+
+/** The rest times the person has chosen. An exercise that is not listed has none. */
+export async function getRestTimes(fetcher: Fetcher = fetch): Promise<RestTime[]> {
+	const response = await fetcher(
+		`${API_BASE}/api/exercises/rest-times`,
+		withCredentials(undefined)
+	);
+	return handleResponse(response);
+}
+
+/** Answers with the rest time that stands: another one when a newer choice was already there. */
+export async function chooseRestTime(
+	choice: { exercise_type: string; rest_seconds: number; chosen_at: string },
+	fetcher: Fetcher = fetch
+): Promise<RestTime> {
+	const response = await fetcher(
+		`${API_BASE}/api/exercises/rest-times`,
+		withCredentials({
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(choice)
+		})
 	);
 	return handleResponse(response);
 }

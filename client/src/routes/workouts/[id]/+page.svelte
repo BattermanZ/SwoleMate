@@ -6,6 +6,7 @@
 	import { Btn, Card, Badge, Chip, PageHero, SetPillList, Notice } from '$lib/components/ui';
 	import SessionDetailDesktop from '$lib/components/history/SessionDetailDesktop.svelte';
 	import { isDesktop, isDesktopView } from '$lib/stores/viewport';
+	import { restTimer } from '$lib/rest/restTimer.svelte';
 	import { isTrackingFieldsSetting } from '$lib/today/tracking';
 	import { sessionMinutes } from '$lib/sessions/facts';
 	import { planAddress } from '$lib/plans/address';
@@ -59,6 +60,8 @@
 		error = null;
 		try {
 			await cancelWorkout(workout.id);
+			// The rest between two sets goes with the session it belongs to.
+			if (workout.running) restTimer.end();
 			await goto('/workouts');
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to delete workout';
