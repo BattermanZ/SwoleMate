@@ -8,6 +8,9 @@ fn mcp_requests_map() -> &'static Mutex<HashMap<String, Vec<DateTime<Utc>>>> {
     MCP_REQUESTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Requests an account may make in a minute, unless the server is told otherwise.
+pub const REQUESTS_PER_MINUTE: usize = 60;
+
 /// The limits of the agent door. The server reads them once, when it starts: a
 /// variable that changes afterwards moves no limit.
 #[derive(Debug, Clone, Copy)]
@@ -29,7 +32,7 @@ impl McpLimits {
                 .max(1)
         };
         Self {
-            max_requests: per_minute("MCP_RATE_LIMIT_PER_MINUTE", 60),
+            max_requests: per_minute("MCP_RATE_LIMIT_PER_MINUTE", REQUESTS_PER_MINUTE),
             max_auth_attempts: per_minute("MCP_AUTH_RATE_LIMIT_PER_MINUTE", 120),
             window: Duration::minutes(1),
         }

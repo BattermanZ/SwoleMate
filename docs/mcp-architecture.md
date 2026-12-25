@@ -87,6 +87,13 @@ The initial implementation should be stateless:
 
 This is simpler to operate behind a reverse proxy and more robust across client products.
 
+### Limits of a request
+
+- 2 MiB, as for the web routes that take a plan, so that a call can carry the largest plan. A larger request gets a 413 with a JSON-RPC error (`request_too_large`), from the server and from nginx alike.
+- 60 calls in one list. A longer list gets a 400 with a JSON-RPC error (`too_many_calls`), and none of its calls runs. Every message of the list counts, also one that is no valid call. The rate limit of the account counts only the valid calls that ask for an answer.
+
+`server/src/mcp/request_limits.rs` holds both. The audit log keeps about 16 KiB of summary for a call at most, and 64 characters of the tool's name (`server/src/mcp/audit_summary.rs`).
+
 ## Authentication Model
 
 Remote MCP must use OAuth bearer tokens, not browser cookies.

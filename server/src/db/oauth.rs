@@ -63,6 +63,9 @@ fn parse_redirect_uris(raw: &str) -> Result<Vec<String>, AppError> {
         .map_err(|e| AppError::InternalError(format!("invalid stored redirect_uris json: {e}")))
 }
 
+/// Characters of a tool's name the audit log keeps.
+const MCP_TOOL_NAME_KEPT: usize = 64;
+
 impl Database {
     pub async fn create_oauth_client(
         &self,
@@ -683,6 +686,8 @@ impl Database {
         user_agent: Option<&str>,
     ) -> Result<(), AppError> {
         let pool = self.pool().await;
+        // The name is what the caller sent, whether or not a tool has it.
+        let tool_name: String = tool_name.chars().take(MCP_TOOL_NAME_KEPT).collect();
         let input_summary = input_summary_json.map(|value| value.to_string());
         sqlx::query(
             r#"

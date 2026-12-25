@@ -123,7 +123,8 @@ test('the preview sends the policy with a page, a file and the worker', async (t
 });
 
 test('nginx adds its headers in one place, and no location drops them', () => {
-	const settings = NGINX.replaceAll(/#.*$/gm, '');
+	// Without the texts between quotes, which may hold braces.
+	const settings = NGINX.replaceAll(/#.*$/gm, '').replaceAll(/'[^']*'/g, "''");
 	const locations = [...settings.matchAll(/location\s([^{]+)\{([^}]*)\}/g)].map(
 		([, address, body]) => ({ address: address.trim(), body })
 	);

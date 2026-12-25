@@ -1,6 +1,7 @@
 use crate::db::Database;
 use crate::errors::AppError;
-use crate::mcp::rate_limit;
+use crate::mcp::audit_summary::summarize_args;
+use crate::mcp::{rate_limit, request_limits};
 use crate::middleware::McpPrincipal;
 use crate::models::{
     CreateExerciseRequest, CreateSetRequest, CreateWorkoutRequest,
@@ -133,7 +134,12 @@ fn rpc_error(id: Option<Value>, code: i64, message: &str) -> Value {
     })
 }
 
-fn rpc_error_with_data(id: Option<Value>, code: i64, message: &str, data: Value) -> Value {
+pub(super) fn rpc_error_with_data(
+    id: Option<Value>,
+    code: i64,
+    message: &str,
+    data: Value,
+) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": id.unwrap_or(Value::Null),
@@ -559,38 +565,6 @@ fn tool_success(payload: Value) -> Value {
     })
 }
 
-fn summarize_args(args: &Value) -> Value {
-    match args {
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(key, value)| (key.clone(), summarize_audit_value(value)))
-                .collect(),
-        ),
-        _ => json!({}),
-    }
-}
-
-fn summarize_audit_value(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(nested_key, nested_value)| {
-                    (nested_key.clone(), summarize_audit_value(nested_value))
-                })
-                .collect(),
-        ),
-        Value::Array(items) => json!({
-            "count": items.len(),
-            "items": items.iter().take(3).map(summarize_audit_value).collect::<Vec<_>>(),
-        }),
-        Value::String(text) => json!({
-            "type": "string",
-            "length": text.chars().count(),
-        }),
-        Value::Number(_) | Value::Bool(_) | Value::Null => value.clone(),
-    }
-}
-
 /// A tool call that failed: the error's number and name, its code, a line of
 /// detail, and for a plan that was not saved what the web route answers with
 /// too, under the same name.
@@ -806,7 +780,7 @@ pub async fn handle_mcp(
     req: HttpRequest,
     principal: McpPrincipal,
     db: web::Data<Database>,
-    body: web::Bytes,
+    body: Result<web::Bytes, actix_web::Error>,
 ) -> HttpResponse {
     if !origin_is_allowed(&req) {
         return HttpResponse::Forbidden().json(rpc_error(None, -32001, "Forbidden"));
@@ -818,6 +792,10 @@ pub async fn handle_mcp(
         return HttpResponse::NotAcceptable().json(rpc_error(None, -32600, "Invalid Request"));
     }
 
+    let body = match body {
+        Ok(body) => body,
+        Err(error) => return request_limits::unread_body(error),
+    };
     let payload: Value = match serde_json::from_slice(&body) {
         Ok(payload) => payload,
         Err(_) => {
@@ -829,6 +807,10 @@ pub async fn handle_mcp(
         Value::Array(items) => {
             if items.is_empty() {
                 return HttpResponse::Ok().json(rpc_error(None, -32600, "Invalid Request"));
+            }
+
+            if let Some(refusal) = request_limits::too_many_calls(&items) {
+                return refusal;
             }
 
             let mut responses = Vec::new();
@@ -1314,7 +1296,9 @@ async fn call_tool(
 }
 
 pub fn config(cfg: &mut web::ServiceConfig) {
-    cfg.service(handle_mcp).service(handle_mcp_get);
+    cfg.app_data(request_limits::body_limit())
+        .service(handle_mcp)
+        .service(handle_mcp_get);
 }
 
 #[get("/mcp")]
