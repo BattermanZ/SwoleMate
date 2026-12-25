@@ -3,6 +3,13 @@ name = "swolemate-server"
 version = "3.3.0"
 edition = "2021"
 
+# `app` is the whole server, and always on. `just sqlx-refresh` alone builds
+# without it: what is left is the schema setup and what the setup calls, which
+# compiles while the checked queries of the rest do not match `.sqlx` yet.
+[features]
+default = ["app"]
+app = []
+
 [dependencies]
 actix-web = "4.9"
 actix-cors = "0.7"
