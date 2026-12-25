@@ -249,7 +249,8 @@ describe('today controller sync actions', () => {
 		expect(setIntervalSpy).toHaveBeenCalledTimes(1);
 
 		listeners.get('online')?.(new Event('online'));
-		await vi.waitFor(() => expect(sessionMocks.listOfflineSessions).toHaveBeenCalled());
+		// At once: the timers are stand-ins here, so nothing could wait for it.
+		expect(sessionMocks.listOfflineSessions).toHaveBeenCalled();
 
 		listeners.get('offline')?.(new Event('offline'));
 		expect(offlineMocks.setOffline).toHaveBeenCalled();

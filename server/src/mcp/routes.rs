@@ -899,7 +899,7 @@ async fn handle_mcp_message(
     // multiply their budget by minting extra personal MCP tokens (or OAuth clients),
     // each producing a distinct bucket — defeating the per-account throttle (B-MED-5).
     let rate_limit_key = format!("user:{}", principal.user_id);
-    if !rate_limit::admit_request(&rate_limit_key, now) {
+    if !rate_limit::admit_request(&principal.limits, &rate_limit_key, now) {
         let name = if rpc.method == "tools/call" {
             rpc.params
                 .get("name")

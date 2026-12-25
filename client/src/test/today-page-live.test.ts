@@ -124,7 +124,7 @@ describe('the live session', () => {
 		expect(strip().getByText('Full body A')).toBeInTheDocument();
 		expect(strip().getByTestId('session-clock')).toHaveTextContent(/^\d+:\d\d(:\d\d)?$/);
 		expect(strip().getByRole('button', { name: 'End session' })).toBeInTheDocument();
-	}, 15_000);
+	});
 
 	it('shows the exercise in progress first, then the rest of the plan and what is done', async () => {
 		running(
@@ -149,7 +149,7 @@ describe('the live session', () => {
 		expect(plan.getByRole('button', { name: 'Next · Hip abduction' })).toBeInTheDocument();
 		expect(plan.getByRole('button', { name: '+ Plank' })).toBeInTheDocument();
 		expect(screen.getByText('Done this session')).toBeInTheDocument();
-	}, 15_000);
+	});
 
 	it('lists the finished exercises with the one finished last on top', async () => {
 		running([
@@ -165,7 +165,7 @@ describe('the live session', () => {
 			el.textContent?.replace('Done', '').trim()
 		);
 		expect(names).toEqual(['Leg press', 'Plank', 'Seated row']);
-	}, 15_000);
+	});
 
 	it('puts the next exercise of the plan first when none is open', async () => {
 		running([exercise(90, 'Leg press', true, [[10, 85]])], fullBody);
@@ -179,7 +179,7 @@ describe('the live session', () => {
 			(el) => el.className.split(' ')[0]
 		);
 		expect(order).toEqual(['strip', 'plan-next', 'composer']);
-	}, 15_000);
+	});
 
 	it('names no plan for a session started without one', async () => {
 		running([exercise(91, 'Seated row', false, [])]);
@@ -188,7 +188,7 @@ describe('the live session', () => {
 
 		await waitFor(() => expect(counts()).toBe('0 of 1 exercise · 0 sets'));
 		expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
-	}, 15_000);
+	});
 
 	it('asks the server where the open exercise stands, and shows the line', async () => {
 		running([exercise(91, 'Seated row', false, [])], fullBody);
@@ -202,7 +202,7 @@ describe('the live session', () => {
 			excludeWorkoutId: 9,
 			tracks: 'reps,weight'
 		});
-	}, 15_000);
+	});
 
 	it('counts a set logged with no connection at once', async () => {
 		running([exercise(91, 'Seated row', false, [[12, 30]])], fullBody);
@@ -217,7 +217,7 @@ describe('the live session', () => {
 		await waitFor(() => expect(counts()).toBe('0 of 4 exercises · 2 sets'));
 		expect(await screen.findByRole('button', { name: '▶ Log set 3' })).toBeInTheDocument();
 		expect(screen.getByText('2 sets done')).toBeInTheDocument();
-	}, 15_000);
+	});
 
 	it('ends the session from the strip, through the same dialog as before', async () => {
 		running([exercise(91, 'Seated row', false, [[12, 30]])], fullBody);
@@ -233,7 +233,7 @@ describe('the live session', () => {
 
 		await waitFor(() => expect(endWorkout).toHaveBeenCalledTimes(1));
 		expect(vi.mocked(endWorkout).mock.calls[0]?.[0]).toBe(9);
-	}, 15_000);
+	});
 
 	it('cancels a session with nothing logged', async () => {
 		running([]);
@@ -246,5 +246,5 @@ describe('the live session', () => {
 
 		await waitFor(() => expect(cancelWorkout).toHaveBeenCalledWith(9));
 		expect(await screen.findByRole('button', { name: '▶ Start session' })).toBeInTheDocument();
-	}, 15_000);
+	});
 });

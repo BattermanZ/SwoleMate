@@ -460,6 +460,7 @@ async fn main() -> std::io::Result<()> {
         .unwrap_or(512 * 1024);
 
     let concurrency = middleware::ApiConcurrency::from_env();
+    let mcp_limits = mcp::rate_limit::McpLimits::from_env();
 
     let auto_close_inactivity_minutes = session_rules::inactivity_limit_minutes();
     let auto_close_poll_seconds = env::var("AUTO_CLOSE_POLL_SECONDS")
@@ -539,6 +540,7 @@ async fn main() -> std::io::Result<()> {
                     .wrap(middleware::McpBearerAuth::new(
                         database.clone(),
                         oauth_cfg.protected_resource_endpoint.clone(),
+                        mcp_limits,
                     ))
                     .configure(mcp::routes::config),
             )

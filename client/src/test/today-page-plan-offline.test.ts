@@ -112,7 +112,7 @@ describe('Today with no connection', () => {
 			'Dips'
 		]);
 		expect(record?.session.exercises).toEqual([]);
-	}, 15_000);
+	});
 
 	it('says so when this device holds no plan', async () => {
 		render(TodayPage);
@@ -125,5 +125,5 @@ describe('Today with no connection', () => {
 				'No plans on this device yet. They load the next time Today opens with a connection.'
 			)
 		).toBeInTheDocument();
-	}, 15_000);
+	});
 });

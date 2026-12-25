@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { ROOT } from './common.mjs';
-import { runTool, temporaryFolder } from './stand-in.mjs';
+import { PROGRAM_LIMIT_MS, runTool, temporaryFolder } from './stand-in.mjs';
 
 /**
  * A program with one test file, `tests/api.rs`, as the server and some of its
@@ -26,7 +26,8 @@ function project(folder, name, testName = 'api') {
 function build(folder, env, ...flags) {
 	execFileSync('cargo', ['build', '--all-targets', '--offline', '--quiet', ...flags], {
 		cwd: folder,
-		env: { ...process.env, ...env }
+		env: { ...process.env, ...env },
+		timeout: PROGRAM_LIMIT_MS
 	});
 }
 
@@ -81,7 +82,7 @@ test('every program and test file of the real server is named after it', () => {
 	const about = execFileSync(
 		'cargo',
 		['metadata', '--no-deps', '--offline', '--format-version', '1'],
-		{ cwd: path.join(ROOT, 'server'), encoding: 'utf8' }
+		{ cwd: path.join(ROOT, 'server'), encoding: 'utf8', timeout: PROGRAM_LIMIT_MS }
 	);
 	for (const { name } of JSON.parse(about).packages[0].targets) {
 		assert.match(name, /^swolemate[-_]server/, `name ${name} in server/Cargo.toml`);

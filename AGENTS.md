@@ -72,6 +72,8 @@ While working, run only the test the change touches: `just test-server <part of 
 
 **Time limit of the suite.** 5 minutes for the server and 3 minutes for the client, compiling left out. On 24 December 2026 the server's half took 1 min 12 s and the client's 2 min 15 s, with no network and other work on the machine (load 4.5 at the start, 6.8 at the end, on 4 cores). At a load of 10 to 12 the server's half took 4 min 43 s. A ticket that takes the suite past the limit says why in its closing comment, or brings it back under.
 
+**A test gives the same result however busy the machine is.** It waits for what it needs to happen, and never counts on a sleep being long enough for it. A setting of the whole process that a test changes is held under the lock of its file, and that lock is the last thing it lets go of, once the setting is back. A client test that never ends fails after 2 minutes, and a wait inside one after 30 s (`client/vite.config.ts`, `client/src/test/setup.ts`): do not give a test a shorter limit of its own. Wait with the testing library's `waitFor`, since `vi.waitFor` gives up after 1 s. A test of the tools fails after 5 minutes (`justfile`), and every program it starts gets the shorter `PROGRAM_LIMIT_MS` of `client/tools/stand-in.mjs`, because the runner cannot stop a test that waits for one.
+
 A change to Markdown under `docs/`, to `README.md` or to `prototype/` is documentation: it runs no suite and no live acceptance.
 
 ## Live acceptance

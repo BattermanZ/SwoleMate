@@ -7,6 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+/**
+ * How long a program a test starts may run, under the 5 minutes a test gets
+ * (`justfile`). The runner cannot stop a test that waits for a program without
+ * letting go, and would leave the program running after any other.
+ */
+export const PROGRAM_LIMIT_MS = 240_000;
+
 /** A temporary folder, removed when the test ends. */
 export function temporaryFolder(t) {
 	const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'swolemate-tools-'));
@@ -48,7 +55,7 @@ export function runTool(name, args, env = {}) {
 		const child = spawn(
 			process.execPath,
 			['--disable-warning=ExperimentalWarning', path.join(import.meta.dirname, name), ...args],
-			{ env: { ...process.env, ...env } }
+			{ env: { ...process.env, ...env }, timeout: PROGRAM_LIMIT_MS }
 		);
 		let stdout = '';
 		let stderr = '';

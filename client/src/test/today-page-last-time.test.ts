@@ -83,9 +83,8 @@ function serve(finished: Workout[]) {
 }
 
 const showsWeight = (weight: string) =>
-	waitFor(
-		() => expect(screen.getByRole('button', { name: 'Edit Weight' })).toHaveTextContent(weight),
-		{ timeout: 4000 }
+	waitFor(() =>
+		expect(screen.getByRole('button', { name: 'Edit Weight' })).toHaveTextContent(weight)
 	);
 
 describe('the Today page, opened on a device that was away for a while', () => {
@@ -103,7 +102,7 @@ describe('the Today page, opened on a device that was away for a while', () => {
 
 		await showsWeight('60');
 		expect(screen.getByRole('button', { name: 'Edit Reps' })).toHaveTextContent('6');
-	}, 15_000);
+	});
 
 	it('asks for last time when the newest sessions do not hold the exercise', async () => {
 		const { workout: session, exercises } = workout(3, '2026-01-07', { reps: 5, weight: 70 });
@@ -119,5 +118,5 @@ describe('the Today page, opened on a device that was away for a while', () => {
 		release();
 
 		await showsWeight('70');
-	}, 15_000);
+	});
 });

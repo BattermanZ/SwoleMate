@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -32,7 +33,7 @@ describe('logout clears what the device kept of the plans (audit #6)', () => {
 
 		await auth.logout(vi.fn(async () => jsonResponse({ status: 'ok' })) as unknown as typeof fetch);
 
-		await vi.waitFor(async () => expect(await kvGet('u1:offline.today.plans')).toBeNull());
+		await waitFor(async () => expect(await kvGet('u1:offline.today.plans')).toBeNull());
 		expect(await kvGet('u1:today.plannedTemplate')).toBeNull();
 		vi.doUnmock('$app/environment');
 		vi.unstubAllGlobals();

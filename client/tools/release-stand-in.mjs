@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before } from 'node:test';
-import { temporaryFolder } from './stand-in.mjs';
+import { PROGRAM_LIMIT_MS, temporaryFolder } from './stand-in.mjs';
 
 const TOOLS = [
 	'common.mjs',
@@ -141,14 +141,19 @@ function projectIn(folder) {
 			const { status, stdout, stderr } = spawnSync('git', args, {
 				cwd: root,
 				env,
-				encoding: 'utf8'
+				encoding: 'utf8',
+				timeout: PROGRAM_LIMIT_MS
 			});
 			if (status !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`);
 			return stdout.trim();
 		},
 		/** What a bare repository answers. Nothing when it has no such thing. */
 		at: (bare, ...args) =>
-			spawnSync('git', ['--git-dir', bare, ...args], { env, encoding: 'utf8' }).stdout.trim(),
+			spawnSync('git', ['--git-dir', bare, ...args], {
+				env,
+				encoding: 'utf8',
+				timeout: PROGRAM_LIMIT_MS
+			}).stdout.trim(),
 		write: (file, text) => {
 			fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
 			fs.writeFileSync(path.join(root, file), text);
@@ -193,7 +198,7 @@ function projectIn(folder) {
 			const { status, stdout, stderr } = spawnSync(
 				process.execPath,
 				['--disable-warning=ExperimentalWarning', `client/tools/release-${command}.mjs`, ...args],
-				{ cwd: root, env: { ...env, ...extra }, encoding: 'utf8' }
+				{ cwd: root, env: { ...env, ...extra }, encoding: 'utf8', timeout: PROGRAM_LIMIT_MS }
 			);
 			return { code: status, stdout, stderr };
 		}

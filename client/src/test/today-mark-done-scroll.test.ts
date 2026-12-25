@@ -59,5 +59,5 @@ describe('marking an exercise done', () => {
 		// The exercise is a short card among the done ones by then.
 		expect(screen.getByText('Done this session')).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: '✓ Mark done' })).toBeNull();
-	}, 15_000);
+	});
 });

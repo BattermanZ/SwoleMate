@@ -502,6 +502,7 @@ Extend backend configuration with:
 - `OAUTH_DEFAULT_SCOPES`
 - `OAUTH_ALLOW_DYNAMIC_CLIENT_REGISTRATION`
 - `MCP_RATE_LIMIT_PER_MINUTE`
+- `MCP_AUTH_RATE_LIMIT_PER_MINUTE`
 
 Suggested version 1 defaults:
 

@@ -52,15 +52,21 @@ test: test-server test-client
 test-server name="":
     cd server && cargo test --locked {{ if name == "" { "" } else { quote(name) } }}
 
+# The limit only stops a tool's test that never ends: 5 minutes, because some
+# build an app and drive a browser. Without the forced exit such a test fails
+# and its open handles still keep the run going. The app's own tests have their
+# limits in client/vite.config.ts.
+#
 # The client's tests, then those of the tools. A file under client/ after it runs only that.
 test-client name="": _client-deps
     #!/usr/bin/env bash
     set -euo pipefail
     cd client
     name={{ quote(name) }}
+    tools() { {{ node }} --test --test-timeout=300000 --test-force-exit "$1"; }
     case "$name" in
-        "") npx --no-install vitest run && {{ node }} --test 'tools/*.test.mjs' ;;
-        tools/*) {{ node }} --test "$name" ;;
+        "") npx --no-install vitest run && tools 'tools/*.test.mjs' ;;
+        tools/*) tools "$name" ;;
         *) npx --no-install vitest run "$name" ;;
     esac
 
