@@ -315,6 +315,9 @@ fn push_day_copy(plan_id: Value) -> Value {
 /// The limits on the length of a text. After the macros above, which it uses.
 mod text_limits;
 
+/// What one request to the agent door may hold.
+mod door_requests;
+
 /// Today's picker and the Plans page send the same request. The session holds
 /// the plan, and no exercise exists before the person gets to it.
 #[actix_web::test]
