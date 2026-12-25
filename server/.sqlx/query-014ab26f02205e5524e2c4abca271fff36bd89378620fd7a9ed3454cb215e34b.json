@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT \n                strftime('%Y-%m', w.start_time) as month,\n                SUM(\n                    s.reps * (\n                        CASE\n                            WHEN e.per_side_weight = 1 THEN\n                                CASE\n                                    WHEN e.split_weight = 1 AND s.weight_left IS NOT NULL AND s.weight_right IS NOT NULL\n                                        THEN (s.weight_left + s.weight_right)\n                                    ELSE (s.weight * 2)\n                                END\n                            ELSE s.weight\n                        END\n                    )\n                ) as \"total_volume?: f64\",\n                MAX(\n                    CASE\n                        WHEN e.per_side_weight = 1 THEN\n                            CASE\n                                WHEN e.split_weight = 1 AND s.weight_left IS NOT NULL AND s.weight_right IS NOT NULL\n                                    THEN (s.weight_left + s.weight_right)\n                                ELSE (s.weight * 2)\n                            END\n                        ELSE s.weight\n                    END\n                ) as \"max_weight?: f64\",\n                SUM(s.reps) as total_reps,\n                COUNT(*) as total_sets\n            FROM exercises e\n            JOIN sets s ON e.id = s.exercise_id\n            JOIN workouts w ON w.id = e.workout_id\n            WHERE e.user_id = ?\n              AND e.exercise_type IN (SELECT value FROM json_each(?))\n            GROUP BY strftime('%Y-%m', w.start_time)\n            ORDER BY month ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "month",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "total_volume?: f64",
+        "ordinal": 1,
+        "type_info": "Float"
+      },
+      {
+        "name": "max_weight?: f64",
+        "ordinal": 2,
+        "type_info": "Integer"
+      },
+      {
+        "name": "total_reps",
+        "ordinal": 3,
+        "type_info": "Integer"
+      },
+      {
+        "name": "total_sets",
+        "ordinal": 4,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "014ab26f02205e5524e2c4abca271fff36bd89378620fd7a9ed3454cb215e34b"
+}

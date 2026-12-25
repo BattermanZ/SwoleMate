@@ -7,7 +7,11 @@ import { restTimer } from '$lib/rest/restTimer.svelte';
 import type { WorkoutWithExercises } from '$lib/types';
 import SessionPage from '../routes/workouts/[id]/+page.svelte';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => undefined) }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => undefined),
+	invalidateAll: vi.fn()
+}));
+vi.mock('$app/state', () => ({ navigating: { to: null } }));
 vi.mock('$lib/api', () => ({
 	cancelWorkout: vi.fn(async () => undefined),
 	createWorkoutTemplateFromWorkout: vi.fn()
@@ -19,7 +23,7 @@ vi.mock('$lib/stores/confirm', () => ({
 
 const START = '2026-12-24T09:18:00.000Z';
 
-function session(running: boolean): WorkoutWithExercises {
+function session(running: boolean): WorkoutWithExercises & { id: number } {
 	return {
 		id: 9,
 		date: START,
@@ -34,9 +38,12 @@ function session(running: boolean): WorkoutWithExercises {
 }
 
 async function remove(running: boolean) {
-	render(SessionPage, { data: { workout: session(running), error: null } });
+	render(SessionPage, { data: { id: 9, session: session(running), state: 'found' } });
 	await fireEvent.click((await screen.findAllByRole('button', { name: /Delete/ }))[0]!);
-	await waitFor(() => expect(goto).toHaveBeenCalled());
+	// The list is loaded again without the session, and Back does not lead to it.
+	await waitFor(() =>
+		expect(goto).toHaveBeenCalledWith('/workouts', { replaceState: true, invalidateAll: true })
+	);
 	expect(cancelWorkout).toHaveBeenCalledWith(9);
 }
 

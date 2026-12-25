@@ -96,8 +96,8 @@ pub async fn get_workouts(
     user: CurrentUser,
     db: web::Data<Database>,
 ) -> Result<HttpResponse, AppError> {
-    let workouts = workouts::list_workouts(db.get_ref(), user.0.id).await?;
-    Ok(HttpResponse::Ok().json(workouts))
+    let sessions = workouts::list_sessions(db.get_ref(), user.0.id).await?;
+    Ok(HttpResponse::Ok().json(sessions))
 }
 
 #[get("/api/templates")]

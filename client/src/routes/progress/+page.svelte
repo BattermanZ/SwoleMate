@@ -5,6 +5,7 @@
 	import ProgressHeading from '$lib/components/progress/ProgressHeading.svelte';
 	import SessionsPerMonth from '$lib/components/progress/SessionsPerMonth.svelte';
 	import TrainingCalendar from '$lib/components/progress/TrainingCalendar.svelte';
+	import LoadFailure from '$lib/components/shell/LoadFailure.svelte';
 	import PageMessage from '$lib/components/shell/PageMessage.svelte';
 	import { Btn, Card, PageHero, SegmentedTabs } from '$lib/components/ui';
 	import { progressFigures } from '$lib/progress/figures';
@@ -90,18 +91,7 @@
 	</div>
 {:else}
 	<PageMessage kicker="► Progress" heading="Progress">
-		{#if reload.loading}
-			<p>Loading…</p>
-		{:else}
-			<p role="alert">
-				<b>This page could not be loaded.</b> Check the connection, then try again.
-			</p>
-		{/if}
-		{#snippet actions()}
-			<Btn variant="primary" size="sm" disabled={reload.asked} onclick={reload.tryAgain}>
-				Try again
-			</Btn>
-		{/snippet}
+		<LoadFailure what="This page" {reload} />
 	</PageMessage>
 {/if}
 

@@ -5,6 +5,12 @@ const OLD_MS = 2000;
 const MOMENT_MS = 50;
 
 /**
+ * The round that is out. A page and the layout around it join in one: a second
+ * `invalidateAll` takes the place of the first, which then ends with no answer.
+ */
+let asking: Promise<void> | null = null;
+
+/**
  * For a page that asks again: "Try again" after a failure its `load` returned
  * instead of throwing it, and once by itself when its answer is old.
  *
@@ -19,16 +25,20 @@ const MOMENT_MS = 50;
  */
 export function reloading(answeredAt: () => number | undefined) {
 	let asked = $state(false);
+	/** The answer that stood when asking again was over. It is not asked about by itself a second time. */
+	let settled = $state<number>();
 	const old = $derived.by(() => {
 		const at = answeredAt();
-		return at !== undefined && Date.now() - at > OLD_MS;
+		return at !== undefined && at !== settled && Date.now() - at > OLD_MS;
 	});
 
 	async function tryAgain() {
 		asked = true;
 		try {
-			await invalidateAll();
+			await (asking ??= invalidateAll());
 		} finally {
+			asking = null;
+			settled = answeredAt();
 			asked = false;
 		}
 	}

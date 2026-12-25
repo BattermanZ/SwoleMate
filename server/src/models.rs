@@ -274,6 +274,26 @@ pub struct WorkoutTemplateDetail {
     pub exercises: Vec<WorkoutTemplateExercise>,
 }
 
+/// What was done in a session, in words: what the search of History looks in
+/// beside the session's own note and its date.
+#[derive(Debug, Serialize, Clone, Default)]
+pub struct SessionContents {
+    /// Of the plan the session was started from, as it was at the start.
+    pub plan_name: Option<String>,
+    /// In the order of the session. An exercise done twice is named twice.
+    pub exercise_names: Vec<String>,
+    pub exercise_notes: Vec<String>,
+}
+
+/// A session as the list of sessions gives it.
+#[derive(Debug, Serialize, Clone)]
+pub struct ListedSession {
+    #[serde(flatten)]
+    pub workout: Workout,
+    #[serde(flatten)]
+    pub contents: SessionContents,
+}
+
 /// The plan a session was started from, as it was at the start. Nothing done
 /// to the plan afterwards changes it.
 #[derive(Debug, Serialize, Clone)]

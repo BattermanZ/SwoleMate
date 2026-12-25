@@ -1,6 +1,7 @@
 <script lang="ts">
 	import BestSetChart from '$lib/components/exercise/BestSetChart.svelte';
 	import ExerciseSessions from '$lib/components/exercise/ExerciseSessions.svelte';
+	import LoadFailure from '$lib/components/shell/LoadFailure.svelte';
 	import PageMessage from '$lib/components/shell/PageMessage.svelte';
 	import { Btn, Card, MetricTile, PageHero } from '$lib/components/ui';
 	import { CHART_SESSIONS } from '$lib/exercises/bestSetLine';
@@ -95,19 +96,9 @@
 	</PageMessage>
 {:else if data.state === 'failed'}
 	<PageMessage kicker="► Exercise" heading="Exercise">
-		{#if reload.loading}
-			<p>Loading…</p>
-		{:else}
-			<p role="alert">
-				<b>This page could not be loaded.</b> Check the connection, then try again.
-			</p>
-		{/if}
-		{#snippet actions()}
-			<Btn variant="primary" size="sm" disabled={reload.asked} onclick={reload.tryAgain}
-				>Try again</Btn
-			>
+		<LoadFailure what="This page" {reload}>
 			<Btn variant="soft" size="sm" href="/progress">Back to Progress</Btn>
-		{/snippet}
+		</LoadFailure>
 	</PageMessage>
 {:else}
 	<PageMessage kicker="► Exercise" heading="No such exercise.">

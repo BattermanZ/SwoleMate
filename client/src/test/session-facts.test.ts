@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	byMinutes,
+	lengthText,
 	sessionCounts,
 	sessionIsRunning,
 	sessionMinutes,
@@ -55,6 +56,14 @@ describe('session facts', () => {
 		expect(sessionIsRunning(autoClosedEmpty)).toBe(false);
 		expect(sessionIsRunning(running)).toBe(true);
 		expect(sessionIsRunning(endedByHand)).toBe(false);
+	});
+
+	it('its length reads in words, also when it has none', () => {
+		expect([endedByHand, autoClosedEmpty, running].map(lengthText)).toEqual([
+			'40 min',
+			'no length',
+			'still running'
+		]);
 	});
 
 	it('only an ended session with a length counts, and only it has minutes', () => {

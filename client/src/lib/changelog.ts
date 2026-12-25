@@ -42,12 +42,19 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'Plans has a new editor, the same for a new plan and an existing one. Each exercise is one line that opens when you tap it. Drag the handle or use the arrows to change the order.',
 			'A plan you are writing is kept on your phone until you save or discard it. It is still there after a reload, a closed browser or a lost connection.',
 			'The list of plans says how many exercises each one has, and how often and when you last used it.',
-			'"Save as template" on a session in History is now "Save as plan", and opens the new plan in the editor.'
+			'"Save as template" on a session in History is now "Save as plan", and opens the new plan in the editor.',
+			'History starts with your sessions, month by month. The three tiles became one line, and the date range, how it felt and the sort order sit behind one "Filters" button that says how many are on.',
+			'The search in History also looks in the names of your exercises, the notes on them and the names of your plans. A session started from a plan shows the name of the plan.',
+			'In a session, tap the name of an exercise to open its page.',
+			'"Edit times" on a session corrects when it started and ended. Every figure follows. On a session the app closed by itself, the text says where it ends and why.'
 		],
 		fixes: [
 			'A plan that cannot be saved says why, next to the field: which exercise, and what is missing. A plan needs at least one exercise, and "per side" needs weight. A half-filled setting is no longer dropped without a word.',
 			'A plan you have open in two places is no longer overwritten by the older one. The second save is held back and says the plan was changed. You choose whether to save yours over it.',
 			'The star on a set now marks a real best: the heaviest set, then the most reps at that weight, or the longest hold. It used to follow an estimate, which could star a lighter set.',
+			'"Last time" follows a session whose times you changed: it shows the session that was the latest, not the one you logged the latest.',
+			'"Last 30 days" in the filters of History starts at the same moment as the figure at the top, and a custom range keeps the last hour of the day the clock goes back.',
+			'History says so when it cannot load, with "Try again", where it used to say that you had no workouts. After a short loss of connection it loads by itself, and it no longer opens without the session you just ended.',
 			'"Last time" no longer shows a session where you added the exercise and logged nothing. It shows the last one where you did a set.',
 			'"Bench press" and "bench Press" are one exercise everywhere. Names that differ only by capitals, or by a space at the end, no longer split your history.',
 			'Starting from the Plans page no longer creates every exercise at once. An exercise you skip leaves nothing behind in History or Progress.',

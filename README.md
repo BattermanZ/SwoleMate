@@ -24,7 +24,7 @@ SwoleMate is built for the gym floor, not for filling in a spreadsheet afterward
 
 - Phone-first session logging: exercises, sets, timed sets with countdown timers, a rest timer that starts by itself, notes, per-side weights, optional equipment settings.
 - Plans: ordered lists of exercises you can start a session from and log through one exercise at a time.
-- History with full session detail, including editable start/end times, notes, and rating.
+- History with a search over your notes, exercises and plans, and full session detail with editable start and end times.
 - Progress: every exercise with its trend (up, holding or down), its own page with a chart and every session, a training calendar, the last 30 days against the 30 before, and your newest bests.
 - Optional offline logging on the Today page (local-first queue that syncs once you're back online).
 - Automatic weekly backups with a retention policy, plus admin-triggered manual backups and restore.
@@ -213,7 +213,7 @@ Usually a Secure-cookie mismatch: `APP_ENV=production` marks the session cookie 
 The distroless server image runs as a fixed non-root user and cannot `chown` volumes itself. If `./database` or `./backups` on the host are owned by a different UID, either `chown` them to match, or set `user: "1000:1000"` (or your host UID) in the compose file.
 
 **A session I forgot to end shows a strange duration**
-The server auto-closes inactive sessions after `AUTO_CLOSE_INACTIVITY_MINUTES` (default 30). It ends the session at the last thing you logged (a set, or an exercise you added), so a session you walked away from early looks shorter than the time you spent at the gym. "End session" tapped more than that limit after the last thing logged ends the session there as well. Auto-closed sessions are flagged in History. No screen edits a session's times: the agent door's `update_workout_times` does. A session closed with nothing logged has no length, and is left out of the session count and the average length. If you log again within two hours of the last thing logged, from a page that still shows the session, it carries on.
+The server auto-closes inactive sessions after `AUTO_CLOSE_INACTIVITY_MINUTES` (default 30). It ends the session at the last thing you logged (a set, or an exercise you added), so a session you walked away from early looks shorter than the time you spent at the gym. "End session" tapped more than that limit after the last thing logged ends the session there as well. Auto-closed sessions are flagged in History. "Edit times" on the session in History corrects its start and end, and an agent can do so through the agent door's `update_workout_times`. A session closed with nothing logged has no length, and is left out of the session count and the average length. If you log again within two hours of the last thing logged, from a page that still shows the session, it carries on.
 
 ## Project structure
 
