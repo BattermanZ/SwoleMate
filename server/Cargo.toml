@@ -70,6 +70,10 @@ path = "tests/plan_save.rs"
 name = "swolemate_server_rest_times"
 path = "tests/rest_times.rs"
 
+[[test]]
+name = "swolemate_server_first_start"
+path = "tests/first_start.rs"
+
 # Password hashing is made to be slow, and without optimisation it is slower
 # still: it took most of the test suite's time. This touches development and
 # test builds only.

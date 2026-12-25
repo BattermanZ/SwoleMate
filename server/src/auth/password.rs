@@ -4,7 +4,7 @@ use argon2::{Argon2, Params};
 use rand::rngs::OsRng;
 use std::sync::OnceLock;
 
-const MIN_PASSWORD_LEN: usize = 12;
+pub const MIN_PASSWORD_LEN: usize = 12;
 const MAX_PASSWORD_LEN: usize = 1024;
 
 fn argon2() -> Argon2<'static> {

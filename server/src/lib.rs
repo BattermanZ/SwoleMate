@@ -2,6 +2,7 @@
 // uses a module behind `app`: `setup_schema` in `schema.rs` says why.
 pub mod auth;
 pub mod backup;
+pub mod first_admin;
 pub mod plan_versions;
 pub mod schema;
 pub mod session_activity;

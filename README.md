@@ -89,7 +89,7 @@ SwoleMate ships two Dockerfiles (`server/Dockerfile`, `client/Dockerfile`) and a
 
    ```bash
    APP_ENV=production
-   BOOTSTRAP_ADMIN_PASSWORD=<a strong password>
+   BOOTSTRAP_ADMIN_PASSWORD=<a strong password, at least 12 characters>
    ```
 
 3. The included [`docker-compose.yml`](docker-compose.yml) builds both services from source; optionally edit `TZ` (defaults to UTC, used for weekly backup scheduling):
@@ -138,14 +138,14 @@ SwoleMate ships two Dockerfiles (`server/Dockerfile`, `client/Dockerfile`) and a
 
 ### Running from source (development)
 
-This path requires Rust, Node.js 24, npm, and [`just`](https://github.com/casey/just). Copy `server.env.example` to `server.env`, then:
+This path requires Rust, Node.js 24, npm, and [`just`](https://github.com/casey/just). Copy `server.env.example` to `server.env` and set `BOOTSTRAP_ADMIN_PASSWORD` in it to a password of at least 12 characters, then:
 
 ```bash
 just dev-start   # installs the frontend dependencies the first time
 just dev-wait    # returns once the server is compiled and both answer
 ```
 
-Open `http://localhost:2470`. Stop both services with `just dev-stop`.
+Open `http://localhost:2470` and sign in with `admin` / that password. Stop both services with `just dev-stop`.
 
 The frontend runs on port `2470` and proxies API requests to the backend on port `2469`. Logs and process IDs live under `.dev/`, and `just dev-logs` follows them. `just` lists the other recipes: checks, tests, builds, audits.
 
@@ -169,10 +169,10 @@ Backend configuration is environment variables. See `server.env.example` for the
 | `DATABASE_URL` | `sqlite:database/swolemate.db` | SQLite file location |
 | `APP_ENV` | `development` | `development` or `production`; controls Secure cookies |
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Username for the initial admin account |
-| `BOOTSTRAP_ADMIN_PASSWORD` | none | Required in production; password for the initial admin account |
+| `BOOTSTRAP_ADMIN_PASSWORD` | none | Password for the initial admin account, at least 12 characters. Needed at the first start, and to upgrade a database from before accounts, in development too |
 | `CORS_ALLOWED_ORIGINS` | none | Comma-separated allowed origins; recommended for production |
 | `MCP_PUBLIC_BASE_URL` | none | Set to your public app URL if you expose MCP |
-| `ENABLE_HSTS` / `HSTS_MAX_AGE` | off | Only if you always serve over HTTPS |
+| `ENABLE_HSTS` / `HSTS_MAX_AGE` | off | Only if you always serve over HTTPS; works with `APP_ENV=production` only |
 | `AUTO_CLOSE_INACTIVITY_MINUTES` | `30` | Minutes of inactivity before an active session auto-closes; `0` disables it |
 | `TRUST_PROXY_HEADERS` | `false` | Trust `X-Real-IP` for rate limiting; only enable if the server is reachable exclusively through your proxy |
 
