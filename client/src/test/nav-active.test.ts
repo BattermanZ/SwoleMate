@@ -26,4 +26,9 @@ describe('isActive', () => {
 	it('does not treat a path as a prefix of a longer sibling segment', () => {
 		expect(isActive('/work', '/workouts')).toBe(false);
 	});
+
+	it("shows an exercise's page as part of Progress", () => {
+		expect(isActive('/progress', '/exercise')).toBe(true);
+		expect(isActive('/workouts', '/exercise')).toBe(false);
+	});
 });

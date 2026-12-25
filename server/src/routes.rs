@@ -1,6 +1,6 @@
 use crate::backup::{self, BackupType};
 use crate::middleware::{AdminUser, CurrentUser};
-use crate::services::{exercises, progress, templates, workouts};
+use crate::services::{exercise_page, exercises, progress, templates, workouts};
 use crate::{best_set::Measures, db::Database, errors::AppError, models::*};
 use actix_web::{delete, get, post, put, web, HttpRequest, HttpResponse};
 use log::{debug, error, info, warn};
@@ -474,6 +474,23 @@ pub async fn get_exercise_standing(
     Ok(HttpResponse::Ok().json(standing))
 }
 
+#[derive(serde::Deserialize)]
+pub struct ExercisePageQuery {
+    name: String,
+}
+
+/// Everything about one exercise. The name is a parameter and not a part of
+/// the path, because it can be any text: `.` would be taken out of a path.
+#[get("/api/exercises/page")]
+pub async fn get_exercise_page(
+    user: CurrentUser,
+    db: web::Data<Database>,
+    query: web::Query<ExercisePageQuery>,
+) -> Result<HttpResponse, AppError> {
+    let page = exercise_page::get_exercise_page(db.get_ref(), user.0.id, &query.name).await?;
+    Ok(HttpResponse::Ok().json(page))
+}
+
 #[delete("/api/exercises/{id}")]
 pub async fn cancel_exercise(
     user: CurrentUser,
@@ -781,6 +798,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(choose_rest_time)
         .service(get_last_exercise_data)
         .service(get_exercise_standing)
+        .service(get_exercise_page)
         .service(cancel_exercise)
         .service(cancel_workout)
         .service(create_template_from_workout)

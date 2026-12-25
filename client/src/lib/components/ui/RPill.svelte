@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { repsText } from '$lib/today/format';
+
 	// Always reps + weight, no count, saturated weight cell.
 	// Used in Exercise focus → Rep PRs band.
 	interface Props {
@@ -9,7 +11,7 @@
 </script>
 
 <span class="rpill">
-	<span class="reps">{reps} {reps === 1 ? 'rep' : 'reps'}</span>
+	<span class="reps">{repsText(reps)}</span>
 	<span class="weight">{weight}</span>
 </span>
 

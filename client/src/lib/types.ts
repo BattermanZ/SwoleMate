@@ -292,6 +292,54 @@ export interface ExerciseStanding {
 	} | null;
 }
 
+/**
+ * The figures of an exercise over all its sessions. The server works them out
+ * (`server/src/exercise_figures.rs`); the client words them.
+ */
+export interface ExerciseFigures {
+	/** Sessions that count, in which the exercise got at least one set. */
+	sessions: number;
+	/** Of those, the ones that tracked what the latest one tracked. The figures read only these. */
+	compared: number;
+	/** What the latest session tracked. */
+	tracked: StandingMeasures | null;
+	/** The best set ever, as it was logged. */
+	best: StandingSet | null;
+	/** The best set of the latest session. */
+	latest: StandingSet | null;
+	/** How many sessions in a row, counted back from the latest, ended on the same best set. */
+	streak: number;
+	/** The last three sessions against the three before; `new` is too new to tell. */
+	trend: { direction: 'up' | 'holding' | 'down' | 'new'; before: StandingSet | null };
+	/** Null unless the exercise has weight and its best set is 20 kg or more. */
+	one_rep_max_kg: number | null;
+}
+
+/** The best set of a session, with the weight it is compared by: both sides together. */
+export type SessionBest = StandingSet & { total_weight: number };
+
+/** One session of an exercise, on its page. */
+export interface ExercisePageSession {
+	workout_id: number;
+	start_time: string;
+	/** Null when the session did not track what the exercise is judged by. */
+	best: SessionBest | null;
+	/** Each time the exercise stands in the session: once, as a rule. */
+	turns: Array<{ notes: string | null; sets: StandingSet[] }>;
+}
+
+/** Everything about one exercise, as `GET /api/exercises/page` gives it. */
+export interface ExercisePage extends ExerciseFigures {
+	/** The spelling used most recently. */
+	name: string;
+	/** How many plans hold the exercise. */
+	plans: number;
+	/** When its first session started. */
+	since: string | null;
+	/** Newest first. */
+	history: ExercisePageSession[];
+}
+
 export interface VolumeStats {
 	weekly_volume: Array<{
 		week: string;

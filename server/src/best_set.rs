@@ -126,15 +126,31 @@ pub struct ExerciseSession {
     pub sets: Vec<LoggedSet>,
 }
 
-/// The best set of a session of an exercise, judged by `by`. Of two sets that
-/// stand the same, the one logged first. `None` when no set was logged.
-pub fn best_set(session: &ExerciseSession, by: Measures) -> Option<&LoggedSet> {
-    session
-        .sets
-        .iter()
+/// The best of several sets, judged by `by`. Of two that stand the same, the
+/// first.
+pub fn best_of<'a, I>(sets: I, by: Measures) -> Option<&'a LoggedSet>
+where
+    I: IntoIterator<Item = &'a LoggedSet>,
+{
+    sets.into_iter()
         .enumerate()
         .max_by_key(|(place, set)| (rank(set, by), Reverse(*place)))
         .map(|(_, set)| set)
+}
+
+/// The best set of a session of an exercise, judged by `by`. Of two sets that
+/// stand the same, the one logged first. `None` when no set was logged.
+pub fn best_set(session: &ExerciseSession, by: Measures) -> Option<&LoggedSet> {
+    best_of(&session.sets, by)
+}
+
+/// The best set of a session that can be compared by `by`. `None` when the
+/// session did not track what `by` names, or holds no set.
+pub fn comparable_best(session: &ExerciseSession, by: Measures) -> Option<&LoggedSet> {
+    if !session.measures.covers(by) {
+        return None;
+    }
+    best_set(session, by)
 }
 
 #[cfg(test)]

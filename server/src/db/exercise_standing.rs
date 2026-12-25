@@ -1,12 +1,34 @@
-//! Reads the sessions of one exercise, for `exercise_standing`.
+//! Reads the sessions of one exercise, for `exercise_standing` and for its
+//! page (`services/exercise_page.rs`).
 
 use super::{exercise_names::failed, Database};
 use crate::{
     best_set::{ExerciseSession, LoggedSet, Measures},
     errors::AppError,
+    exercise_names,
     models::TRACKING_FIELDS_SETTING_KEY,
 };
+use chrono::{DateTime, Utc};
+use serde::Serialize;
 use sqlx::Row;
+use std::collections::HashSet;
+
+/// One session of an exercise, as its page lists it.
+pub struct LoggedSession {
+    pub workout_id: i64,
+    pub start_time: DateTime<Utc>,
+    /// Each time the exercise stands in the session: once, as a rule.
+    pub turns: Vec<Turn>,
+    /// Every set of every turn, for the figures.
+    pub logged: ExerciseSession,
+}
+
+/// One time the exercise stands in a session.
+#[derive(Debug, Serialize)]
+pub struct Turn {
+    pub notes: Option<String>,
+    pub sets: Vec<LoggedSet>,
+}
 
 impl Database {
     /// The sessions of the exercise `name` that count, oldest first, without
@@ -19,12 +41,12 @@ impl Database {
         user_id: i64,
         name: &str,
         exclude_workout_id: Option<i64>,
-    ) -> Result<Vec<ExerciseSession>, AppError> {
+    ) -> Result<Vec<LoggedSession>, AppError> {
         let spellings = self.spellings_of(user_id, name).await?;
         let pool = self.pool().await;
         let rows = sqlx::query(
             r#"
-            SELECT e.id, e.workout_id, e.per_side_weight, e.split_weight
+            SELECT e.id, e.workout_id, e.notes, e.per_side_weight, e.split_weight, w.start_time
             FROM exercises e
             JOIN workouts w ON w.id = e.workout_id
             JOIN workout_facts f ON f.workout_id = w.id
@@ -49,9 +71,7 @@ impl Database {
         let mut sets_of = self.get_sets_for_exercises(user_id, &ids).await?;
         let mut settings_of = self.get_settings_for_exercises(user_id, &ids).await?;
 
-        // One entry per session, and what the exercise tracked in it: what the
-        // last of its turns that got a set says.
-        let mut sessions: Vec<(i64, Option<Measures>, Vec<LoggedSet>)> = Vec::new();
+        let mut sessions: Vec<LoggedSession> = Vec::new();
         for row in rows {
             let id: i64 = row.get("id");
             let workout_id: i64 = row.get("workout_id");
@@ -81,24 +101,51 @@ impl Database {
                         .unwrap_or(Measures::REPS_AND_WEIGHT)
                 });
 
-            if sessions.last().map(|session| session.0) != Some(workout_id) {
-                sessions.push((workout_id, None, Vec::new()));
+            if sessions.last().map(|session| session.workout_id) != Some(workout_id) {
+                sessions.push(LoggedSession {
+                    workout_id,
+                    start_time: row.get("start_time"),
+                    turns: Vec::new(),
+                    logged: ExerciseSession {
+                        measures: Measures::REPS_AND_WEIGHT,
+                        sets: Vec::new(),
+                    },
+                });
             }
             let Some(session) = sessions.last_mut() else {
                 continue;
             };
+            // What the exercise tracked in the session is what the last of its
+            // turns that got a set says.
             if !sets.is_empty() {
-                session.1 = Some(said.unwrap_or_else(|| Measures::seen_in(&sets)));
+                session.logged.measures = said.unwrap_or_else(|| Measures::seen_in(&sets));
             }
-            session.2.extend(sets);
+            session.logged.sets.extend(sets.iter().cloned());
+            session.turns.push(Turn {
+                notes: row.get("notes"),
+                sets,
+            });
         }
 
-        Ok(sessions
+        Ok(sessions)
+    }
+
+    /// How many plans of the account hold the exercise `name`. One that holds
+    /// it twice is one plan.
+    pub async fn plans_with_exercise(&self, user_id: i64, name: &str) -> Result<usize, AppError> {
+        let pool = self.pool().await;
+        let entries: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT DISTINCT template_id, exercise_type FROM workout_template_exercises WHERE user_id = ?",
+        )
+        .bind(user_id)
+        .fetch_all(&pool)
+        .await
+        .map_err(failed("read the exercises of the plans"))?;
+        let plans: HashSet<i64> = entries
             .into_iter()
-            .map(|(_, measures, sets)| ExerciseSession {
-                measures: measures.unwrap_or(Measures::REPS_AND_WEIGHT),
-                sets,
-            })
-            .collect())
+            .filter(|(_, planned)| exercise_names::same(planned, name))
+            .map(|(plan, _)| plan)
+            .collect();
+        Ok(plans.len())
     }
 }

@@ -343,3 +343,59 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** each choice carries the time it was made.
 - **Other option:** the last one to arrive wins.
 - **Ticket:** #28.
+
+## Which sessions an exercise's page shows
+
+- **What you see:** the page lists every ended session in which the exercise got at least one set, and its figures read the same sessions. The session now running is not on it: its sets show once it has ended. An exercise you have only just started for the first time has a page that says "No finished session yet". For one the server has not heard of yet, in a session started with no connection, it says "Not sent to the server yet". A name you never logged gives "No such exercise.", also when a plan holds it. The page needs a connection: without one it says "This page could not be loaded. Check the connection, then try again.", with "Try again" and "Back to Progress". Two turns of the exercise in one session show as one session, each turn with its own sets and note.
+- **Chosen:** the same sessions as the line under "Last time" (#27), so that the page and the card never disagree.
+- **Other option:** also list the running session, or the sessions where you added the exercise and logged nothing. The count on the page would then differ from the card's.
+- **Ticket:** #29.
+
+## An exercise that changed what it tracks, on its page
+
+- **What you see:** you did dips by reps alone and now do them with weight. The page lists all the sessions. The best set, the trend, the row and the chart read only the sessions that tracked what the latest one did, and a line under the chart says how many are left out: "5 sessions tracked something else and are not in the figures above." The trend counts from there too: it says "1 of 6 sessions, too new to tell" until four sessions can be compared, and the chart says "One session to compare so far." while there is one.
+- **Chosen:** the rule of #27 for the card, and the page says what it leaves out.
+- **Other option:** compare every session by whatever it tracked, which mixes kilos with reps in one line.
+- **Ticket:** #29.
+
+## The chart on an exercise's page
+
+- **What you see:** for a weight per side, or left and right apart, the line shows both sides together: 12,5 kg/side is drawn at 25 kg, and the text under the chart says "Both sides are added up." The tiles and the list show the set as you logged it. An exercise that tracks weight with none in these 12 sessions, such as push-ups left on "reps and weight", is drawn by its reps. One that counts reps and time without weight shows the time beside each point, and the text under the chart says so. Dates of another year carry the year.
+- **Chosen:** the line follows the weight the sets are compared by, so that it never goes down where the trend goes up.
+- **Other option:** draw the weight of one side. A change from two dumbbells to one bar would then look like a jump.
+- **Ticket:** #29.
+
+## A set of reps alone, in words
+
+- **What you see:** a set with neither weight nor time reads "14 reps" in its pill, where it read "14×". That holds everywhere the pill stands: the exercise's page, the exercise you are doing, a session in History and Progress.
+- **Chosen:** the pill of the prototype, on every screen at once. "3× 14×" was hard to read.
+- **Other option:** the new wording on the exercise's page alone, and the old one elsewhere.
+- **Ticket:** #29.
+
+## The estimated one-rep max
+
+- **What you see:** one line under the chart, "Estimated one-rep max: 113 kg, from your best set.", in whole kilos, for an exercise with weight whose best set is 20 kg or more, both sides together. Up to 10 reps it is the estimate Progress uses. Above 10 reps the two differ: Progress still uses its own up to 12 reps and gives none above. Progress also shows the highest estimate of all your sets, so its number can be higher than the one here.
+- **Chosen:** Brzycki's formula up to 10 reps and Epley's above. They agree at 10 reps, and Brzycki's makes no sense for long sets. It reads the best set and no other, as the line says.
+- **Other option:** Epley's for every set, as the prototype works it out. It says a single at 100 kg means a maximum of 103 kg.
+- **Ticket:** #29.
+
+## "History" on the exercise in progress
+
+- **What you see:** "History" stands at the top right of the exercise you are doing and opens its page. The browser's Back returns to the session. While a hold counts down, on this exercise or on another one in progress, the button is off, because leaving Today would end the hold with nothing logged. On the exercise's page the menu marks Progress. A finished exercise has no such button, as drawn.
+- **Chosen:** as above.
+- **Other option:** leave the button on during a hold and lose the hold.
+- **Ticket:** #29.
+
+## The agent door says where an exercise stands
+
+- **What you see:** an agent you connected can ask for the figures of an exercise's page: the best set, the trend, the sessions in a row and the one-rep max. It gets the numbers the page shows. Every tool it had answers as before.
+- **Chosen:** `docs/decisions.md` leaves the agent door as it is, and #29 asks that its figures for an exercise come from the same code while its existing tools answer as before. No tool gave these figures, so this is one new tool that only reads, `get_exercise_figures`, for a token that may read your progress. The older tools give raw sets and volumes, and an agent had to work out a best set by a rule of its own.
+- **Other option:** add the figures to an older tool, which changes its answer.
+- **Ticket:** #29.
+
+## The analytics server is not told which exercise you look at
+
+- **What you see:** nothing on screen. The address of an exercise's page holds its name, and the analytics script would have sent that address. It now leaves out everything after the "?" of any address, so it counts a visit to "/exercise" and no name.
+- **Chosen:** as above, for every page.
+- **Other option:** let it send the whole address. You would see which exercise pages are opened, and what each person trains would stand in a second place.
+- **Ticket:** #29.

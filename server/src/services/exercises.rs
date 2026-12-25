@@ -111,7 +111,8 @@ pub async fn get_exercise_standing(
     let sessions = db
         .exercise_sessions(user_id, exercise_type, exclude_workout_id)
         .await?;
-    Ok(standing(&sessions, tracked_now))
+    let logged: Vec<_> = sessions.into_iter().map(|session| session.logged).collect();
+    Ok(standing(&logged, tracked_now))
 }
 
 pub async fn delete_exercise(

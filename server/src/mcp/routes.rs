@@ -8,7 +8,7 @@ use crate::models::{
     DuplicateWorkoutTemplateRequest, StartWorkoutFromTemplateRequest, UpdateExerciseRequest,
     UpdateWorkoutRequest, UpdateWorkoutTemplateRequest, UpdateWorkoutTimesRequest,
 };
-use crate::services::{authz, exercises, progress, templates, workouts};
+use crate::services::{authz, exercise_page, exercises, progress, templates, workouts};
 use crate::session_activity::HandEnd;
 use actix_web::http::header;
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
@@ -527,6 +527,18 @@ fn tool_definitions() -> Value {
                     "feedback": { "type": ["string", "null"], "description": "Optional workout feedback (😊, 😐, or 😞). Pass null to clear." }
                 },
                 "required": ["id", "start_time", "end_time"],
+                "additionalProperties": false
+            }
+        }));
+        entries.push(json!({
+            "name": "get_exercise_figures",
+            "description": "Fetch where one exercise stands, with the figures its page in the app shows. Only workouts that count are read: ended, with a length above zero, and with at least one set of the exercise. A set is better when it is heavier, then when it has more reps; without weight the most reps decide, and for a hold the longest time. A weight per side counts twice, left and right apart are added up. `best` is the best set ever and `latest` the best set of the latest workout, both as logged. `streak` is how many workouts in a row, counted back from the latest, ended on the same best set. `trend.direction` compares the best set of the last three workouts with the best of the three before (`trend.before`): up, holding, down, or new when there are fewer than four to compare. `one_rep_max_kg` is an estimate from `best` alone, null unless the exercise has weight and its best set is 20 kg or more; get_volume_stats gives another figure, the highest estimate over every set of up to 12 reps. `compared` is how many of `sessions` tracked what the latest one tracked (`tracked`); the figures read only those. `plans` is how many templates hold the exercise. Requires progress.read scope. Call list_exercise_types first if unsure of spelling.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "exercise_type": { "type": "string", "description": "Exercise name, for example from list_exercise_types. Capitals and spaces at the ends make no difference; any other difference is another exercise." }
+                },
+                "required": ["exercise_type"],
                 "additionalProperties": false
             }
         }));
@@ -1130,6 +1142,17 @@ async fn call_tool(
                 .await
                 .map_err(rpc_error_from_app_error)?;
             Ok(tool_success(data))
+        }
+        "get_exercise_figures" => {
+            require_scope(principal, authz::McpScope::ProgressRead)?;
+            let exercise_type = args
+                .get("exercise_type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| invalid_params("exercise_type is required and must be a string"))?;
+            let data = exercise_page::get_exercise_summary(db, principal.user_id, exercise_type)
+                .await
+                .map_err(rpc_error_from_app_error)?;
+            Ok(tool_success(json!(data)))
         }
         "create_workout" => {
             require_scope(principal, authz::McpScope::WorkoutsWrite)?;

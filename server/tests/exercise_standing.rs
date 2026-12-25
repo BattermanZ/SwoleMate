@@ -7,6 +7,9 @@
 //! does. The list of names, "last time" and the Progress answers that take a
 //! name follow the same rule.
 //!
+//! `exercise_page/mod.rs` holds the tests of the exercise's page and of the agent
+//! door's `get_exercise_figures`, which read the same sessions.
+//!
 //! Every row here is invented.
 
 use actix_web::{test, web, App};
@@ -306,6 +309,9 @@ macro_rules! standing {
         )
     };
 }
+
+/// The page of one exercise. After the macros above, which it uses.
+mod exercise_page;
 
 /// Five sessions end on 30 kg x 12, under three spellings of the name that
 /// differ by capitals and by spaces at the ends. A name that differs by an

@@ -4,6 +4,12 @@ import { playTimerChime, unlockTimerChime } from '$lib/audio/timerChime';
 type Held = (seconds: number, endedAt: Date) => void;
 
 /**
+ * How many holds count down on the page, whatever the exercise. What leaves
+ * the page would drop them without a word, so it waits while there is one.
+ */
+export const holds = $state({ running: 0 });
+
+/**
  * The countdown of a timed hold.
  *
  * At zero it rings the chime, when the person's setting allows one, and hands
@@ -32,6 +38,7 @@ export class HoldTimer {
 		this.#endsAt = Date.now() + target * 1000;
 		this.remaining = target;
 		this.running = true;
+		holds.running += 1;
 		this.#interval = setInterval(() => this.#tick(), 250);
 	}
 
@@ -49,6 +56,7 @@ export class HoldTimer {
 	cancel() {
 		if (this.#interval !== undefined) clearInterval(this.#interval);
 		this.#interval = undefined;
+		if (this.running) holds.running -= 1;
 		this.running = false;
 		this.remaining = 0;
 	}

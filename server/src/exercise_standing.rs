@@ -9,7 +9,7 @@
 //!   that did not track one of those measures is left out, and neither breaks
 //!   the row of sessions nor takes part in it.
 
-use crate::best_set::{best_set, rank, ExerciseSession, LoggedSet, Measures};
+use crate::best_set::{best_of, comparable_best, rank, ExerciseSession, LoggedSet, Measures};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -78,8 +78,7 @@ pub fn standing(sessions: &[ExerciseSession], tracked_now: Option<Measures>) -> 
     let by = latest.measures;
     let bests: Vec<&LoggedSet> = done
         .iter()
-        .filter(|session| session.measures.covers(by))
-        .filter_map(|session| best_set(session, by))
+        .filter_map(|session| comparable_best(session, by))
         .collect();
     let best = bests[bests.len() - 1];
     let streak = bests
@@ -111,11 +110,10 @@ pub fn standing(sessions: &[ExerciseSession], tracked_now: Option<Measures>) -> 
 }
 
 fn to_beat(done: &[&ExerciseSession], by: Measures) -> Option<ToBeat> {
-    let top = done
+    let bests = done
         .iter()
-        .filter(|session| session.measures.covers(by))
-        .filter_map(|session| best_set(session, by))
-        .max_by_key(|set| rank(set, by))?;
+        .filter_map(|session| comparable_best(session, by));
+    let top = best_of(bests, by)?;
     Some(ToBeat {
         weight: by.weight.then(|| top.total_weight()),
         reps: by.reps.then_some(top.reps),
