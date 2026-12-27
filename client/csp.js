@@ -80,6 +80,13 @@ export const withNginxPolicy = (adapter) => ({
 	}
 });
 
+/** The names nginx.conf takes for a file's, and answers with a 404 when there is none. */
+const FILE = /\.(js|css|png|jpg|jpeg|gif|ico|svg|json|webmanifest|wav)$/i;
+
+/** @param {string} pathname */
+const isBuilt = (pathname) =>
+	fs.statSync(path.join('build', pathname), { throwIfNoEntry: false })?.isFile();
+
 /**
  * Has `npm run preview` answer as nginx does: the built page for every address
  * that is not a file's, and the policy with everything but the agent sign-in,
@@ -110,10 +117,9 @@ export const previewAsNginx = () => ({
 		return () => {
 			server.middlewares.use((request, response, next) => {
 				const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-				const isFile = fs
-					.statSync(path.join('build', pathname), { throwIfNoEntry: false })
-					?.isFile();
-				if (isFile || pathname.startsWith('/_app/')) return next();
+				if (pathname !== '/index.html' && (FILE.test(pathname) || isBuilt(pathname))) {
+					return next();
+				}
 				response.setHeader('Content-Type', 'text/html; charset=utf-8');
 				response.end(page);
 			});

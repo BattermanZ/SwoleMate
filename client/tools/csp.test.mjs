@@ -175,6 +175,7 @@ test('the preview sends the built page for every address that is not a file', as
 		'/workouts',
 		'/templates/3',
 		'/templates/a.b',
+		'/index.html',
 		'/exercise?name=a.b'
 	]) {
 		const answer = await fetch(url + address);
@@ -182,7 +183,10 @@ test('the preview sends the built page for every address that is not a file', as
 		assert.match(answer.headers.get('content-type'), /^text\/html/, address);
 		assert.equal(await answer.text(), built, address);
 	}
-	assert.equal((await fetch(`${url}/_app/immutable/gone.js`)).status, 404);
+	// Else a broken picture or sound would pass unseen.
+	for (const address of ['/_app/immutable/gone.js', '/gone.png', '/sounds/gone.wav']) {
+		assert.equal((await fetch(url + address)).status, 404, address);
+	}
 });
 
 test('nginx adds its headers in one place, and no location drops them', () => {

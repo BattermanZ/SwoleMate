@@ -46,7 +46,8 @@ const PAGES = {
 	'/wide': '<div style="width: 1000px">Wide</div>',
 	'/moves': `<p id="n"></p><script>history.replaceState(null, '', '/login')</script>`,
 	// What SvelteKit shows at an address the app does not have.
-	'/missing': '<h1>404</h1><p>Not Found</p>',
+	'/missing': '<h1>404</h1> <p>Not Found</p>',
+	'/numbered': '<h1>404</h1> <p>An exercise with a number for a name</p>',
 	'/elsewhere': '<img src="https://example.com/picture.png" alt="">'
 };
 
@@ -156,10 +157,11 @@ describe('photographs in a real browser', { concurrency: 2 }, () => {
 		'it fails on a page that is missing, goes elsewhere or asks another address',
 		{ skip },
 		async (t) => {
-			const { code, stderr } = await screens(t, '/missing', '/moves', '/elsewhere');
+			const { code, stderr } = await screens(t, '/missing', '/numbered', '/moves', '/elsewhere');
 
 			assert.equal(code, 1);
 			assert.match(stderr, /\/missing at 390x844: the app shows its error page \(404\)/);
+			assert.ok(!stderr.includes('/numbered'), stderr);
 			assert.match(stderr, /\/moves at 390x844: the app went to \/login instead/);
 			assert.match(stderr, /\/elsewhere at 390x844: console error: .*example\.com/);
 		}
