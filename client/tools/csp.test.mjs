@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -113,13 +114,13 @@ test('two builds with different files both start under the policy', { skip }, as
 	}
 });
 
-test('the preview sends the policy with a page, a file and the worker', async (t) => {
-	const [folder] = await builds;
+/** Start `npm run preview` on a built app, and give back its address. */
+async function startPreview(t, folder) {
 	const args = [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'];
 	const env = { ...process.env, NO_COLOR: '1' };
 	const preview = spawn(process.execPath, args, { cwd: folder, env });
 	t.after(() => preview.kill());
-	const url = await new Promise((resolve, reject) => {
+	return new Promise((resolve, reject) => {
 		let said = '';
 		preview.stdout.on('data', (data) => {
 			said += data;
@@ -128,6 +129,10 @@ test('the preview sends the policy with a page, a file and the worker', async (t
 		});
 		preview.on('close', () => reject(new Error(`the preview stopped: ${said}`)));
 	});
+}
+
+test('the preview sends the policy with a page, a file and the worker', async (t) => {
+	const url = await startPreview(t, (await builds)[0]);
 
 	for (const address of ['/', '/logo.svg', '/service-worker.js', '/offline.html']) {
 		const answer = await fetch(url + address);
@@ -137,6 +142,26 @@ test('the preview sends the policy with a page, a file and the worker', async (t
 		assert.match(policy, /frame-ancestors 'none'/, address);
 		assert.match(policy, /script-src 'self' [^;]*'sha256-/, address);
 		assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/, address);
+	}
+});
+
+test('a page the browser asks for again still starts on the preview', async (t) => {
+	const url = await startPreview(t, (await builds)[0]);
+	const first = await fetch(url);
+	const kept = { policy: first.headers.get('content-security-policy'), page: await first.text() };
+	const etag = first.headers.get('etag');
+	assert.ok(etag, 'the page has an etag to ask again with');
+
+	for (const known of [etag, `W/${etag}`]) {
+		const again = await fetch(url, { headers: { 'if-none-match': known } });
+		// After a 304 the browser shows the page it kept, under the new answer's
+		// policy when that sends one.
+		const page = again.status === 304 ? kept.page : await again.text();
+		const policy = again.headers.get('content-security-policy') ?? kept.policy;
+		const [, script] = /<script>([^<]*import\([\s\S]*?)<\/script>/.exec(page) ?? [];
+		assert.ok(script, 'the page has a start script');
+		const hash = createHash('sha256').update(script).digest('base64');
+		assert.ok(policy.includes(`'sha256-${hash}'`), `${again.status} for ${known}: ${policy}`);
 	}
 });
 

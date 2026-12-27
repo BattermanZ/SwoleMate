@@ -85,6 +85,10 @@ export const withNginxPolicy = (adapter) => ({
  * too, as nginx does. SvelteKit's preview sends one with the pages only. The
  * agent sign-in, under /oauth/, states its own.
  *
+ * A page is always sent whole, never answered with a 304. SvelteKit puts no
+ * policy on a 304, so the one set here would go out with it: that of the built
+ * page, which refuses the start script of the page the browser kept.
+ *
  * @returns {import('vite').Plugin}
  */
 export const policyOnFiles = () => ({
@@ -97,5 +101,14 @@ export const policyOnFiles = () => ({
 			}
 			next();
 		});
+		// Vite runs what is returned here after its proxy, so the server's answers
+		// keep their 304, and before SvelteKit's own, as long as this plugin comes
+		// first in vite.config.ts.
+		return () => {
+			server.middlewares.use((request, _response, next) => {
+				delete request.headers['if-none-match'];
+				next();
+			});
+		};
 	}
 });
