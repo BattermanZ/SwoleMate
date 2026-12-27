@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -25,7 +26,8 @@ async function buildApp(text) {
 		fs.cpSync(path.join(CLIENT, name), path.join(folder, name), { recursive: true });
 	}
 	fs.symlinkSync(fs.realpathSync(path.join(CLIENT, 'node_modules')), `${folder}/node_modules`);
-	fs.mkdirSync(path.join(folder, 'src/routes'), { recursive: true });
+	fs.mkdirSync(path.join(folder, 'src/routes/[id]'), { recursive: true });
+	fs.writeFileSync(path.join(folder, 'src/routes/[id]/+page.svelte'), '');
 	fs.copyFileSync(path.join(CLIENT, 'src/app.html'), path.join(folder, 'src/app.html'));
 	fs.writeFileSync(path.join(folder, 'src/service-worker.js'), '');
 	fs.writeFileSync(
@@ -113,13 +115,13 @@ test('two builds with different files both start under the policy', { skip }, as
 	}
 });
 
-test('the preview sends the policy with a page, a file and the worker', async (t) => {
-	const [folder] = await builds;
+/** Start `npm run preview` on a built app, and give back its address. */
+async function startPreview(t, folder) {
 	const args = [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'];
 	const env = { ...process.env, NO_COLOR: '1' };
 	const preview = spawn(process.execPath, args, { cwd: folder, env });
 	t.after(() => preview.kill());
-	const url = await new Promise((resolve, reject) => {
+	return new Promise((resolve, reject) => {
 		let said = '';
 		preview.stdout.on('data', (data) => {
 			said += data;
@@ -128,6 +130,10 @@ test('the preview sends the policy with a page, a file and the worker', async (t
 		});
 		preview.on('close', () => reject(new Error(`the preview stopped: ${said}`)));
 	});
+}
+
+test('the preview sends the policy with a page, a file and the worker', async (t) => {
+	const url = await startPreview(t, (await builds)[0]);
 
 	for (const address of ['/', '/logo.svg', '/service-worker.js', '/offline.html']) {
 		const answer = await fetch(url + address);
@@ -137,6 +143,54 @@ test('the preview sends the policy with a page, a file and the worker', async (t
 		assert.match(policy, /frame-ancestors 'none'/, address);
 		assert.match(policy, /script-src 'self' [^;]*'sha256-/, address);
 		assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/, address);
+		// With it the browser does not find the worker's copy of a script offline.
+		assert.doesNotMatch(answer.headers.get('vary') ?? '', /origin/i, address);
+	}
+});
+
+test('a page the browser asks for again still starts on the preview', async (t) => {
+	const url = await startPreview(t, (await builds)[0]);
+	const first = await fetch(url);
+	const kept = { policy: first.headers.get('content-security-policy'), page: await first.text() };
+	// Without an etag the browser has nothing to ask again with, and gets the page.
+	const etag = first.headers.get('etag') ?? '"none"';
+
+	for (const known of [etag, `W/${etag}`]) {
+		const again = await fetch(url, { headers: { 'if-none-match': known } });
+		// After a 304 the browser shows the page it kept, under the new answer's
+		// policy when that sends one.
+		const page = again.status === 304 ? kept.page : await again.text();
+		const policy = again.headers.get('content-security-policy') ?? kept.policy;
+		const [, script] = /<script>([^<]*import\([\s\S]*?)<\/script>/.exec(page) ?? [];
+		assert.ok(script, 'the page has a start script');
+		const hash = createHash('sha256').update(script).digest('base64');
+		assert.ok(policy.includes(`'sha256-${hash}'`), `${again.status} for ${known}: ${policy}`);
+	}
+});
+
+test('the preview sends the built page for every address that is not a file', async (t) => {
+	const [folder] = await builds;
+	const url = await startPreview(t, folder);
+	const built = fs.readFileSync(path.join(folder, 'build/index.html'), 'utf8');
+	// The worker keeps the page of "/", and shows it at the others.
+	for (const address of [
+		'/',
+		'/workouts',
+		'/templates/3',
+		'/templates/a.b',
+		'/index.html',
+		'/exercise?name=a.b'
+	]) {
+		const answer = await fetch(url + address);
+		assert.equal(answer.status, 200, address);
+		assert.match(answer.headers.get('content-type'), /^text\/html/, address);
+		assert.equal(await answer.text(), built, address);
+	}
+	// Else a broken picture or sound would pass unseen.
+	for (const address of ['/_app/immutable/gone.js', '/gone.png', '/sounds/gone.wav']) {
+		const answer = await fetch(url + address);
+		assert.equal(answer.status, 404, address);
+		assert.equal(await answer.text(), built, address);
 	}
 });
 

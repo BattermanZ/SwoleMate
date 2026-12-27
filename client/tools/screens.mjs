@@ -205,6 +205,10 @@ async function takeScreen(context, { app, route, size, file, worker, routed }) {
 		if (spill > 0) fault(`scrolls sideways by ${spill} px`);
 		const landed = new URL(page.url()).pathname;
 		if (landed !== new URL(app + route).pathname) fault(`the app went to ${landed} instead`);
+		// The preview answers every address with the app, which then says itself
+		// that it has no such page, on SvelteKit's own error page.
+		const missing = page.locator('h1:text-is("404") + p:text-is("Not Found")');
+		if (await missing.count()) fault('the app shows its error page (404)');
 	} catch (error) {
 		fault(`not photographed: ${error.message.split('\n')[0]}${waitingOn()}`);
 	} finally {

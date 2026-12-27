@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { directives, withNginxPolicy, policyOnFiles } from './csp.js';
+import { directives, withNginxPolicy, previewAsNginx } from './csp.js';
 
 // Surface the app's semver version to the running frontend (it otherwise only
 // has the service-worker build hash). Read from package.json at build time.
@@ -36,7 +36,7 @@ export default defineConfig({
 	},
 	plugins: [
 		tailwindcss(),
-		policyOnFiles(),
+		previewAsNginx(),
 		sveltekit({
 			alias: { $lib: './src/lib' },
 			preprocess: [vitePreprocess()],
