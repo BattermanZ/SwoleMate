@@ -65,7 +65,7 @@ const CATEGORIES = [
     slug: '08-service-worker-pwa',
     title: 'Service worker / PWA cache lifecycle',
     scope: 'SW cache staleness across deploys (users stuck on old assets), offline navigation fallback correctness, API-response cache poisoning/serving stale mutations, an update flow that forces a reload MID-SESSION (data loss on the live logger), and install/activate lifecycle correctness.',
-    sources: 'client/svelte.config.js (serviceWorker config), client/src/service-worker.* if present, client/src/lib/pwa/persistentStorage.ts, client/vite.config.ts',
+    sources: 'client/vite.config.ts (serviceWorker config), client/src/service-worker.* if present, client/src/lib/pwa/persistentStorage.ts',
   },
 ]
 

@@ -2,15 +2,15 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-// SvelteKit fills `$service-worker` in a build only, and refuses a stand-in for
+// SvelteKit fills `$app/manifest` in a build only, and refuses a stand-in for
 // it. The worker's own code runs here without that import, and gets what the
 // import would give it, and the browser's part, as arguments.
 const source = readFileSync('src/service-worker.ts', 'utf8');
-const [imported] = /^import .* from '\$service-worker';$/m.exec(source) ?? [];
-if (!imported) throw new Error('the import of $service-worker is not found');
+const imports = /^import .* from .[$]app\/(manifest|env).;$/gm;
+if (source.match(imports)?.length !== 2) throw new Error('Missing worker imports');
 const runWorker = new Function(
-	...['build', 'files', 'prerendered', 'version', 'self', 'caches', 'fetch', 'Request'],
-	ts.transpile(source.replace(imported, ''), { target: ts.ScriptTarget.ESNext })
+	...['immutable', 'assets', 'prerendered', 'version', 'self', 'caches', 'fetch', 'Request'],
+	ts.transpile(source.replace(imports, ''), { target: ts.ScriptTarget.ESNext })
 );
 
 const ORIGIN = 'https://app.test';
@@ -102,8 +102,8 @@ beforeEach(async () => {
 	browserKept = new Map();
 	network = release('the app');
 	runWorker(
-		['/_app/immutable/entry/start.old.js'],
-		['/logo.svg', '/offline.html'],
+		[{ path: '_app/immutable/entry/start.old.js' }],
+		[{ path: 'logo.svg' }, { path: 'offline.html' }],
 		[],
 		'old',
 		{

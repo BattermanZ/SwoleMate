@@ -34,7 +34,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 
 	it('keeps in-progress session records when a 401 arrives mid-workout', async () => {
 		vi.stubGlobal('indexedDB', undefined);
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 
 		const { auth } = await import('$lib/auth');
 		const { kvGet } = await import('$lib/offline/storage');
@@ -59,13 +59,13 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		// The unsynced session must survive the 401.
 		await waitFor(async () => expect(await kvGet(key)).toBeTruthy());
 
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 		vi.unstubAllGlobals();
 	});
 
 	it("preserves another user's session and only clears the departing user on switch", async () => {
 		vi.stubGlobal('indexedDB', undefined);
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 
 		const { auth } = await import('$lib/auth');
 		const { kvGet, kvSet } = await import('$lib/offline/storage');
@@ -106,13 +106,13 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		expect(await kvGet('u1:offline.today.plans')).toBeNull();
 		expect(await kvGet('u1:today.plannedTemplate')).toBeNull();
 
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 		vi.unstubAllGlobals();
 	});
 
 	it('keeps the rest times and the countdown on a 401, and removes them on sign-out', async () => {
 		vi.stubGlobal('indexedDB', undefined);
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 		const { auth } = await import('$lib/auth');
 		const signIn = () =>
 			auth.login(
@@ -137,7 +137,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		await auth.logout(vi.fn(async () => jsonResponse({ status: 'ok' })) as never);
 		await waitFor(() => expect(kept()).toEqual([]));
 
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 		vi.unstubAllGlobals();
 	});
 
@@ -147,7 +147,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		['a sign-out', 200, 'logout']
 	] as const)("keeps the app's own files on %s", async (_, status, action) => {
 		vi.stubGlobal('indexedDB', undefined);
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 		const names = ['swolemate-cache-1'];
 		vi.stubGlobal('caches', {
 			keys: async () => [...names],
@@ -164,7 +164,7 @@ describe('auth preserves unsynced offline sessions (F-CRIT-1 / F-HIGH-4)', () =>
 		await new Promise((resolve) => setTimeout(resolve));
 		expect(names).toEqual(['swolemate-cache-1']);
 
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 		vi.unstubAllGlobals();
 	});
 });

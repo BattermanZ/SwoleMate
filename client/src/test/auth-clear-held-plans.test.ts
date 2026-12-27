@@ -16,7 +16,7 @@ describe('logout clears what the device kept of the plans (audit #6)', () => {
 
 	it("removes the device's copy of the plans, and the list an older version kept", async () => {
 		vi.stubGlobal('indexedDB', undefined);
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 		const { auth } = await import('$lib/auth');
 		const { kvGet, kvSet } = await import('$lib/offline/storage');
 
@@ -35,7 +35,7 @@ describe('logout clears what the device kept of the plans (audit #6)', () => {
 
 		await waitFor(async () => expect(await kvGet('u1:offline.today.plans')).toBeNull());
 		expect(await kvGet('u1:today.plannedTemplate')).toBeNull();
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 		vi.unstubAllGlobals();
 	});
 });

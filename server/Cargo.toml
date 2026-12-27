@@ -12,7 +12,12 @@ default = ["app"]
 app = []
 
 [dependencies]
-actix-web = "4.9"
+# Keep the HTTP/1 listener. Newer Actix defaults also negotiate cleartext
+# HTTP/2, which pulls in the affected h2 0.3 line (RUSTSEC-2026-0258).
+actix-web = { version = "4.9", default-features = false, features = [
+    "macros", "compress-brotli", "compress-gzip", "compress-zstd",
+    "cookies", "unicode", "compat", "ws",
+] }
 actix-cors = "0.7"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

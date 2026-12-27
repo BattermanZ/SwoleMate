@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { auth } from '$lib/auth';
 	import PlanEditor from '$lib/components/plans/PlanEditor.svelte';
 	import { PageHero } from '$lib/components/ui';
@@ -10,7 +10,7 @@
 
 	/** The plan the address names: `new`, or the id of a saved one. */
 	let target = $derived.by((): 'new' | number | null => {
-		const id = $page.params.id ?? '';
+		const id = page.params.id ?? '';
 		if (id === 'new') return 'new';
 		return /^[1-9]\d*$/.test(id) ? Number(id) : null;
 	});
