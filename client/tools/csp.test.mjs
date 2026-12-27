@@ -188,7 +188,9 @@ test('the preview sends the built page for every address that is not a file', as
 	}
 	// Else a broken picture or sound would pass unseen.
 	for (const address of ['/_app/immutable/gone.js', '/gone.png', '/sounds/gone.wav']) {
-		assert.equal((await fetch(url + address)).status, 404, address);
+		const answer = await fetch(url + address);
+		assert.equal(answer.status, 404, address);
+		assert.equal(await answer.text(), built, address);
 	}
 });
 
