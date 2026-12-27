@@ -103,6 +103,9 @@ const isBuilt = (pathname) =>
  */
 export const previewAsNginx = () => ({
 	name: 'preview-as-nginx',
+	// Vite's answer to other sites puts `Vary: Origin` on every file, and offline
+	// the browser then does not find the copy of a script the worker keeps.
+	config: () => ({ preview: { cors: false } }),
 	configurePreviewServer(server) {
 		const policy = builtPolicy();
 		const page = fs.readFileSync('build/index.html');

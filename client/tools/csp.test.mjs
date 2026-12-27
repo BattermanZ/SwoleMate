@@ -143,6 +143,8 @@ test('the preview sends the policy with a page, a file and the worker', async (t
 		assert.match(policy, /frame-ancestors 'none'/, address);
 		assert.match(policy, /script-src 'self' [^;]*'sha256-/, address);
 		assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/, address);
+		// With it the browser does not find the worker's copy of a script offline.
+		assert.doesNotMatch(answer.headers.get('vary') ?? '', /origin/i, address);
 	}
 });
 
