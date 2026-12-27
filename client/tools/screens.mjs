@@ -205,6 +205,11 @@ async function takeScreen(context, { app, route, size, file, worker, routed }) {
 		if (spill > 0) fault(`scrolls sideways by ${spill} px`);
 		const landed = new URL(page.url()).pathname;
 		if (landed !== new URL(app + route).pathname) fault(`the app went to ${landed} instead`);
+		// The preview answers every address with the app, which then says itself
+		// that it has no such page: SvelteKit's error page is titled by its status.
+		const titles = await page.locator('h1').allInnerTexts();
+		const status = titles.find((title) => /^[45]\d\d$/.test(title));
+		if (status) fault(`the app shows its error page (${status})`);
 	} catch (error) {
 		fault(`not photographed: ${error.message.split('\n')[0]}${waitingOn()}`);
 	} finally {

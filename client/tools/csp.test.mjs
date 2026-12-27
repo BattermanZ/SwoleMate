@@ -170,7 +170,13 @@ test('the preview sends the built page for every address that is not a file', as
 	const url = await startPreview(t, folder);
 	const built = fs.readFileSync(path.join(folder, 'build/index.html'), 'utf8');
 	// The worker keeps the page of "/", and shows it at the others.
-	for (const address of ['/', '/workouts', '/templates/3', '/exercise?name=a.b']) {
+	for (const address of [
+		'/',
+		'/workouts',
+		'/templates/3',
+		'/templates/a.b',
+		'/exercise?name=a.b'
+	]) {
 		const answer = await fetch(url + address);
 		assert.equal(answer.status, 200, address);
 		assert.match(answer.headers.get('content-type'), /^text\/html/, address);

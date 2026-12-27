@@ -110,7 +110,10 @@ export const previewAsNginx = () => ({
 		return () => {
 			server.middlewares.use((request, response, next) => {
 				const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-				if (path.extname(pathname)) return next();
+				const isFile = fs
+					.statSync(path.join('build', pathname), { throwIfNoEntry: false })
+					?.isFile();
+				if (isFile || pathname.startsWith('/_app/')) return next();
 				response.setHeader('Content-Type', 'text/html; charset=utf-8');
 				response.end(page);
 			});
