@@ -21,7 +21,7 @@ const skip = await missing(chromium, 'Google Chrome', { channel: 'chrome' });
  */
 async function buildApp(text) {
 	const folder = temporaryFolder({ after });
-	for (const name of ['svelte.config.js', 'vite.config.ts', 'csp.js', 'package.json', 'static']) {
+	for (const name of ['vite.config.ts', 'csp.js', 'package.json', 'static']) {
 		fs.cpSync(path.join(CLIENT, name), path.join(folder, name), { recursive: true });
 	}
 	fs.symlinkSync(fs.realpathSync(path.join(CLIENT, 'node_modules')), `${folder}/node_modules`);
@@ -34,7 +34,8 @@ async function buildApp(text) {
 			let started = $state(false);
 			$effect(() => { started = true; });
 		</script>
-		<p>{started ? '${text}' : 'not started'}</p>`
+		<p>{started ? '${text}' : 'not started'}</p>
+		<style>p { font: 600 12px/1.3 Onest; font-variant-numeric: tabular-nums; backdrop-filter: blur(3px); }</style>`
 	);
 	await promisify(execFile)(process.execPath, [VITE, 'build'], {
 		cwd: folder,
@@ -45,6 +46,23 @@ async function buildApp(text) {
 
 // Two builds whose files have different hashes, shared by the tests below.
 const builds = Promise.all(['the first', 'the second'].map(buildApp));
+
+test('built styles keep equal-width digits after the font shorthand', { skip }, async (t) => {
+	const { url } = await serve(t, (await builds)[0]);
+	const browser = await chromium.launch({ channel: 'chrome' });
+	t.after(() => browser.close());
+	const page = await browser.newPage();
+	await page.goto(url);
+	const digits = await page.locator('p').evaluate((p) => getComputedStyle(p).fontVariantNumeric);
+	assert.equal(digits, 'tabular-nums');
+});
+
+test('built styles keep the prefix Safari before 18 needs for a blur', async () => {
+	const assets = path.join((await builds)[0], 'build/_app/immutable/assets');
+	const styles = fs.readdirSync(assets).filter((name) => name.endsWith('.css'));
+	const css = styles.map((name) => fs.readFileSync(path.join(assets, name), 'utf8')).join('');
+	assert.match(css, /-webkit-backdrop-filter: ?blur\(3px\)/);
+});
 
 /** Serve a built app as nginx.conf does: a file, or the page, always with the policy. */
 async function serve(t, folder) {
@@ -162,7 +180,7 @@ test('nginx lets nobody keep the service worker, and says what the timer sound i
 });
 
 test('the policy is written in csp.js alone', () => {
-	for (const name of ['nginx.conf', 'vite.config.ts', 'svelte.config.js', 'src/app.html']) {
+	for (const name of ['nginx.conf', 'vite.config.ts', 'src/app.html']) {
 		const text = fs.readFileSync(path.join(CLIENT, name), 'utf8');
 		assert.doesNotMatch(text, /\b[a-z]+-src\b|sha256-/, name);
 	}

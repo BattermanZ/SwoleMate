@@ -816,7 +816,7 @@ describe('A plan deleted while its draft was open', () => {
 		expect(readDraft(ME)).toMatchObject({ name: 'Full body A, kept', saved: null });
 		expect(goto).toHaveBeenCalledWith(
 			'/templates/new',
-			expect.objectContaining({ replaceState: true })
+			expect.objectContaining({ replace: true, reset: false })
 		);
 		// Duplicate and Delete belong to a saved plan.
 		expect(screen.queryByRole('button', { name: 'Delete plan' })).not.toBeInTheDocument();
@@ -839,7 +839,7 @@ describe('A plan deleted while its draft was open', () => {
 		expect(api.createWorkoutTemplate.mock.calls[0][0].exercises).toHaveLength(3);
 		expect(goto).toHaveBeenLastCalledWith(
 			'/templates/11',
-			expect.objectContaining({ replaceState: true })
+			expect.objectContaining({ replace: true, reset: false })
 		);
 	});
 });
@@ -1102,7 +1102,7 @@ describe('A new plan', () => {
 		expect(screen.getByRole('heading', { name: 'Edit plan' })).toBeInTheDocument();
 		expect(goto).toHaveBeenCalledWith(
 			'/templates/9',
-			expect.objectContaining({ replaceState: true })
+			expect.objectContaining({ replace: true, reset: false })
 		);
 
 		// The address changes to the saved plan's. The editor already shows it.
@@ -1975,7 +1975,7 @@ describe('An answer that comes after the person moved on', () => {
 		});
 		expect(goto).toHaveBeenLastCalledWith(
 			'/templates/9',
-			expect.objectContaining({ replaceState: true })
+			expect.objectContaining({ replace: true, reset: false })
 		);
 	});
 

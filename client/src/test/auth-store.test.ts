@@ -59,13 +59,13 @@ describe('auth store', () => {
 		);
 
 		vi.resetModules();
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 		await import('$lib/auth');
 		const { getActiveUserId, scopedKey } = await import('$lib/auth/scope');
 
 		expect(getActiveUserId()).toBe('7');
 		// Scope is initialised from the stored user, so scoped keys are prefixed.
 		expect(scopedKey('today.plannedTemplate')).toBe('u7:today.plannedTemplate');
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 	});
 });

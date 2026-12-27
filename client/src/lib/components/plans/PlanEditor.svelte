@@ -368,7 +368,7 @@
 			strong: 'This plan was deleted somewhere else.',
 			text: 'What you had is kept here as a new plan. “Save plan” makes it a plan again.'
 		};
-		void goto(planAddress(null), { replaceState: true, keepFocus: true, noScroll: true });
+		void goto(planAddress(null), { replace: true, reset: false });
 		bringNoticesIntoView();
 	}
 
@@ -471,7 +471,7 @@
 		}
 		// After a save the editor stays open, on the saved plan.
 		if (wasNew) {
-			void goto(planAddress(saved.id), { replaceState: true, keepFocus: true, noScroll: true });
+			void goto(planAddress(saved.id), { replace: true, reset: false });
 		}
 	}
 

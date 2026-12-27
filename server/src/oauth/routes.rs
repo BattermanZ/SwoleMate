@@ -125,25 +125,31 @@ fn validate_client_redirect_and_scopes(
     client: &crate::db::oauth::OAuthClient,
     redirect_uri: &str,
     requested_scopes: &[String],
-) -> Result<(), HttpResponse> {
+) -> Result<(), Box<HttpResponse>> {
     if client.disabled_at.is_some() {
-        return Err(HttpResponse::BadRequest().json(serde_json::json!({
-            "error": "invalid_client"
-        })));
+        return Err(Box::new(HttpResponse::BadRequest().json(
+            serde_json::json!({
+                "error": "invalid_client"
+            }),
+        )));
     }
     if !client.redirect_uris.iter().any(|uri| uri == redirect_uri) {
-        return Err(HttpResponse::BadRequest().json(serde_json::json!({
-            "error": "invalid_request",
-            "error_description": "redirect_uri is not registered"
-        })));
+        return Err(Box::new(HttpResponse::BadRequest().json(
+            serde_json::json!({
+                "error": "invalid_request",
+                "error_description": "redirect_uri is not registered"
+            }),
+        )));
     }
     if requested_scopes
         .iter()
         .any(|scope| !client.scopes.iter().any(|allowed| allowed == scope))
     {
-        return Err(HttpResponse::BadRequest().json(serde_json::json!({
-            "error": "invalid_scope"
-        })));
+        return Err(Box::new(HttpResponse::BadRequest().json(
+            serde_json::json!({
+                "error": "invalid_scope"
+            }),
+        )));
     }
     Ok(())
 }
@@ -402,7 +408,7 @@ pub async fn authorize_get(
         .unwrap_or_else(|| cfg.default_scopes.clone());
 
     if let Err(resp) = validate_client_redirect_and_scopes(&client, &query.redirect_uri, &scopes) {
-        return resp;
+        return *resp;
     }
 
     HttpResponse::Ok()
@@ -454,7 +460,7 @@ pub async fn authorize_post(
         .unwrap_or_else(|| cfg.default_scopes.clone());
 
     if let Err(resp) = validate_client_redirect_and_scopes(&client, &form.redirect_uri, &scopes) {
-        return resp;
+        return *resp;
     }
 
     if form.code_challenge_method.as_deref() != Some("S256") || form.code_challenge.is_none() {

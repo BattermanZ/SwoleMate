@@ -54,7 +54,7 @@ describe('the draft on the device', () => {
 
 	it('is kept through signing out and another account signing in', async () => {
 		vi.stubGlobal('indexedDB', undefined);
-		vi.doMock('$app/environment', () => ({ browser: true }));
+		vi.doMock('$app/env', () => ({ browser: true }));
 		const { auth } = await import('$lib/auth');
 		const store = await import('$lib/plans/draftStore');
 		const signIn = (id: number, username: string) =>
@@ -84,7 +84,7 @@ describe('the draft on the device', () => {
 		await new Promise((done) => setTimeout(done, 0));
 
 		expect(store.readDraft(7)).toEqual(draft);
-		vi.doUnmock('$app/environment');
+		vi.doUnmock('$app/env');
 	});
 
 	it('is removed by a save or a discard, which both drop it by name', () => {

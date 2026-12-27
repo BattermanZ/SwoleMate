@@ -1,7 +1,7 @@
 // The content security policy: the addresses a browser may load scripts,
 // styles, fonts and the rest from. It is written here and nowhere else.
 //
-// svelte.config.js hands it to SvelteKit, which allows its own start script by
+// vite.config.ts hands it to SvelteKit, which allows its own start script by
 // its hash, new in every build, and sends the policy with the pages of
 // `npm run dev` and `npm run preview`. The build writes the same policy into
 // the page's <meta>, and `withNginxPolicy` reads it back from there for
@@ -30,7 +30,7 @@ const hashesOf = (html) =>
 // once: `npm run dev` has to be started again after an edit of such a script.
 const template = fs.readFileSync(path.join(import.meta.dirname, 'src/app.html'), 'utf8');
 
-/** @satisfies {NonNullable<import('@sveltejs/kit').KitConfig['csp']>['directives']} */
+/** @satisfies {NonNullable<import('@sveltejs/kit/vite').Config['csp']>['directives']} */
 export const directives = {
 	'default-src': ['self'],
 	'base-uri': ['self'],

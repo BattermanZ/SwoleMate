@@ -2,7 +2,7 @@
 	import { loadAnalytics } from '$lib/analytics';
 	import '../app.css';
 	import { onMount, untrack } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/auth';
 	import { logger } from '$lib/logger';
@@ -23,7 +23,7 @@
 	let { children }: Props = $props();
 
 	const authState = auth.state;
-	let currentPath = $derived($page.url.pathname);
+	let currentPath = $derived(page.url.pathname);
 	let isLogin = $derived(currentPath === '/login');
 
 	// Only render protected page content once we actually know the session is

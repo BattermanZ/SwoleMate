@@ -1,9 +1,11 @@
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { policyOnFiles } from './csp.js';
+import { directives, withNginxPolicy, policyOnFiles } from './csp.js';
 
 // Surface the app's semver version to the running frontend (it otherwise only
 // has the service-worker build hash). Read from package.json at build time.
@@ -24,22 +26,27 @@ const proxy = {
 };
 
 export default defineConfig({
+	// Vite 8's own CSS minifier moves tabular-nums before the font shorthand,
+	// which resets it and changes where exercise details wrap on phones. With no
+	// minifier, Safari before 18 loses the prefix its blurs need. esbuild, which
+	// Vite 7 used, gets both right.
+	build: { cssMinify: 'esbuild' },
 	define: {
 		__APP_VERSION__: JSON.stringify(pkg.version)
 	},
-	plugins: [tailwindcss(), policyOnFiles(), sveltekit()],
-	resolve: process.env.VITEST
-		? {
-				alias: [
-					{
-						find: /^svelte$/,
-						replacement: fileURLToPath(
-							new URL('./node_modules/svelte/src/index-client.js', import.meta.url)
-						)
-					}
-				]
-			}
-		: undefined,
+	plugins: [
+		tailwindcss(),
+		policyOnFiles(),
+		sveltekit({
+			alias: { $lib: './src/lib' },
+			preprocess: [vitePreprocess()],
+			adapter: withNginxPolicy(adapter({ fallback: 'index.html' })),
+			csp: { mode: 'hash', directives },
+			prerender: { handleMissingId: 'ignore' },
+			serviceWorker: { register: false }
+		})
+	],
+	resolve: process.env.VITEST ? { conditions: ['browser', 'module', 'development'] } : undefined,
 	test: {
 		environment: 'jsdom',
 		setupFiles: ['./src/test/setup.ts'],

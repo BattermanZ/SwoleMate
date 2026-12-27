@@ -3,7 +3,8 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-import { build, files, prerendered, version } from '$service-worker';
+import { immutable, assets, prerendered } from '$app/manifest';
+import { version } from '$app/env';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
@@ -12,7 +13,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `swolemate-cache-${version}`;
 
 // Deterministic precache of the *entire* build: every hashed JS/CSS chunk for
-// all routes (`build`), everything in static/ (`files`, includes offline.html,
+// all routes (`immutable`), everything in static/ (`assets`, includes offline.html,
 // icons, manifest, sounds, the fonts), and any prerendered pages. This replaces the old
 // approach of regex-scraping `/` for chunk URLs, which silently cached nothing
 // if that fetch was intercepted and never cached lazy chunks for unvisited
@@ -22,7 +23,13 @@ const CACHE = `swolemate-cache-${version}`;
 // with the files it loads. An answer to a navigation never takes its place: that
 // can be an error of the proxy, a file opened by its address, or the page of a
 // newer version whose files are not on the device yet.
-const PRECACHE = [...build, ...files, ...prerendered, '/'];
+const files: string[] = assets.map(({ path }) => `/${path}`);
+const PRECACHE = [
+	...immutable.map(({ path }) => path),
+	...files,
+	...prerendered.map(({ path }) => path),
+	'/'
+];
 
 // All of them or none. A cache that was emptied is filled again: 3.3.0 and older
 // did that when someone signed out, also to a worker that was still waiting.

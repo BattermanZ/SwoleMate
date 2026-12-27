@@ -15,10 +15,17 @@ vi.mock('$lib/api', async (original) => ({
 	...api
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => undefined), beforeNavigate: vi.fn() }));
-vi.mock('$app/stores', async () => {
-	const { writable } = await import('svelte/store');
+vi.mock('$app/state', async () => {
+	const { writable, fromStore } = await import('svelte/store');
 	stores.page = writable({ params: { id: 'new' } });
-	return { page: stores.page };
+	const state = fromStore(stores.page as Writable<{ params: { id: string } }>);
+	return {
+		page: {
+			get params() {
+				return state.current.params;
+			}
+		}
+	};
 });
 vi.mock('$lib/auth', async () => {
 	const { writable } = await import('svelte/store');

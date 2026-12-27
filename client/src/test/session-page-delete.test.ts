@@ -13,6 +13,7 @@ vi.mock('$app/navigation', () => ({
 }));
 vi.mock('$app/state', () => ({ navigating: { to: null } }));
 vi.mock('$lib/api', () => ({
+	setUnauthorizedHandler: vi.fn(),
 	cancelWorkout: vi.fn(async () => undefined)
 }));
 vi.mock('$lib/stores/confirm', () => ({
