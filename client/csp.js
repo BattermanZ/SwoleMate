@@ -3,9 +3,9 @@
 //
 // vite.config.ts hands it to SvelteKit, which allows its own start script by
 // its hash, new in every build, and sends the policy with the pages of
-// `npm run dev` and `npm run preview`. The build writes the same policy into
-// the page's <meta>, and `withNginxPolicy` reads it back from there for
-// nginx.conf. `policyOnFiles` puts it on what else the preview serves.
+// `npm run dev`. The build writes the same policy into the page's <meta>, and
+// `withNginxPolicy` reads it back from there for nginx.conf. `previewAsNginx`
+// has `npm run preview` send it too.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -81,33 +81,38 @@ export const withNginxPolicy = (adapter) => ({
 });
 
 /**
- * Has `npm run preview` send the policy with the files and the server's answers
- * too, as nginx does. SvelteKit's preview sends one with the pages only. The
- * agent sign-in, under /oauth/, states its own.
+ * Has `npm run preview` answer as nginx does: the built page for every address
+ * that is not a file's, and the policy with everything but the agent sign-in,
+ * under /oauth/, which states its own.
  *
- * A page is always sent whole, never answered with a 304. SvelteKit puts no
- * policy on a 304, so the one set here would go out with it: that of the built
- * page, which refuses the start script of the page the browser kept.
+ * SvelteKit's preview would render a page for each address. The service worker
+ * keeps the one of "/" for every address, where only the built page works. And
+ * when a browser asks for a page again, SvelteKit's 304 has no policy: the one
+ * set here would refuse the start script of the page the browser kept.
+ *
+ * It stands before `sveltekit()` in vite.config.ts, to answer first.
  *
  * @returns {import('vite').Plugin}
  */
-export const policyOnFiles = () => ({
-	name: 'policy-on-files',
+export const previewAsNginx = () => ({
+	name: 'preview-as-nginx',
 	configurePreviewServer(server) {
 		const policy = builtPolicy();
+		const page = fs.readFileSync('build/index.html');
 		server.middlewares.use((request, response, next) => {
 			if (!request.url?.startsWith('/oauth/')) {
 				response.setHeader('Content-Security-Policy', policy);
 			}
 			next();
 		});
-		// Vite runs what is returned here after its proxy, so the server's answers
-		// keep their 304, and before SvelteKit's own, as long as this plugin comes
-		// first in vite.config.ts.
+		// Vite runs what is returned here after its proxy, which has taken the
+		// server's addresses by then.
 		return () => {
-			server.middlewares.use((request, _response, next) => {
-				delete request.headers['if-none-match'];
-				next();
+			server.middlewares.use((request, response, next) => {
+				const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+				if (path.extname(pathname)) return next();
+				response.setHeader('Content-Type', 'text/html; charset=utf-8');
+				response.end(page);
 			});
 		};
 	}

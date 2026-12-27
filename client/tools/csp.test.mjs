@@ -149,8 +149,8 @@ test('a page the browser asks for again still starts on the preview', async (t) 
 	const url = await startPreview(t, (await builds)[0]);
 	const first = await fetch(url);
 	const kept = { policy: first.headers.get('content-security-policy'), page: await first.text() };
-	const etag = first.headers.get('etag');
-	assert.ok(etag, 'the page has an etag to ask again with');
+	// Without an etag the browser has nothing to ask again with, and gets the page.
+	const etag = first.headers.get('etag') ?? '"none"';
 
 	for (const known of [etag, `W/${etag}`]) {
 		const again = await fetch(url, { headers: { 'if-none-match': known } });
@@ -163,6 +163,20 @@ test('a page the browser asks for again still starts on the preview', async (t) 
 		const hash = createHash('sha256').update(script).digest('base64');
 		assert.ok(policy.includes(`'sha256-${hash}'`), `${again.status} for ${known}: ${policy}`);
 	}
+});
+
+test('the preview sends the built page for every address that is not a file', async (t) => {
+	const [folder] = await builds;
+	const url = await startPreview(t, folder);
+	const built = fs.readFileSync(path.join(folder, 'build/index.html'), 'utf8');
+	// The worker keeps the page of "/", and shows it at the others.
+	for (const address of ['/', '/workouts', '/templates/3', '/exercise?name=a.b']) {
+		const answer = await fetch(url + address);
+		assert.equal(answer.status, 200, address);
+		assert.match(answer.headers.get('content-type'), /^text\/html/, address);
+		assert.equal(await answer.text(), built, address);
+	}
+	assert.equal((await fetch(`${url}/_app/immutable/gone.js`)).status, 404);
 });
 
 test('nginx adds its headers in one place, and no location drops them', () => {
