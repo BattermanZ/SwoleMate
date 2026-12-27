@@ -592,6 +592,9 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(write_logs)
         .service(get_exercise_types)
         .service(get_rest_times)
+        .service(directory)
+        .service(rename_exercise)
+        .service(merge_exercise)
         .service(choose_rest_time)
         .service(get_last_exercise_data)
         .service(get_exercise_standing)
@@ -624,4 +627,25 @@ fn is_safe_backup_filename(filename: &str) -> bool {
     filename
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+#[get("/api/exercises/directory")]
+async fn directory(user: CurrentUser, db: web::Data<Database>) -> Result<HttpResponse, AppError> {
+    Ok(HttpResponse::Ok().json(db.directory(user.0.id).await?))
+}
+#[post("/api/exercises/rename")]
+async fn rename_exercise(
+    user: CurrentUser,
+    db: web::Data<Database>,
+    req: web::Json<crate::db::rename::Change>,
+) -> Result<HttpResponse, AppError> {
+    Ok(HttpResponse::Ok().json(db.change_name(user.0.id, &req, false).await?))
+}
+#[post("/api/exercises/merge")]
+async fn merge_exercise(
+    user: CurrentUser,
+    db: web::Data<Database>,
+    req: web::Json<crate::db::rename::Change>,
+) -> Result<HttpResponse, AppError> {
+    Ok(HttpResponse::Ok().json(db.change_name(user.0.id, &req, true).await?))
 }

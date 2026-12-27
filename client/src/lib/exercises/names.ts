@@ -24,3 +24,10 @@ export function nameKey(name: string): string {
 export function sameExercise(a: string, b: string): boolean {
 	return nameKey(a) === nameKey(b);
 }
+
+/** Suggestions only. A separator still distinguishes two exercises. */
+export function likelyTwin(name: string, entries: { name: string }[]): string | undefined {
+	const compact = (s: string) => nameKey(s).replace(/[\s-]/gu, '');
+	return entries.find((e) => !sameExercise(e.name, name) && compact(e.name) === compact(name))
+		?.name;
+}

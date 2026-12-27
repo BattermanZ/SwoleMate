@@ -4,7 +4,19 @@ import type { ExercisePage, ExercisePageSession, StandingMeasures, StandingSet }
 
 // The page of one exercise, drawn from an answer of the server.
 
-const api = vi.hoisted(() => ({ getExercisePage: vi.fn() }));
+const api = vi.hoisted(() => ({
+	getExercisePage: vi.fn(),
+	exerciseDirectory: vi.fn(async () => [
+		{ name: 'Leg press', tracking: [], sessions: 8, plans: 2 },
+		{
+			name: 'Leg-press',
+			tracking: [{ weight: false, reps: false, time: true }],
+			sessions: 4,
+			plans: 1
+		}
+	]),
+	getExerciseList: vi.fn(async () => ({ exercises: [] }))
+}));
 const device = vi.hoisted(() => ({ listOfflineSessions: vi.fn(async () => [] as unknown[]) }));
 const invalidateAll = vi.hoisted(() => vi.fn(async () => undefined));
 
@@ -458,4 +470,28 @@ describe('The address', () => {
 		expect(await open('/exercise')).toMatchObject({ exercise: null, state: 'unknown' });
 		expect(api.getExercisePage).not.toHaveBeenCalled();
 	});
+});
+
+it('offers a separate confirmation for a name in use but allows changing capitals', async () => {
+	show(page(rising));
+	await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+	const input = await screen.findByLabelText('New name');
+	await fireEvent.input(input, { target: { value: 'LEG PRESS' } });
+	expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rename' })).toBeEnabled();
+	await fireEvent.input(input, { target: { value: 'Leg-press' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Merge into Leg-press' }));
+	await waitFor(() =>
+		expect(screen.getByRole('dialog')).toHaveTextContent(
+			'8 sessions of Leg press join the 4 of Leg-press'
+		)
+	);
+	expect(screen.getByRole('dialog')).toHaveTextContent('This cannot be undone.');
+});
+
+it('preselects a similar name and warns about another tracking setting even without finished sets', async () => {
+	show(page(rising));
+	await screen.findByText(/Same as Leg-press/);
+	await fireEvent.click(screen.getByRole('button', { name: 'Merge into another' }));
+	expect(screen.getByRole('combobox')).toHaveValue('Leg-press');
+	expect(screen.getByRole('dialog')).toHaveTextContent('These two are tracked differently');
 });

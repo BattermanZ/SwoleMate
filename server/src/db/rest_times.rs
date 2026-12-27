@@ -42,7 +42,30 @@ impl Database {
         // Otherwise no other device could replace it for as long.
         let chosen_at = request.chosen_at.min(Utc::now());
         let pool = self.pool().await;
-        sqlx::query_as(
+        let mut tx = pool.begin_with(super::activity::WRITING).await?;
+        let old = exercise_names::key(&request.exercise_type);
+        let alias: Option<(String, bool)> = sqlx::query_as(
+            "SELECT target_key,merged FROM exercise_aliases WHERE user_id=? AND old_key=?",
+        )
+        .bind(user_id)
+        .bind(&old)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (target, merged) = alias.unwrap_or((old, false));
+        if merged {
+            let seconds: Option<i64> = sqlx::query_scalar(
+                "SELECT rest_seconds FROM exercise_rest_times WHERE user_id=? AND exercise_key=?",
+            )
+            .bind(user_id)
+            .bind(&target)
+            .fetch_optional(&mut *tx)
+            .await?;
+            return Ok(RestTime {
+                exercise_key: target,
+                rest_seconds: seconds.unwrap_or(90),
+            });
+        }
+        let saved = sqlx::query_as(
             r#"
             INSERT INTO exercise_rest_times (user_id, exercise_key, rest_seconds, chosen_at)
             VALUES (?, ?, ?, ?)
@@ -54,11 +77,13 @@ impl Database {
             "#,
         )
         .bind(user_id)
-        .bind(exercise_names::key(&request.exercise_type))
+        .bind(target)
         .bind(request.rest_seconds)
         .bind(chosen_at)
-        .fetch_one(&pool)
+        .fetch_one(&mut *tx)
         .await
-        .map_err(failed("keep a rest time"))
+        .map_err(failed("keep a rest time"))?;
+        tx.commit().await?;
+        Ok(saved)
     }
 }

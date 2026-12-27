@@ -22,6 +22,14 @@
 {#snippet menu()}
 	<Card>
 		<nav class="links">
+			<a href="/exercises"
+				><div class="icn">↔</div>
+				<div class="text">
+					<div class="t">Exercises</div>
+					<div class="m">Rename an exercise or merge two names.</div>
+				</div>
+				<span class="arr" aria-hidden="true">→</span></a
+			>
 			<a href="/settings">
 				<div class="icn">⚙</div>
 				<div class="text">

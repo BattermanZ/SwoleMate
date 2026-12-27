@@ -38,6 +38,7 @@ impl Database {
         let split_weight = req.split_weight.unwrap_or(false);
         let per_side_weight = req.per_side_weight.unwrap_or(false) || split_weight;
 
+        let current_name = super::rename::current(&mut tx, user_id, &req.exercise_type).await?;
         let result = sqlx::query!(
             r#"
             INSERT INTO exercises (user_id, workout_id, exercise_type, start_time, end_time, notes, per_side_weight, split_weight)
@@ -46,7 +47,7 @@ impl Database {
             "#,
             user_id,
             workout_id,
-            req.exercise_type,
+            current_name,
             req.start_time,
             req.start_time, // Initially set end_time to start_time
             req.notes,

@@ -276,6 +276,14 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
         );
         "#,
     ),
+    (
+        21,
+        r#"CREATE TABLE IF NOT EXISTS exercise_aliases (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        old_key TEXT NOT NULL, target_key TEXT NOT NULL, target TEXT NOT NULL,
+        merged BOOLEAN NOT NULL, PRIMARY KEY(user_id, old_key)
+    );"#,
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"

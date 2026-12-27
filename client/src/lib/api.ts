@@ -716,3 +716,38 @@ export async function adminDeleteUser(id: number, fetcher: Fetcher = fetch): Pro
 	);
 	return handleResponse(response);
 }
+
+export type ExerciseEntry = {
+	tracking: import('./types').StandingMeasures[];
+	name: string;
+	sessions: number;
+	plans: number;
+	last: string | null;
+};
+export async function exerciseDirectory(): Promise<ExerciseEntry[]> {
+	return handleResponse(
+		await fetch(`${API_BASE}/api/exercises/directory`, withCredentials(undefined))
+	);
+}
+export async function changeExerciseName(
+	source: ExerciseEntry,
+	to: string,
+	target?: ExerciseEntry
+): Promise<ExerciseEntry> {
+	return handleResponse(
+		await fetch(
+			`${API_BASE}/api/exercises/${target ? 'merge' : 'rename'}`,
+			withCredentials({
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					from: source.name,
+					to,
+					sessions: source.sessions,
+					plans: source.plans,
+					joining: target?.sessions
+				})
+			})
+		)
+	);
+}

@@ -122,7 +122,7 @@ impl Database {
             .bind(user_id)
             .bind(workout_id)
             .bind(position as i64)
-            .bind(&exercise.exercise_type)
+            .bind(super::rename::current(&mut tx, user_id, &exercise.exercise_type).await?)
             .bind(&exercise.notes)
             .bind(per_side_weight)
             .bind(split_weight)
