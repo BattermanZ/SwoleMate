@@ -262,3 +262,18 @@ async fn the_texts_of_an_account_are_measured_in_characters() {
         assert_eq!(status, expected, "a token's name of {length}: {answer}");
     }
 }
+
+#[actix_web::test]
+async fn change_exercise_name_counts_letters() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    let plan = plan_at_the_limits(0);
+    let _id = save_plan!(app, cookie, &plan);
+    for (n, status) in [(81, 400), (80, 200)] {
+        let body = json!({"from":letters(80),"to":"ю".repeat(n)});
+        assert_eq!(
+            call!(app, cookie, post, "/api/exercises/rename", body).0,
+            status
+        );
+    }
+}

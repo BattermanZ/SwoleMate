@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ChangeName from '$lib/components/exercise/ChangeName.svelte';
+	let mode = $state('');
 	import BestSetChart from '$lib/components/exercise/BestSetChart.svelte';
 	import ExerciseSessions from '$lib/components/exercise/ExerciseSessions.svelte';
 	import LoadFailure from '$lib/components/shell/LoadFailure.svelte';
@@ -35,13 +37,17 @@
 	const reload = reloading(() => data.failedAt);
 </script>
 
+{#snippet buttons()}<Btn variant="on-deep" size="sm" onclick={() => (mode = 'rename')}>Rename</Btn
+	><Btn variant="on-deep" size="sm" onclick={() => (mode = 'merge')}>Merge into another</Btn
+	>{/snippet}
 {#if exercise?.tracked && exercise.best && exercise.latest}
 	{@const trend = trendWords(exercise)}
 	<div class="page">
-		<PageHero kicker="► Exercise" slim>
+		<PageHero kicker="► Exercise" slim actions={buttons}>
 			{#snippet title()}<span class="name">{exercise.name}</span>{/snippet}
 			{#snippet sub()}{subOf(exercise)}{/snippet}
 		</PageHero>
+		{#key exercise.name}<ChangeName name={exercise.name} bind:mode />{/key}
 
 		<div class="tiles">
 			<MetricTile
@@ -81,6 +87,10 @@
 	</div>
 {:else if exercise}
 	<PageMessage kicker="► Exercise" heading={exercise.name} sub={subOf(exercise)}>
+		{#snippet actions()}<Btn onclick={() => (mode = 'rename')}>Rename</Btn><Btn
+				onclick={() => (mode = 'merge')}>Merge into another</Btn
+			>{/snippet}
+		{#key exercise.name}<ChangeName name={exercise.name} bind:mode />{/key}
 		<p>A session shows here once it has ended with at least one set of this exercise.</p>
 	</PageMessage>
 {:else if data.state === 'on-device'}

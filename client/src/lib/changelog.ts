@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 		date: '',
 		title: 'Fonts that come with the app',
 		features: [
+			'Open More → Exercises to rename an exercise or merge two names and see their history together.',
 			'The live session opens on the exercise you are doing. The clock, how far you are, the name of the plan and "End session" sit in one dark strip that stays at the top while you scroll.',
 			'A rest timer starts by itself when you log a set or finish a hold. Add 15 seconds or skip it. When the rest is over it chimes, if the app is on your screen, and counts how long ago that was. Each exercise remembers its own rest time on all your devices: tap "Rest 1:30" under the button to change it, or to switch the timer off for that exercise.',
 			'"Last time" now says how long you have been at this set: "3 sessions in a row at 30 kg × 12", or "1st session at 32,5 kg × 10, up from 30 kg × 12".',

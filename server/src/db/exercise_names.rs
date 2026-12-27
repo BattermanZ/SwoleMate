@@ -1,7 +1,7 @@
 //! Which rows are one exercise.
 //!
 //! `exercise_names` says when two names are the same exercise. No row of what
-//! was logged stores it; only the rest times are kept under the key
+//! was logged stores it; rest times and old names are kept under the key
 //! (`rest_times`). A query that wants the rows of one exercise asks here for
 //! the spellings the account has logged it under, and reads those:
 //!
@@ -29,10 +29,18 @@ impl Database {
     /// JSON array a query hands to `json_each`. Empty when it never logged it.
     pub(crate) async fn spellings_of(&self, user_id: i64, name: &str) -> Result<String, AppError> {
         let pool = self.pool().await;
+        Self::spellings_on(&mut *pool.acquire().await?, user_id, name).await
+    }
+
+    pub(super) async fn spellings_on(
+        connection: &mut sqlx::SqliteConnection,
+        user_id: i64,
+        name: &str,
+    ) -> Result<String, AppError> {
         let logged: Vec<String> =
             sqlx::query_scalar("SELECT DISTINCT exercise_type FROM exercises WHERE user_id = ?")
                 .bind(user_id)
-                .fetch_all(&pool)
+                .fetch_all(connection)
                 .await
                 .map_err(failed("read the names of the exercises"))?;
         let spellings: Vec<String> = logged

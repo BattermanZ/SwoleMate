@@ -542,3 +542,11 @@ An entry has four lines: what the owner sees, what was chosen, what the other op
 - **Chosen:** as above. A backup made by a newer version than the server still restores as it is.
 - **Other option:** refuse a backup of a newer version too.
 - **Ticket:** #87.
+
+## #32, old names on a phone
+
+A phone can finish a countdown under the name it started with. When it sends a session, a plan draft or the next exercise from a running plan, the server uses the current name. A renamed exercise takes late rest choices with it. A merge keeps the destination's rest time, even if a phone sends a choice for the discarded name later. The alternative was to reject late logs and ask the person to edit them.
+
+An old spelling stays reserved for that exercise, so a late log cannot start a second history. You can rename the same exercise back. A plan that used both names keeps both lines in order, with their own notes and settings. Dropping one could lose instructions for the second round.
+
+The list counts distinct sessions that contain the name, including a running session and entries without sets, because the change affects those too. The exercise figures still use finished sessions with sets. A name used only in plans appears with zero sessions instead of waiting for the first workout.

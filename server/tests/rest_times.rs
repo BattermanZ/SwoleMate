@@ -472,3 +472,200 @@ async fn version_20_adds_the_rest_times_and_changes_nothing_else() {
         assert_eq!(&rows_of(&pool, table).await, rows, "{table}, again");
     }
 }
+
+#[actix_web::test]
+async fn version_21_adds_exercise_aliases() {
+    let _env = ScratchEnv::new();
+    let pool = scratch_pool().await;
+    schema::setup_schema(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "DROP TABLE IF EXISTS exercise_aliases; DELETE FROM schema_version WHERE version >= 21",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    schema::setup_schema(&pool).await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM exercise_aliases")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[actix_web::test]
+async fn change_exercise_names() {
+    let _env = ScratchEnv::new();
+    let (db, app, cookie) = signed_in_app!();
+    let pool = db.pool().await;
+    for (i, (name, weight)) in [("Row", 20.), ("Pull", 30.), ("Row", 40.), ("Pull", 40.)]
+        .into_iter()
+        .enumerate()
+    {
+        let start = minutes_ago(100 - i as i64 * 20);
+        let end = start + Duration::minutes(10);
+        let session:i64=sqlx::query_scalar("INSERT INTO workouts(user_id,date,start_time,end_time,last_activity_time) VALUES(1,?,?,?,?) RETURNING id").bind(start).bind(start).bind(end).bind(end).fetch_one(&pool).await.unwrap();
+        let id:i64=sqlx::query_scalar("INSERT INTO exercises(user_id,workout_id,exercise_type,start_time,end_time) VALUES(1,?,?,?,?) RETURNING id").bind(session).bind(name).bind(start).bind(end).fetch_one(&pool).await.unwrap();
+        sqlx::query("INSERT INTO sets(user_id,exercise_id,reps,weight) VALUES(1,?,5,?)")
+            .bind(id)
+            .bind(weight)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO exercise_settings(user_id,exercise_id,setting_key,setting_value) VALUES(1,?,'Seat','3')").bind(id).execute(&pool).await.unwrap();
+    }
+    let rename = "/api/exercises/rename";
+    let merge = "/api/exercises/merge";
+    let pair = json!({"from":"Row","to":"Pull"});
+    choose!(app, cookie, "Row", 60, minutes_ago(3));
+    choose!(app, cookie, "Pull", 120, minutes_ago(2));
+    let plan =
+        json!({"name":"Pair","exercises":[{"exercise_type":"Row"},{"exercise_type":"Pull"}]});
+    assert_eq!(call!(app, cookie, post, "/api/templates", plan).0, 201);
+    let preview = read!(app, cookie, "/api/exercises/directory");
+    assert_eq!(preview[1]["sessions"], 2);
+    assert_eq!(preview[1]["plans"], 1);
+    assert_eq!(call!(app, cookie, post, rename, &pair).0, 409);
+    assert_eq!(
+        call!(
+            app,
+            cookie,
+            post,
+            rename,
+            json!({"from":"Row","to":" ROW "})
+        )
+        .0,
+        200
+    );
+    let pair = json!({"from":"Row","to":"Pull","sessions":preview[1]["sessions"],"joining":preview[0]["sessions"],"plans":preview[1]["plans"]});
+    let mut before = vec![];
+    for table in [
+        "exercises",
+        "sets",
+        "exercise_settings",
+        "workout_templates",
+        "workout_template_exercises",
+        "exercise_rest_times",
+    ] {
+        before.push((table, rows_of(&pool, table).await));
+    }
+    sqlx::raw_sql("CREATE TRIGGER fail_merge BEFORE INSERT ON exercise_aliases BEGIN SELECT RAISE(ABORT,'rollback'); END;").execute(&pool).await.unwrap();
+    assert_eq!(call!(app, cookie, post, merge, &pair).0, 500);
+    assert_eq!(db.exercise_names(1).await.unwrap().len(), 2);
+    for (table, rows) in before {
+        assert_eq!(rows_of(&pool, table).await, rows);
+    }
+    sqlx::query("DROP TRIGGER fail_merge")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, result) = call!(app, cookie, post, merge, &pair);
+    assert_eq!(status, 200);
+    assert_eq!(result["sessions"], 2);
+    let page = read!(app, cookie, "/api/exercises/page?name=Pull");
+    assert_eq!(page["sessions"], 4);
+    assert_eq!(page["history"].as_array().unwrap().len(), 4);
+    assert_eq!(page["streak"], 2);
+    assert_eq!(page["best"]["weight"], 40.0);
+    assert_eq!(page["trend"]["direction"], "up");
+    assert_eq!(result["plans"], preview[1]["plans"]);
+    assert_eq!(db.plans_with_exercise(1, "Row").await.unwrap(), 0);
+    let lines: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM workout_template_exercises WHERE exercise_type='Pull'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lines, 2);
+    let _ = call!(app, cookie, put, REST_TIMES, choice("Row", 30, Utc::now()));
+    assert_eq!(
+        read!(app, cookie, REST_TIMES),
+        json!([{"exercise_key":"pull","rest_seconds":120}])
+    );
+    assert_eq!(db.exercise_names(1).await.unwrap(), vec!["Pull"]);
+}
+
+#[actix_web::test]
+async fn change_exercise_name_preserves_accounts_and_delayed_writes() {
+    let _env = ScratchEnv::new();
+    let (db, app, admin) = signed_in_app!();
+    let (guest_id, guest) = second_person!(app, admin);
+    let pool = db.pool().await;
+    let start = minutes_ago(20);
+    for user in [1, guest_id] {
+        let id:i64=sqlx::query_scalar("INSERT INTO workouts(user_id,date,start_time,end_time,last_activity_time) VALUES(?,?,?,?,?) RETURNING id").bind(user).bind(start).bind(start).bind(start).bind(start).fetch_one(&pool).await.unwrap();
+        let cookie = if user == 1 {
+            admin.clone()
+        } else {
+            guest.clone()
+        };
+        let exercise = json!({"exercise_type":"Lift","start_time":start,"settings":[{"key":"Seat","value":"3"}]});
+        assert_eq!(
+            call!(
+                app,
+                cookie,
+                post,
+                format!("/api/workouts/{id}/exercises"),
+                &exercise
+            )
+            .0,
+            201
+        );
+        let plan = json!({"name":"Day","exercises":[{"exercise_type":"Lift","settings":[{"key":"Seat","value":"3"}]}]});
+        assert_eq!(call!(app, cookie, post, "/api/templates", &plan).0, 201);
+        choose!(app, cookie, "Lift", 60, start);
+    }
+    let rename = "/api/exercises/rename";
+    let directory = "/api/exercises/directory";
+    let before = read!(app, guest, directory);
+    let (status, result) = call!(
+        app,
+        admin,
+        post,
+        rename,
+        json!({"from":"lift","to":"Press"})
+    );
+    assert_eq!(status, 200);
+    assert_eq!(result, before[0]);
+    assert_eq!(read!(app, admin, directory)[0]["name"], "Press");
+    assert_eq!(read!(app, admin, REST_TIMES)[0]["exercise_key"], "press");
+    assert_eq!(read!(app, guest, REST_TIMES)[0]["exercise_key"], "lift");
+    assert_eq!(read!(app, guest, directory), before);
+    assert_eq!(
+        call!(
+            app,
+            guest,
+            post,
+            rename,
+            json!({"from":"Press","to":"Other"})
+        )
+        .0,
+        404
+    );
+    assert_eq!(
+        call!(
+            app,
+            guest,
+            post,
+            "/api/exercises/merge",
+            json!({"from":"Lift","to":"Press"})
+        )
+        .0,
+        404
+    );
+    let delayed = json!({"exercise_type":"Lift","start_time":minutes_ago(10)});
+    assert_eq!(
+        call!(app, admin, post, "/api/workouts/1/exercises", delayed).0,
+        201
+    );
+    assert_eq!(db.exercise_names(1).await.unwrap(), vec!["Press"]);
+    assert_eq!(db.exercise_names(guest_id).await.unwrap(), vec!["Lift"]);
+    let draft = json!({"name":"New day","version":2,"exercises":[{"exercise_type":"Lift"}]});
+    for _ in 0..2 {
+        assert_eq!(call!(app, admin, put, "/api/templates/1", &draft).0, 200);
+    }
+    for (user, name) in [(1, "Press"), (guest_id, "Lift")] {
+        let kept:i64=sqlx::query_scalar("SELECT COUNT(*) FROM exercises e JOIN exercise_settings s ON e.id=s.exercise_id WHERE e.user_id=? AND e.exercise_type=? AND s.setting_value='3'").bind(user).bind(name).fetch_one(&pool).await.unwrap();
+        assert_eq!(kept, 1);
+        assert_eq!(db.plans_with_exercise(user, name).await.unwrap(), 1);
+    }
+}

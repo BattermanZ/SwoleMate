@@ -53,7 +53,7 @@ async fn insert_exercises(
         .bind(user_id)
         .bind(template_id)
         .bind(position as i64)
-        .bind(&exercise.exercise_type)
+        .bind(super::rename::current(tx, user_id, &exercise.exercise_type).await?)
         .bind(&exercise.notes)
         .bind(per_side_weight)
         .bind(split_weight)
@@ -187,7 +187,16 @@ impl Database {
             // No plan of this account under this id answers "not found", as a
             // read of it does. Otherwise the plan has moved on.
             let current = read_plan(&mut tx, user_id, template_id).await?;
-            return if holds(&current, req) {
+            let mut normalized = UpdateWorkoutTemplateRequest {
+                name: req.name.clone(),
+                version: req.version,
+                exercises: req.exercises.clone(),
+            };
+            for line in &mut normalized.exercises {
+                line.exercise_type =
+                    super::rename::current(&mut tx, user_id, &line.exercise_type).await?;
+            }
+            return if holds(&current, &normalized) {
                 Ok(current)
             } else {
                 Err(AppError::PlanChanged(Box::new(current)))
@@ -207,4 +216,41 @@ impl Database {
         info!(target: "database", "Updated template #{}", template_id);
         Ok(saved)
     }
+}
+
+pub(super) async fn rename_lines(
+    tx: &mut Transaction<'_, Sqlite>,
+    user: i64,
+    plans: &std::collections::HashSet<i64>,
+    old: &str,
+    name: &str,
+) -> Result<(), AppError> {
+    let lines: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id,exercise_type FROM workout_template_exercises WHERE user_id=?")
+            .bind(user)
+            .fetch_all(&mut **tx)
+            .await?;
+    for (id, spelling) in lines {
+        if crate::exercise_names::key(&spelling) == old {
+            sqlx::query(
+                "UPDATE workout_template_exercises SET exercise_type=? WHERE user_id=? AND id=?",
+            )
+            .bind(name)
+            .bind(user)
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    for id in plans {
+        sqlx::query(
+            "UPDATE workout_templates SET version=version+1,updated_at=? WHERE user_id=? AND id=?",
+        )
+        .bind(Utc::now())
+        .bind(user)
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }

@@ -7,6 +7,7 @@ mod activity;
 mod auth;
 mod exercise_names;
 mod exercise_standing;
+pub mod rename;
 pub use exercise_standing::{LoggedSession, Turn};
 mod exercises;
 pub mod idempotency;

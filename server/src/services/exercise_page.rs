@@ -58,16 +58,17 @@ pub async fn get_exercise_summary(
 }
 
 /// The page of the exercise `asked`, under any of its spellings. An account
-/// that never logged it gets "not found", also when another account did.
+/// that never logged or planned it gets "not found", also when another account did.
 pub async fn get_exercise_page(
     db: &Database,
     user_id: i64,
     asked: &str,
 ) -> Result<ExercisePage, AppError> {
     let name = db
-        .exercise_names(user_id)
+        .directory(user_id)
         .await?
         .into_iter()
+        .map(|entry| entry.name)
         .find(|name| same(name, asked))
         .ok_or_else(|| AppError::NotFound("No such exercise".to_string()))?;
     let plans = db.plans_with_exercise(user_id, &name).await?;
