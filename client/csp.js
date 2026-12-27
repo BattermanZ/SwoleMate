@@ -117,9 +117,8 @@ export const previewAsNginx = () => ({
 		return () => {
 			server.middlewares.use((request, response, next) => {
 				const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-				if (pathname !== '/index.html' && (FILE.test(pathname) || isBuilt(pathname))) {
-					return next();
-				}
+				if (pathname !== '/index.html' && isBuilt(pathname)) return next();
+				response.statusCode = FILE.test(pathname) ? 404 : 200;
 				response.setHeader('Content-Type', 'text/html; charset=utf-8');
 				response.end(page);
 			});

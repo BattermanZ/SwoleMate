@@ -26,7 +26,8 @@ async function buildApp(text) {
 		fs.cpSync(path.join(CLIENT, name), path.join(folder, name), { recursive: true });
 	}
 	fs.symlinkSync(fs.realpathSync(path.join(CLIENT, 'node_modules')), `${folder}/node_modules`);
-	fs.mkdirSync(path.join(folder, 'src/routes'), { recursive: true });
+	fs.mkdirSync(path.join(folder, 'src/routes/[id]'), { recursive: true });
+	fs.writeFileSync(path.join(folder, 'src/routes/[id]/+page.svelte'), '');
 	fs.copyFileSync(path.join(CLIENT, 'src/app.html'), path.join(folder, 'src/app.html'));
 	fs.writeFileSync(path.join(folder, 'src/service-worker.js'), '');
 	fs.writeFileSync(
