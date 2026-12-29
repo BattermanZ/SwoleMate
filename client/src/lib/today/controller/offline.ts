@@ -185,6 +185,7 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 		return;
 	}
 
+	const cardIds = new Map<number, number>();
 	let workoutId =
 		record.server_workout_id ?? (record.session.id > 0 ? record.session.id : undefined);
 	const exerciseMap = record.server_exercise_ids_by_local ?? {};
@@ -257,7 +258,11 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 		}
 
 		// Each set goes with the time it was logged, which may be days ago.
-		await api.replaceSets(exerciseId, ex.sets.map(toSetRequest));
+		const stored = await api.replaceSets(exerciseId, ex.sets.map(toSetRequest));
+		stored.forEach((set, index) => {
+			const original = ex.sets[index];
+			if (set.id != null && original) cardIds.set(set.id, original.id);
+		});
 
 		const endTime =
 			ex.status === 'done'
@@ -303,7 +308,7 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 	// sessions (negative id) stay offline-first, so keep their record.
 	if (record.session.id > 0) {
 		await deleteOfflineSession(record.key);
-		return;
+		return { cardIds, exerciseMap };
 	}
 
 	await saveOfflineSession({

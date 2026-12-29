@@ -550,3 +550,17 @@ A phone can finish a countdown under the name it started with. When it sends a s
 An old spelling stays reserved for that exercise, so a late log cannot start a second history. You can rename the same exercise back. A plan that used both names keeps both lines in order, with their own notes and settings. Dropping one could lose instructions for the second round.
 
 The list counts distinct sessions that contain the name, including a running session and entries without sets, because the change affects those too. The exercise figures still use finished sessions with sets. A name used only in plans appears with zero sessions instead of waiting for the first workout.
+
+## Weight remembers how you entered it
+
+- **What you see:** turn Weight back on and Per-side and Split L/R are as you left them.
+- **Chosen:** hide the weight controls and keep both sides of each set, including the next one.
+- **Other option:** convert to a single total and lose the difference between left and right.
+- **Ticket:** #45.
+
+## A set disappeared while you edited it
+
+- **What you see:** Today says the set or exercise is no longer available.
+- **Chosen:** show the warning when the change cannot be applied.
+- **Other option:** silently close the editor, making the change look saved.
+- **Ticket:** #45.

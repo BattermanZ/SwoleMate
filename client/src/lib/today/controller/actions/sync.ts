@@ -1,3 +1,4 @@
+import { inOrder } from './exercise/setWrites';
 import {
 	cancelExercise,
 	cancelWorkout,
@@ -42,6 +43,14 @@ export function createSyncActions(args: {
 	async function syncPendingSessions() {
 		if (isSyncing) return;
 		isSyncing = true;
+		try {
+			await inOrder(state, 'sync', replay);
+		} finally {
+			isSyncing = false;
+		}
+	}
+	async function replay() {
+		const cardIds = new Map<number, number>();
 		state.error.set(null);
 		state.notice.set('Syncing offline changes…');
 
@@ -56,7 +65,7 @@ export function createSyncActions(args: {
 			let skipped = 0;
 			for (const record of records) {
 				try {
-					await syncOne(record, {
+					const ids = await syncOne(record, {
 						cancelExercise,
 						cancelWorkout,
 						// Adapt to thread the Idempotency-Key through the fetcher arg (F-HIGH-3).
@@ -68,6 +77,11 @@ export function createSyncActions(args: {
 						endWorkout,
 						replaceSets
 					});
+					if (ids) {
+						for (const [server, card] of ids.cardIds) cardIds.set(server, card);
+						for (const [local, server] of Object.entries(ids.exerciseMap))
+							state.syncedExercises.set(Number(local), server);
+					}
 				} catch (e) {
 					// A network failure means we've gone offline again — stop the whole
 					// run and let the outer catch flip to offline mode.
@@ -93,6 +107,18 @@ export function createSyncActions(args: {
 			state.standings.set({});
 			void syncRestTimes();
 			await refreshFromBackend();
+			// Sync replaces rows too. Match only the exact rows it created.
+			if (cardIds.size)
+				state.currentSession.update(
+					(session) =>
+						session && {
+							...session,
+							exercises: session.exercises.map((ex) => ({
+								...ex,
+								sets: ex.sets.map((set) => ({ ...set, id: cardIds.get(set.id) ?? set.id }))
+							}))
+						}
+				);
 		} catch (e) {
 			if (isNetworkFailure(e)) {
 				setOffline(state, 'Still offline. Your changes are safe and will sync later.');
@@ -101,7 +127,6 @@ export function createSyncActions(args: {
 			}
 		} finally {
 			state.loading.set(false);
-			isSyncing = false;
 		}
 	}
 
