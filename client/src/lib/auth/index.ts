@@ -9,7 +9,7 @@ import {
 	type PublicUser
 } from '$lib/api';
 import { kvDelete, kvListKeys } from '$lib/offline/storage';
-import { getActiveUserId, setActiveUserId } from './scope';
+import { redirectIfAccountChanged, getActiveUserId, bindAccount } from './scope';
 import { writable } from 'svelte/store';
 
 type AuthStatus = 'unknown' | 'authenticated' | 'unauthenticated';
@@ -23,15 +23,11 @@ export type AuthState = {
 const STORAGE_KEY = 'auth.lastUser';
 
 type ClearOptions = {
-	// When true, in-progress / pending_sync workout session records are preserved.
-	// These records hold logged sets that have not yet reached the server, so a
-	// routine 401 (session TTL lapse, redeploy) or a user switch must NOT destroy
-	// them. Only read-only cache + session metadata is cleared. See audit
-	// docs/audits/frontend/05-auth-scope-guard.md (F-CRIT-1, F-HIGH-4).
-	preserveWorkoutSessions?: boolean;
+	// Only explicit logout clears the countdown and rest choices.
+	preserveRest?: boolean;
 	// When set, only keys scoped to this user id (`u{id}:` prefix) are cleared, so a
 	// switch to another account never wipes the departing user's data — nor a third
-	// user's data on a shared device. When null, keys for all users are cleared.
+	// user's data on a shared device. Without an owner, only unscoped keys go.
 	userId?: string | null;
 };
 
@@ -47,10 +43,10 @@ function stripLsPrefix(rawKey: string): string {
 async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> {
 	if (!browser) return;
 
-	const { preserveWorkoutSessions = false, userId = null } = opts;
+	const { preserveRest = false, userId = null } = opts;
 
 	const inUserScope = (plainKey: string): boolean => {
-		if (!userId) return true;
+		if (!userId) return !/^u[0-9]+:/.test(plainKey);
 		return plainKey.startsWith(`u${userId}:`);
 	};
 
@@ -63,8 +59,9 @@ async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> 
 		// Unsynced workout session records hold logged sets not yet on the server.
 		// The rest times hold choices not yet sent, and the countdown is part of
 		// the session.
-		if (plainKey.includes('offline.today.session.') || plainKey.includes('offline.today.rest')) {
-			if (preserveWorkoutSessions) return false;
+		if (plainKey.includes('offline.today.session.')) return false;
+		if (plainKey.includes('offline.today.rest')) {
+			if (preserveRest) return false;
 			return inUserScope(plainKey);
 		}
 		// Read-only cached views, the device's copy of the plans, and the list of
@@ -77,7 +74,7 @@ async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> 
 		) {
 			return inUserScope(plainKey);
 		}
-		// Legacy unscoped pointers — only clear when doing an all-users wipe.
+		// Legacy unscoped pointers — only clear when doing cleanup without an owner.
 		if (plainKey.includes('currentWorkoutId') || plainKey.includes('currentWorkoutState')) {
 			return !userId;
 		}
@@ -153,7 +150,7 @@ function isNetworkFailure(e: unknown): boolean {
 
 function createAuthStore() {
 	const initialUser = readStoredUser();
-	setActiveUserId(initialUser?.id ?? null);
+	bindAccount(initialUser?.id ?? null);
 
 	const state = writable<AuthState>({
 		status: 'unknown',
@@ -161,37 +158,39 @@ function createAuthStore() {
 		offline: false
 	});
 
-	// `fullWipe` is only set on explicit logout. A 401 (the default path) preserves
+	// `clearRest` is only set on explicit logout. A 401 (the default path) preserves
 	// unsynced workout sessions so a routine session lapse mid-workout does not
 	// silently destroy logged sets (F-CRIT-1).
-	function handleUnauthorized(opts: { fullWipe?: boolean } = {}) {
+	function handleUnauthorized(opts: { clearRest?: boolean } = {}) {
+		if (redirectIfAccountChanged()) return;
 		const activeId = getActiveUserId();
 		state.set({ status: 'unauthenticated', user: null, offline: false });
 		persistUser(null);
-		setActiveUserId(null);
+		bindAccount(null);
 		void clearClientSensitiveData({
-			preserveWorkoutSessions: !opts.fullWipe,
+			preserveRest: !opts.clearRest,
 			userId: activeId
 		});
 	}
 
 	if (browser) setUnauthorizedHandler(() => handleUnauthorized());
 
+	function acceptUser(user: PublicUser) {
+		if (redirectIfAccountChanged()) return;
+		const previousUserId = getActiveUserId();
+		// Publish the switch before any asynchronous cache cleanup.
+		persistUser(user);
+		bindAccount(user.id);
+		state.set({ status: 'authenticated', user, offline: false });
+		if (previousUserId && previousUserId !== String(user.id)) {
+			void clearClientSensitiveData({ preserveRest: true, userId: previousUserId });
+		}
+	}
+
 	async function refresh(fetcher: typeof fetch = fetch) {
 		try {
 			const user = await authMe(fetcher);
-			const previousUserId = getActiveUserId();
-			if (previousUserId && previousUserId !== String(user.id)) {
-				// Switching accounts: clear only the departing user's read-only data and
-				// preserve their unsynced sessions (F-HIGH-4).
-				await clearClientSensitiveData({
-					preserveWorkoutSessions: true,
-					userId: previousUserId
-				});
-			}
-			setActiveUserId(user.id);
-			state.set({ status: 'authenticated', user, offline: false });
-			persistUser(user);
+			acceptUser(user);
 		} catch (e) {
 			if (isNetworkFailure(e)) {
 				state.update((current) => ({
@@ -210,26 +209,22 @@ function createAuthStore() {
 
 	async function login(username: string, password: string, fetcher: typeof fetch = fetch) {
 		const user = await authLogin(username, password, fetcher);
-		const previousUserId = getActiveUserId();
-		if (previousUserId && previousUserId !== String(user.id)) {
-			// Switching accounts on a shared device: scope the wipe to the departing
-			// user and keep their unsynced sessions (F-HIGH-4).
-			await clearClientSensitiveData({
-				preserveWorkoutSessions: true,
-				userId: previousUserId
-			});
-		}
-		setActiveUserId(user.id);
-		state.set({ status: 'authenticated', user, offline: false });
-		persistUser(user);
+		acceptUser(user);
 	}
 
 	async function logout(fetcher: typeof fetch = fetch) {
+		const owner = getActiveUserId();
 		try {
 			await authLogout(fetcher);
-		} finally {
-			// Explicit logout is the one path allowed to destroy unsynced sessions.
-			handleUnauthorized({ fullWipe: true });
+			if (owner !== getActiveUserId()) {
+				if (owner) await clearClientSensitiveData({ userId: owner });
+				return;
+			}
+			// Explicit logout clears rest settings but keeps unsynced workouts.
+			handleUnauthorized({ clearRest: true });
+		} catch (error) {
+			if (redirectIfAccountChanged() || (isApiError(error) && error.status === 401)) return;
+			window.alert('Could not confirm sign-out. Please try again.');
 		}
 	}
 

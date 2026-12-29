@@ -400,17 +400,6 @@
 
 	async function save() {
 		if (!draft || saving || copying || offline) return;
-		// Another account signed in from another tab of this browser: the
-		// request would go out as that account.
-		if (anotherAccountHere()) {
-			notice = {
-				strong: ANOTHER_ACCOUNT,
-				text: `Nothing was saved. ${onDevice ? 'Your plan is kept on this phone: sign' : 'Sign'} in again as yourself, then save it.`,
-				says: onDevice ? 'phone' : undefined
-			};
-			bringNoticesIntoView();
-			return;
-		}
 		saving = true;
 		notice = null;
 		const token = opening;

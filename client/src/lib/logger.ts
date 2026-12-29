@@ -1,3 +1,4 @@
+import { sendWrite } from './api';
 import { config } from './config';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -101,7 +102,7 @@ class Logger {
 		this.logQueue = [];
 
 		try {
-			const response = await fetch(`${this.API_BASE}/api/logs`, {
+			const response = await sendWrite(fetch, `${this.API_BASE}/api/logs`, {
 				method: 'POST',
 				credentials: 'include',
 				headers: {

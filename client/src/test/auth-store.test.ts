@@ -69,3 +69,74 @@ describe('auth store', () => {
 		vi.doUnmock('$app/env');
 	});
 });
+
+it.each(['2', null])('blocks a stale tab after the browser account becomes %s', async (next) => {
+	vi.resetModules();
+	localStorage.clear();
+	const { auth } = await import('$lib/auth');
+	const { authLogout } = await import('$lib/api');
+	const { scopedKey } = await import('$lib/auth/scope');
+	await auth.login('alice', crypto.randomUUID(), async () =>
+		jsonResponse({ user: { id: 1, username: 'alice', role: 'user' } })
+	);
+	if (next) localStorage.setItem('auth.activeUserId', next);
+	else localStorage.removeItem('auth.activeUserId');
+	const send = vi.fn(async () => jsonResponse({}));
+	await authLogout(send).catch(() => undefined);
+	expect.soft(send).not.toHaveBeenCalled();
+	expect(scopedKey('work')).toBe('u1:work');
+});
+
+it('stops a write when only the cookie changed', async () => {
+	vi.resetModules();
+	localStorage.clear();
+	const { auth } = await import('$lib/auth');
+	const { watchAccount } = await import('$lib/auth/scope');
+	const { authLogout } = await import('$lib/api');
+	await auth.login('alice', crypto.randomUUID(), async () => jsonResponse({ user: { id: 1 } }));
+	const stop = watchAccount();
+	try {
+		const send = vi.fn<typeof fetch>(async () => jsonResponse({ id: 2 }));
+		await authLogout(send).catch(() => undefined);
+		expect(send.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET']);
+	} finally {
+		stop();
+	}
+});
+
+it.each([401, 500])(
+	'protects other accounts when logout verification returns %s',
+	async (status) => {
+		vi.resetModules();
+		localStorage.clear();
+		const { auth } = await import('$lib/auth');
+		const { watchAccount } = await import('$lib/auth/scope');
+		await auth.login('alice', crypto.randomUUID(), async () => jsonResponse({ user: { id: 1 } }));
+		const stop = watchAccount();
+		const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+		try {
+			const other = 'swolemate:u2:offline.today.restTimes';
+			localStorage.setItem(other, '{}');
+			await auth.logout(async () => jsonResponse({}, status)).catch(() => undefined);
+			expect(localStorage.getItem(other)).toBe('{}');
+			expect(get(auth.state).user?.id).toBe(status === 401 ? undefined : 1);
+		} finally {
+			alert.mockRestore();
+			stop();
+		}
+	}
+);
+
+it('keeps other rest choices when the session expires during logout', async () => {
+	vi.resetModules();
+	localStorage.clear();
+	const { auth } = await import('$lib/auth');
+	await auth.login('alice', crypto.randomUUID(), async () => jsonResponse({ user: { id: 1 } }));
+	const key = 'swolemate:u2:offline.today.restTimes';
+	localStorage.setItem(key, '{}');
+	await auth.logout(async () => {
+		await auth.refresh(async () => jsonResponse({}, 401));
+		return jsonResponse({});
+	});
+	expect(localStorage.getItem(key)).toBe('{}');
+});

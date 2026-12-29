@@ -570,3 +570,9 @@ The list counts distinct sessions that contain the name, including a running ses
 Today keeps the most recent session on screen when the app closed it and a new set would reopen it. The notice explains how to continue. Otherwise the notice says the session closed and the usual Start session button is available. An empty session stays closed. Older records cannot tell us who ended them, so they stay in History.
 
 I chose the existing notice over a separate Resume button because logging the next set already resumes training.
+
+## #66. Switching accounts in another tab
+
+An open tab goes straight to “Today” for the newly signed-in account. After sign-out it goes to “Sign in”. There is no extra message. I chose an automatic reload over a reload button so the previous account’s workout disappears and an old link cannot open a different account’s plan. Offline sessions and plan drafts stay with their owner on a switch.
+
+If the server cannot confirm sign-out, the browser says “Could not confirm sign-out. Please try again.” This avoids showing a sign-in page while the browser may still be signed in.
