@@ -1,9 +1,12 @@
+import { cardId } from './actions/exercise/setWrites';
+import { keepHistory } from './runningHistory';
 import { createTodayActions } from './actions';
 import { createTodayState } from './state';
 
 export function createTodayController() {
 	const state = createTodayState();
 	const actions = createTodayActions(state);
+	keepHistory(state);
 
 	return {
 		// stores
@@ -27,6 +30,7 @@ export function createTodayController() {
 		suggestions: state.suggestions,
 		totalSets: state.totalSets,
 
+		cardId: (id: number) => cardId(state, id),
 		// actions
 		...actions
 	};

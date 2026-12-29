@@ -1,3 +1,4 @@
+import { readHistory, type History } from './runningHistory';
 import { kvGet } from '$lib/offline/storage';
 import {
 	deleteOfflineSession,
@@ -25,6 +26,7 @@ export function getRecentSessionsStorageKey(): string {
 }
 
 export type OfflineStoreAccess = {
+	lastTimeByExercise?: Writable<History>;
 	currentSession: Writable<UiSession | null>;
 	recentSessions: Writable<UiSession[]>;
 	sessionNotes: Writable<string>;
@@ -51,8 +53,8 @@ export async function refreshPendingSyncCount(
 		(r) =>
 			r.cancel_workout ||
 			r.status === 'pending_sync' ||
-			// Never-synced, fully-offline session.
-			(r.status === 'in_progress' && r.session.id < 0 && !r.server_workout_id) ||
+			// A partially sent session still needs replay after a reload.
+			(r.status === 'in_progress' && r.session.id < 0) ||
 			// Server-started session edited while offline. Its record only exists
 			// when there are unsynced local edits (it is deleted by syncOne once
 			// pushed), so counting it ensures reconnect triggers a sync instead of
@@ -75,9 +77,12 @@ export async function hydrateOfflineState(access: OfflineStoreAccess) {
 	if (cachedRecent?.length) access.recentSessions.set(cachedRecent);
 
 	const inProgress = await findInProgressOffline();
-	if (!get(access.currentSession) && inProgress?.session) {
-		access.currentSession.set(inProgress.session);
-		access.sessionNotes.set(inProgress.session.notes);
+	const cached = access.lastTimeByExercise ? await readHistory() : null;
+	const session = inProgress?.session ?? (get(access.offlineMode) ? cached?.session : null);
+	if (!get(access.currentSession) && session) {
+		if (cached?.session.id === session.id) access.lastTimeByExercise?.set(cached.history);
+		access.currentSession.set(session);
+		access.sessionNotes.set(session.notes);
 	}
 }
 
@@ -302,20 +307,7 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 		return;
 	}
 
-	// A server-started session (positive id) lives on the server while online; its
-	// offline record exists only to carry unsynced edits. Once those are pushed,
-	// drop it so it is not re-counted/re-synced on every reconnect. Fully-offline
-	// sessions (negative id) stay offline-first, so keep their record.
-	if (record.session.id > 0) {
-		await deleteOfflineSession(record.key);
-		return { cardIds, exerciseMap };
-	}
-
-	await saveOfflineSession({
-		...record,
-		server_workout_id: workoutId,
-		server_exercise_ids_by_local: exerciseMap,
-		deleted_server_exercise_ids: [],
-		updated_at: new Date().toISOString()
-	});
+	// Once every write is acknowledged, both kinds of session live on the server.
+	await deleteOfflineSession(record.key);
+	return { cardIds, exerciseMap, workoutId };
 }

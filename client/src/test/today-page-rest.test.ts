@@ -1,3 +1,6 @@
+import * as controllers from '$lib/today/controller';
+import { get } from 'svelte/store';
+import { createExercise, createWorkout, replaceSets } from '$lib/api';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -296,4 +299,82 @@ describe('the rest timer on Today', () => {
 		await remove('Seated row');
 		await waitFor(() => expect(restTimer.shown).toBeNull());
 	});
+});
+
+it.each([9, -9, 10])('keeps a hold and note through reconnect for session %i', async (id) => {
+	vi.clearAllMocks();
+	setActiveUserId(id + 50);
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date(START) });
+	const c = controllers.createTodayController();
+	const spy = vi.spyOn(controllers, 'createTodayController').mockReturnValue(c);
+	try {
+		c.currentSession.set({ id, startedAt: START, notes: '', exercises: [] });
+		c.offlineMode.set(true);
+		await c.addExercise('Plank', { tracksTime: true, tracksReps: false, tracksWeight: false });
+		await c.addExercise('Row');
+
+		vi.mocked(getWorkouts).mockRejectedValue(new TypeError('Failed to fetch'));
+		vi.mocked(createExercise).mockImplementation(
+			async (_, ex) => ({ id: ex.exercise_type === 'Plank' ? 91 : 92 }) as never
+		);
+		vi.mocked(createWorkout).mockResolvedValue({ id: 9 } as never);
+		vi.mocked(replaceSets).mockResolvedValue([]);
+		vi.mocked(createSet).mockResolvedValue({ id: 55 } as never);
+		vi.mocked(getRestTimes).mockResolvedValue([]);
+		render(TodayPage);
+		await press('Increase Reps');
+		await press(/Start hold 1/);
+		const note = screen.getByRole('textbox', { name: 'Note for Plank' });
+		await fireEvent.input(note, { target: { value: 'Hips level' } });
+		running(exercise(91, 'Plank', 'time'), exercise(92, 'Row'));
+		if (id === 10)
+			vi.mocked(replaceSets).mockImplementationOnce(async () => {
+				await fireEvent.blur(note);
+				return [];
+			});
+		await c.syncPendingSessions();
+		expect(screen.getByRole('button', { name: 'Edit Reps' })).toHaveTextContent('13');
+		expect(get(c.error)).toBeNull();
+		expect(screen.queryByRole('button', { name: /Stop early/ })).toBeInTheDocument();
+		expect(note).toBeInTheDocument();
+		expect(note).toHaveValue('Hips level');
+		expect(get(c.currentSession)?.exercises[0].id).toBe(91);
+		if (id !== 10) await fireEvent.blur(note);
+		else expect(get(c.currentSession)?.exercises[0].notes).toBe('Hips level');
+		vi.setSystemTime(Date.now() + 120000);
+		await waitFor(() => expect(createSet).toHaveBeenCalledTimes(1));
+		expect(vi.mocked(createSet).mock.calls[0][0]).toBe(91);
+		await waitFor(() =>
+			expect(endExercise).toHaveBeenCalledWith(91, expect.objectContaining({ notes: 'Hips level' }))
+		);
+	} finally {
+		spy.mockRestore();
+		vi.useRealTimers();
+		restTimer.end();
+	}
+});
+
+import { hydrateOfflineState } from '$lib/today/controller/offline';
+it('resumes a checkpointed start on reconnect after reload', async () => {
+	setActiveUserId(61);
+	const c = controllers.createTodayController();
+	c.currentSession.set({ id: -10, startedAt: START, notes: '', exercises: [] });
+	c.offlineMode.set(true);
+	await c.addExercise('Row');
+	vi.mocked(createWorkout)
+		.mockClear()
+		.mockResolvedValue({ id: 9 } as never);
+	vi.mocked(createExercise)
+		.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+		.mockResolvedValue({ id: 92 } as never);
+	vi.mocked(replaceSets).mockResolvedValue([]);
+	await c.syncPendingSessions();
+	const fresh = controllers.createTodayController();
+	fresh.offlineMode.set(true);
+	await hydrateOfflineState(fresh);
+	expect(get(fresh.pendingSyncCount)).toBe(1);
+	running(exercise(92, 'Row'));
+	await fresh.syncPendingSessions();
+	expect(get(fresh.currentSession)?.exercises[0].id).toBe(92);
+	expect(createWorkout).toHaveBeenCalledTimes(1);
 });
