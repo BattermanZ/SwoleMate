@@ -1,3 +1,4 @@
+import { convert } from './weightConversion';
 import type { SetLike } from './setPills';
 import type { UiExercise } from './types';
 
@@ -9,8 +10,6 @@ type Fields = {
 	minutes: number;
 	seconds: number;
 };
-
-type Weights = Pick<Fields, 'weight' | 'weightLeft' | 'weightRight'>;
 
 /** How the weights read: one total, one per side, or left and right apart. */
 type WeightMode = Pick<UiExercise, 'perSideWeight' | 'splitWeight'>;
@@ -28,19 +27,6 @@ const modeOf = ({ perSideWeight, splitWeight }: WeightMode): WeightMode => ({
 function clockOf(total: number) {
 	const whole = Math.max(0, Math.round(total));
 	return { minutes: Math.floor(whole / 60), seconds: whole % 60 };
-}
-
-/** The same load, as another mode reads it. Logged sets are converted by the same rule. */
-function convert(weights: Weights, from: WeightMode, to: WeightMode): Weights {
-	const each = from.perSideWeight ? weights.weight : weights.weight / 2;
-	const left = from.splitWeight ? weights.weightLeft : each;
-	const right = from.splitWeight ? weights.weightRight : each;
-	const total = left + right;
-	return {
-		weight: to.perSideWeight ? total / 2 : total,
-		weightLeft: left,
-		weightRight: right
-	};
 }
 
 function fieldsOf(set: SetLike, from: WeightMode, to: WeightMode): Fields {
@@ -143,8 +129,6 @@ export class NextSetForm {
 		const to = modeOf(exercise);
 		if (from.perSideWeight === to.perSideWeight && from.splitWeight === to.splitWeight) return;
 		this.#mode = to;
-		// No longer tracking weight ends the mode too, and converts no logged set.
-		if (exercise.tracksWeight === false) return;
 		for (const fields of [this.#next, this.#offered, this.#edit?.fields]) {
 			if (fields) Object.assign(fields, convert(fields, from, to));
 		}

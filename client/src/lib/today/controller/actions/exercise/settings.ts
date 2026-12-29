@@ -152,9 +152,7 @@ export function createExerciseSettingsActions(args: {
 							...e,
 							tracksReps: nextFields.reps,
 							tracksTime: nextFields.time,
-							tracksWeight: nextFields.weight,
-							perSideWeight: nextFields.weight ? e.perSideWeight : false,
-							splitWeight: nextFields.weight ? e.splitWeight : false
+							tracksWeight: nextFields.weight
 						}
 					: e
 			)

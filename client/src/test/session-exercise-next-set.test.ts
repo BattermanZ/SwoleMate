@@ -216,7 +216,7 @@ describe('switching how the weight is read', () => {
 		expect(field('Weight')).toBe('30');
 	});
 
-	it('leaves the weight alone when the weight is no longer tracked', async () => {
+	it('keeps total load if the mode changes while weight is hidden', async () => {
 		const { rerender } = open({ ...perSide, sets: [{ id: 1, reps: 7, weight: 30 }] });
 
 		await rerender({
@@ -224,7 +224,7 @@ describe('switching how the weight is read', () => {
 		});
 		await rerender({ exercise: { ...bench, sets: [{ id: 1, reps: 7, weight: 30 }] } });
 
-		expect(field('Weight')).toBe('30');
+		expect(field('Weight')).toBe('60');
 	});
 
 	it('keeps a correction open, and converts it', async () => {
@@ -336,4 +336,12 @@ describe('editing a logged set', () => {
 
 		expect(field('Reps')).toBe('0');
 	});
+});
+
+it('keeps the next weight before logging the first set when Weight is hidden and shown', async () => {
+	const { rerender } = open({}, { lastTime });
+	expect(field('Weight')).toBe('60');
+	await rerender({ exercise: { ...bench, tracksWeight: false } });
+	await rerender({ exercise: bench });
+	expect(field('Weight')).toBe('60');
 });

@@ -51,6 +51,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'"Edit times" on a session corrects when it started and ended. Every figure follows. On a session the app closed by itself, the text says where it ends and why.'
 		],
 		fixes: [
+			'Editing or removing a set keeps the other sets, even on a slow connection. Turning Weight off and back on keeps the weights you logged.',
 			'A plan that cannot be saved says why, next to the field: which exercise, and what is missing. A plan needs at least one exercise, and "per side" needs weight. A half-filled setting is no longer dropped without a word.',
 			'A note of several lines keeps its words apart when you edit it in a plan.',
 			'A plan you have open in two places is no longer overwritten by the older one. The second save is held back and says the plan was changed. You choose whether to save yours over it.',

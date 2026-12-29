@@ -203,7 +203,7 @@ describe('today controller set actions', () => {
 		expect(added).toMatchObject({ reps: 5, weight: 140 });
 	});
 
-	it('updates an online set through replaceSets and keeps returned ids', async () => {
+	it('updates an online set through replaceSets and keeps the card id', async () => {
 		apiMocks.replaceSets.mockResolvedValueOnce([
 			{
 				id: 22,

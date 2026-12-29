@@ -8,6 +8,8 @@ import { calculateElapsedClock, calculateTotalSets } from './metrics';
 import { getQuickPicks, getSuggestions } from './suggestions';
 
 export function createTodayState() {
+	const syncedExercises = new Map<number, number>();
+	const setWrites = new Map<number | 'sync', Promise<void>>();
 	const nowMs = writable(Date.now());
 
 	const currentSession = writable<UiSession | null>(null);
@@ -55,6 +57,8 @@ export function createTodayState() {
 
 	return {
 		// internal store
+		syncedExercises,
+		setWrites,
 		nowMs,
 
 		// state stores

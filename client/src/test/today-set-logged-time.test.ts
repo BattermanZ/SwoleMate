@@ -161,7 +161,7 @@ describe('the time a set was logged', () => {
 			expect.objectContaining({ reps: 6, weight: 62.5, logged_at: LOGGED }),
 			expect.not.objectContaining({ logged_at: expect.anything() })
 		]);
-		expect(setsOf(state)[0]).toMatchObject({ id: 70, reps: 6, loggedAt: LOGGED });
+		expect(setsOf(state)[0]).toMatchObject({ id: 41, reps: 6, loggedAt: LOGGED });
 		expect(setsOf(state)[1]!.loggedAt).toBeUndefined();
 	});
 
@@ -185,7 +185,7 @@ describe('the time a set was logged', () => {
 		expect(apiMocks.replaceSets).toHaveBeenCalledWith(9, [
 			expect.objectContaining({ reps: 5, logged_at: LOGGED })
 		]);
-		expect(setsOf(state)[0]).toMatchObject({ id: 80, loggedAt: LOGGED });
+		expect(setsOf(state)[0]).toMatchObject({ id: 41, loggedAt: LOGGED });
 	});
 
 	it('is sent a day late with a set logged without a connection, and the set is sent once', async () => {

@@ -1,5 +1,7 @@
+import { inMode } from '$lib/today/weightConversion';
+import { writeExercise, updatePending } from './setWrites';
 import { createSet, endExercise, replaceSets } from '$lib/api';
-import { toSetRequest, toUiSet } from '$lib/today/backend';
+import { toSetRequest } from '$lib/today/backend';
 import type { UiSet } from '$lib/today/types';
 import type { TodayState } from '../../state';
 import { get } from 'svelte/store';
@@ -25,56 +27,67 @@ export type ExerciseSetActions = {
 export function createExerciseSetActions(args: { state: TodayState }) {
 	const { state } = args;
 
-	function fromApiSet(set: Awaited<ReturnType<typeof replaceSets>>[number]): UiSet {
-		return { ...toUiSet(set), id: set.id ?? makeLocalNumericId() };
+	function mode(id: number) {
+		return get(state.currentSession)?.exercises.find((e) => e.id === id);
 	}
-
 	async function replaceExerciseSets(
 		exerciseId: number,
-		nextSetsForExercise: (sets: UiSet[]) => UiSet[]
+		setId: number,
+		patch?: Omit<UiSet, 'id'>,
+		from?: ReturnType<typeof mode>
 	) {
 		const session = get(state.currentSession);
-		if (!session) return;
-		const exercise = session.exercises.find((e) => e.id === exerciseId);
-		if (!exercise) return;
-
-		const nextSets = nextSetsForExercise(exercise.sets);
-		const nextSession = {
-			...session,
-			exercises: session.exercises.map((e) => (e.id === exerciseId ? { ...e, sets: nextSets } : e))
-		};
-
-		state.error.set(null);
-		state.currentSession.set(nextSession);
-		await persistInProgressSession(state);
-
-		if (get(state.offlineMode) || session.id < 0 || exerciseId < 0) return;
-
-		try {
-			state.loading.set(true);
-			const replaced = await replaceSets(exerciseId, nextSets.map(toSetRequest));
-			state.currentSession.update((current) => {
-				if (!current) return current;
-				return {
-					...current,
-					exercises: current.exercises.map((e) =>
-						e.id === exerciseId ? { ...e, sets: replaced.map(fromApiSet) } : e
-					)
-				};
-			});
-			await persistInProgressSession(state);
-		} catch (e) {
-			if (isNetworkFailure(e)) {
-				setOffline(state);
-				await persistInProgressSession(state);
-			} else {
-				state.currentSession.set(session);
-				await persistInProgressSession(state);
-				state.error.set(getErrorMessage(e));
-			}
-		} finally {
-			state.loading.set(false);
+		const exercise = session?.exercises.find((e) => e.id === exerciseId);
+		const target = exercise?.sets.find((s) => s.id === setId);
+		if (!session || !exercise || !target) {
+			state.error.set('This set is no longer available.');
+			return;
 		}
+		state.error.set(null);
+		const weights =
+			from?.tracksWeight === false
+				? { weight: target.weight, weightLeft: target.weightLeft, weightRight: target.weightRight }
+				: {};
+		const sets = patch
+			? exercise.sets.map((s) =>
+					s === target
+						? {
+								...inMode(patch, from, exercise),
+								...weights,
+								id: setId,
+								loggedAt: patch.loggedAt ?? s.loggedAt
+							}
+						: s
+				)
+			: exercise.sets.filter((s) => s !== target);
+		let local = get(state.offlineMode) || session.id < 0 || exerciseId < 0;
+		if (!local) {
+			try {
+				state.loading.set(true);
+				await replaceSets(exerciseId, sets.map(toSetRequest));
+			} catch (error) {
+				if (!isNetworkFailure(error)) {
+					state.error.set(getErrorMessage(error));
+					return;
+				}
+				setOffline(state);
+				local = true;
+			} finally {
+				state.loading.set(false);
+			}
+		}
+		// Server row numbers change on every replacement. Keep the card's keys
+		// for the lifetime of the list so an open edit still names the same set.
+		state.currentSession.update((current) =>
+			current?.id === session.id
+				? {
+						...current,
+						exercises: current.exercises.map((e) => (e.id === exerciseId ? { ...e, sets } : e))
+					}
+				: current
+		);
+		if (local) await persistInProgressSession(state);
+		else await updatePending(state);
 	}
 
 	async function markExerciseDone(exerciseId: number) {
@@ -149,20 +162,27 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 	) {
 		// The moment of the tap, or the end of a hold that logged itself. A set
 		// that has to wait for a connection keeps it.
-		return storeSet(exerciseId, {
+		const set = {
 			reps,
 			weight,
 			weightLeft,
 			weightRight,
 			durationSeconds,
 			loggedAt: loggedAt ?? new Date().toISOString()
-		});
+		};
+		const from = mode(exerciseId);
+		return writeExercise(state, exerciseId, (currentId) =>
+			storeSet(currentId, inMode(set, from, mode(currentId)))
+		);
 	}
 
 	/** False when the set was not logged: the server refused it. */
 	async function storeSet(exerciseId: number, logged: Omit<UiSet, 'id'>): Promise<boolean> {
 		const session = get(state.currentSession);
-		if (!session) return false;
+		if (!session?.exercises.some((e) => e.id === exerciseId)) {
+			state.error.set('This exercise is no longer available.');
+			return false;
+		}
 		state.error.set(null);
 
 		try {
@@ -194,6 +214,7 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 					})
 				};
 			});
+			await updatePending(state);
 			return true;
 		} catch (e) {
 			if (isNetworkFailure(e)) {
@@ -210,16 +231,13 @@ export function createExerciseSetActions(args: { state: TodayState }) {
 	}
 
 	async function updateSet(exerciseId: number, setId: number, patch: Omit<UiSet, 'id'>) {
-		// A set that is corrected keeps the time it was logged.
-		await replaceExerciseSets(exerciseId, (sets) =>
-			sets.map((set) =>
-				set.id === setId ? { ...patch, id: setId, loggedAt: patch.loggedAt ?? set.loggedAt } : set
-			)
+		const from = mode(exerciseId);
+		await writeExercise(state, exerciseId, (currentId) =>
+			replaceExerciseSets(currentId, setId, patch, from)
 		);
 	}
-
 	async function removeSet(exerciseId: number, setId: number) {
-		await replaceExerciseSets(exerciseId, (sets) => sets.filter((set) => set.id !== setId));
+		await writeExercise(state, exerciseId, (currentId) => replaceExerciseSets(currentId, setId));
 	}
 
 	return { addSet, markExerciseDone, removeSet, updateSet } satisfies ExerciseSetActions;

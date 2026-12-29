@@ -64,7 +64,7 @@ describe('today controller weight mode actions', () => {
 		expect(exercise.perSideWeight).toBe(false);
 		expect(exercise.splitWeight).toBe(false);
 		expect(exercise.sets[0]).toMatchObject({
-			id: 70,
+			id: 1,
 			weight: 37,
 			weightLeft: undefined,
 			weightRight: undefined
