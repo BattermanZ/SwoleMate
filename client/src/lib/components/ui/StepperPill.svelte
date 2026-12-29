@@ -208,7 +208,7 @@
 	.value-button,
 	.value-input {
 		flex: 0 1 auto;
-		max-width: 5ch;
+		max-width: 100%;
 	}
 	.value-button {
 		background: transparent;
@@ -232,7 +232,7 @@
 		outline: 0;
 		padding: 4px 6px;
 		font-size: 22px !important;
-		width: 5ch;
+		width: calc(6ch + 12px);
 		min-width: 0;
 		text-align: center;
 		-moz-appearance: textfield;
