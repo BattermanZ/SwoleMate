@@ -95,8 +95,8 @@
 	$effect(() => {
 		for (const ex of $currentSession?.exercises ?? []) {
 			if (ex.status !== 'active') continue;
-			if (findLastTime(ex.name, $recentSessions, $lastTimeByExercise)) continue;
-			void c.loadLastTimeForExercise(ex.name);
+			if ($offlineMode) continue;
+			void c.loadLastTimeForExercise(ex.name, $recentSessions);
 		}
 	});
 
@@ -319,7 +319,7 @@
 		     the finished exercises and the session's note stand right. -->
 		<div class="today-grid">
 			<div class="col">
-				{#each openExercises as ex (ex.id)}
+				{#each openExercises as ex (c.cardId(ex.id))}
 					{@render exerciseCard(ex, session.id)}
 				{/each}
 				{#if openExercises.length === 0}
@@ -341,7 +341,7 @@
 
 				{#if doneExercises.length > 0}
 					<h2 class="group-h">Done this session</h2>
-					{#each doneExercises as ex (ex.id)}
+					{#each doneExercises as ex (c.cardId(ex.id))}
 						{@render exerciseCard(ex, session.id)}
 					{/each}
 				{/if}

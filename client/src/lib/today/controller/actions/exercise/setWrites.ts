@@ -26,6 +26,11 @@ export function inOrder<T>(
 	return result;
 }
 
+export function cardId(state: TodayState, id: number) {
+	for (const [local, server] of state.syncedExercises) if (server === id) return local;
+	return id;
+}
+
 // A new offline exercise gets a server number on reconnect. Keep taps
 // made on either side of that change in the same queue.
 export function writeExercise<T>(
@@ -33,8 +38,7 @@ export function writeExercise<T>(
 	id: number,
 	write: (currentId: number) => Promise<T>
 ) {
-	let key = id;
-	for (const [local, server] of state.syncedExercises) if (server === id) key = local;
+	const key = cardId(state, id);
 	return inOrder(state, key, () => write(state.syncedExercises.get(id) ?? id));
 }
 

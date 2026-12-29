@@ -20,6 +20,10 @@ export function createTodayState() {
 	// keyed by `nameKey`. `null` means "fetched, no prior history".
 	const lastTimeByExercise = writable<Record<string, LastTime | null>>({});
 
+	currentSession.subscribe((session) => {
+		if (!session) lastTimeByExercise.set({});
+	});
+
 	const exerciseQuery = writable('');
 	const sessionNotes = writable('');
 	const endMood = writable<UiMood | null>(null);

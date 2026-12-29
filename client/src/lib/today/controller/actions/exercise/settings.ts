@@ -1,3 +1,4 @@
+import { writeExercise } from './setWrites';
 import { endExercise } from '$lib/api';
 import { createId } from '$lib/utils/id';
 import { get } from 'svelte/store';
@@ -75,6 +76,16 @@ export function createExerciseSettingsActions(args: {
 	}
 
 	function updateExerciseNotes(exerciseId: number, notes: string) {
+		// Blur may happen after replay read its copy. Apply the edit to the
+		// refreshed exercise so replay cannot overwrite it.
+		if (state.setWrites.has('sync')) {
+			void writeExercise(state, exerciseId, async (id) => applyNotes(id, notes));
+			return;
+		}
+		applyNotes(exerciseId, notes);
+	}
+
+	function applyNotes(exerciseId: number, notes: string) {
 		const session = get(state.currentSession);
 		if (!session) return;
 		state.currentSession.set({

@@ -145,3 +145,53 @@ describe('today controller last-time fetching', () => {
 		);
 	});
 });
+
+import { setActiveUserId } from '$lib/auth/scope';
+import { persistInProgressSession, hydrateOfflineState } from '$lib/today/controller/offline';
+import { NextSetForm } from '$lib/today/nextSetForm.svelte';
+import { listOfflineSessions } from '$lib/offline/todaySessions';
+
+it.each(['end', 'cancel'])(
+	'restores older history and next fields offline until %s',
+	async (action) => {
+		setActiveUserId(47);
+		const c = createTodayController();
+		c.currentSession.set({ id: 44, startedAt: '2026-06-01', notes: '', exercises: [] });
+		vi.mocked(getLastExerciseData).mockResolvedValue(lastExercisePayload);
+		const name = 'Shoulder press';
+		await c.addExercise(name);
+		c.offlineMode.set(true);
+		await persistInProgressSession(c);
+		setActiveUserId(48);
+		expect(await listOfflineSessions()).toHaveLength(0);
+		setActiveUserId(47);
+		const fresh = createTodayController();
+		fresh.offlineMode.set(true);
+		await hydrateOfflineState(fresh);
+		const prior = fresh.getLastTimeForExercise(name);
+		expect(prior?.sets[0]).toMatchObject({ reps: 10, weight: 25 });
+		const ex = get(fresh.currentSession)!.exercises[0]!;
+		const form = new NextSetForm(ex);
+		form.follow(ex, prior);
+		expect(form.fields).toMatchObject({ reps: 10, weight: 25 });
+		fresh.offlineMode.set(false);
+		vi.mocked(getLastExerciseData).mockResolvedValue({
+			...lastExercisePayload,
+			sets: [{ ...lastExercisePayload.sets[0]!, reps: 8 }]
+		});
+		await fresh.loadLastTimeForExercise(name);
+		expect(fresh.getLastTimeForExercise(name)?.sets[0].reps).toBe(8);
+		fresh.offlineMode.set(true);
+		const again = createTodayController();
+		again.offlineMode.set(true);
+		await hydrateOfflineState(again);
+		expect(again.getLastTimeForExercise(name)?.sets[0].reps).toBe(8);
+		if (action === 'cancel') await fresh.cancelSession();
+		else {
+			fresh.endMood.set('😊');
+			await fresh.submitEndSession();
+		}
+		expect(fresh.getLastTimeForExercise(name)).toBeUndefined();
+		expect(JSON.stringify(await listOfflineSessions())).not.toContain('Kept core tight');
+	}
+);

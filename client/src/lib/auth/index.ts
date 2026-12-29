@@ -70,6 +70,7 @@ async function clearClientSensitiveData(opts: ClearOptions = {}): Promise<void> 
 		// Read-only cached views, the device's copy of the plans, and the list of
 		// next exercises older versions kept. All are safe to drop within scope.
 		if (
+			plainKey.includes('offline.today.history') ||
 			plainKey.includes('offline.today.recentSessions') ||
 			plainKey.includes('offline.today.plans') ||
 			plainKey.includes('today.plannedTemplate')

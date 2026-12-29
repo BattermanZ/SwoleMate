@@ -202,7 +202,8 @@ describe('the time a set was logged', () => {
 		vi.setSystemTime(new Date(A_DAY_LATER));
 		const record = stored.records.get('offline.today.session.-100') as OfflineSessionRecord;
 		const api = syncApi();
-		await syncOne(record, api);
+		vi.mocked(api.endExercise).mockRejectedValueOnce(new Error('reply lost'));
+		await expect(syncOne(record, api)).rejects.toThrow('reply lost');
 
 		expect(api.replaceSets).toHaveBeenCalledTimes(1);
 		expect(api.replaceSets).toHaveBeenCalledWith(31, [

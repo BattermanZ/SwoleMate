@@ -32,7 +32,10 @@ function lastTimeFrom({ session_start, exercise, sets }: LastExerciseData): Last
 
 export type ExerciseCoreActions = {
 	getLastTimeForExercise: (name: string) => LastTime | undefined;
-	loadLastTimeForExercise: (name: string) => Promise<void>;
+	loadLastTimeForExercise: (
+		name: string,
+		recent?: import('$lib/today/types').UiSession[]
+	) => Promise<void>;
 	addExercise: (name: string, options?: ExerciseSeedOptions, seedSets?: SeedSet[]) => Promise<void>;
 	removeExercise: (exerciseId: number) => Promise<void>;
 };
@@ -55,29 +58,41 @@ export function createExerciseCoreActions(args: {
 		return findLastTime(name, get(state.recentSessions), get(state.lastTimeByExercise));
 	}
 
-	async function loadLastTimeForExercise(name: string) {
+	// Answers restored from the device are usable while a fresh lookup runs.
+	let requested = new Set<string>();
+	state.offlineMode.subscribe((offline) => {
+		if (offline) requested = new Set<string>();
+	});
+	state.currentSession.subscribe((session) => {
+		if (!session) requested = new Set<string>();
+	});
+	async function loadLastTimeForExercise(name: string, recent = get(state.recentSessions)) {
 		const trimmed = name.trim();
 		if (!trimmed || get(state.offlineMode)) return;
 
 		// Already covered by the recent-sessions cache, or already fetched.
-		const inRecent = get(state.recentSessions).some((session) =>
+		const inRecent = recent.some((session) =>
 			session.exercises.some((e) => sameExercise(e.name, trimmed))
 		);
 		const key = nameKey(trimmed);
-		if (inRecent || Object.hasOwn(get(state.lastTimeByExercise), key)) return;
+		if (inRecent || requested.has(key)) return;
+		const batch = requested;
+		requested.add(key);
+		const activeSessionId = get(state.currentSession)?.id;
 
 		try {
 			// Exclude the active workout so "last time" always means a prior session,
 			// never the in-progress exercise the user is currently logging.
-			const activeSessionId = get(state.currentSession)?.id;
+
 			const data = await getLastExerciseData(trimmed, {
 				excludeWorkoutId:
 					activeSessionId != null && activeSessionId > 0 ? activeSessionId : undefined
 			});
+			if (batch !== requested || get(state.currentSession)?.id !== activeSessionId) return;
 			const last = data ? lastTimeFrom(data) : null;
 			state.lastTimeByExercise.update((current) => ({ ...current, [key]: last }));
 		} catch {
-			state.lastTimeByExercise.update((current) => ({ ...current, [key]: null }));
+			// A failed refresh leaves the previous answer usable.
 		}
 	}
 

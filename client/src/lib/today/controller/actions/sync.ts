@@ -81,6 +81,20 @@ export function createSyncActions(args: {
 						for (const [server, card] of ids.cardIds) cardIds.set(server, card);
 						for (const [local, server] of Object.entries(ids.exerciseMap))
 							state.syncedExercises.set(Number(local), server);
+						// A second interruption can prevent the refresh. Use the acknowledged
+						// numbers immediately, including for a hold waiting in the write queue.
+						state.currentSession.update((session) =>
+							session?.id === record.session.id
+								? {
+										...session,
+										id: ids.workoutId,
+										exercises: session.exercises.map((ex) => ({
+											...ex,
+											id: ids.exerciseMap[ex.id] ?? ex.id
+										}))
+									}
+								: session
+						);
 					}
 				} catch (e) {
 					// A network failure means we've gone offline again — stop the whole
@@ -139,6 +153,7 @@ export function createSyncActions(args: {
 
 		const onOnline = () => {
 			if (get(state.pendingSyncCount)) void syncPendingSessions();
+			else if (get(state.offlineMode)) void refreshFromBackend();
 			void refreshHeldPlans();
 		};
 		const onOffline = () => {
