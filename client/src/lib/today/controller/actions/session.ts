@@ -261,6 +261,7 @@ export function createSessionActions(args: {
 		// endWorkout branch fires on reconnect only for such a record
 		// (F-HIGH-2 / F-MED-1 / F-MED-6).
 		async function persistPendingEnd(endedAt: string) {
+			const endNotes = get(state.endNotes).trim();
 			const endedExercises = session!.exercises.map((e) =>
 				e.status === 'done' ? e : { ...e, status: 'done' as const, endedAt }
 			);
@@ -277,7 +278,7 @@ export function createSessionActions(args: {
 				updated_at: new Date().toISOString(),
 				session: ended,
 				end_mood: mood!,
-				end_notes: get(state.endNotes).trim() || undefined,
+				end_notes: endNotes || undefined,
 				// A server-started session keeps its id so reconnect ends the existing
 				// workout instead of creating a duplicate.
 				server_workout_id:

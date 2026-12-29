@@ -564,3 +564,9 @@ The list counts distinct sessions that contain the name, including a running ses
 - **Chosen:** show the warning when the change cannot be applied.
 - **Other option:** silently close the editor, making the change look saved.
 - **Ticket:** #45.
+
+## Today after a break (#54)
+
+Today keeps the most recent session on screen when the app closed it and a new set would reopen it. The notice explains how to continue. Otherwise the notice says the session closed and the usual Start session button is available. An empty session stays closed. Older records cannot tell us who ended them, so they stay in History.
+
+I chose the existing notice over a separate Resume button because logging the next set already resumes training.

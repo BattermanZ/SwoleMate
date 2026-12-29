@@ -173,7 +173,10 @@ impl Database {
         token_hash: &str,
     ) -> Result<Option<(i64, String, Vec<String>, Option<DateTime<Utc>>)>, AppError> {
         let pool = self.pool().await;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
+        let mut tx = pool
+            .begin_with(super::WRITING)
+            .await
+            .map_err(AppError::DatabaseError)?;
 
         let existing = sqlx::query(
             r#"

@@ -182,6 +182,10 @@ pub struct Workout {
     /// Not ended, and not closed by the app.
     #[serde(default)]
     pub running: bool,
+    #[serde(default)]
+    pub closed_by_app: bool,
+    #[serde(default)]
+    pub can_resume: bool,
     /// Ended with a length above zero: it enters session counts and averages.
     #[serde(default)]
     pub counts: bool,
@@ -392,6 +396,17 @@ pub struct UpdateWorkoutRequest {
     pub end_time: DateTime<Utc>,
     pub notes: Option<String>,
     pub feedback: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct WorkoutNotes {
+    pub notes: String,
+}
+
+impl WorkoutNotes {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_opt_len("notes", &Some(self.notes.clone()), MAX_NOTES_LEN)
+    }
 }
 
 impl UpdateWorkoutRequest {

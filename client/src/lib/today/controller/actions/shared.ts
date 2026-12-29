@@ -30,7 +30,7 @@ export function attachSessionNotesPersistence(state: TodayState, schedulePersist
 		const offlineMode = get(state.offlineMode);
 		if (!session) return;
 		if (session.notes === notes) return;
-		state.currentSession.set({ ...session, notes });
+		state.currentSession.set({ ...session, notes, notesEdited: true });
 		if (offlineMode || session.id < 0) schedulePersist();
 	});
 }

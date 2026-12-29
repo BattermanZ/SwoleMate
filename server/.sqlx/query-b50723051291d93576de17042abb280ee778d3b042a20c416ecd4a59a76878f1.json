@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n            SELECT\n                w.id as \"id!\",\n                w.date as \"date: DateTime<Utc>\",\n                w.start_time as \"start_time: DateTime<Utc>\",\n                w.end_time as \"end_time: DateTime<Utc>\",\n                w.notes,\n                w.feedback,\n                w.timezone_offset_minutes,\n                w.auto_closed_at as \"auto_closed_at: DateTime<Utc>\",\n                f.running as \"running!: bool\",\n                f.counts as \"counts!: bool\",\n                f.duration_minutes as \"duration_minutes: i64\"\n            FROM workouts w\n            JOIN workout_facts f ON f.workout_id = w.id\n            WHERE w.id = ? AND w.user_id = ?\n            ",
+  "query": "\n            SELECT\n                w.id as \"id!\",\n                w.date as \"date: DateTime<Utc>\",\n                w.start_time as \"start_time: DateTime<Utc>\",\n                w.end_time as \"end_time: DateTime<Utc>\",\n                w.notes,\n                w.feedback,\n                w.timezone_offset_minutes,\n                w.auto_closed_at as \"auto_closed_at: DateTime<Utc>\",\n                f.closed_by_app as \"closed_by_app!: bool\",\n                w.last_activity_time as \"last_activity: DateTime<Utc>\",\n                f.running as \"running!: bool\",\n                f.counts as \"counts!: bool\",\n                f.duration_minutes as \"duration_minutes: i64\"\n            FROM workouts w\n            JOIN workout_facts f ON f.workout_id = w.id\n            WHERE w.id = ? AND w.user_id = ?\n            ",
   "describe": {
     "columns": [
       {
@@ -44,18 +44,28 @@
         "type_info": "Datetime"
       },
       {
-        "name": "running!: bool",
+        "name": "closed_by_app!: bool",
         "ordinal": 8,
         "type_info": "Integer"
       },
       {
-        "name": "counts!: bool",
+        "name": "last_activity: DateTime<Utc>",
         "ordinal": 9,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "running!: bool",
+        "ordinal": 10,
+        "type_info": "Integer"
+      },
+      {
+        "name": "counts!: bool",
+        "ordinal": 11,
         "type_info": "Integer"
       },
       {
         "name": "duration_minutes: i64",
-        "ordinal": 10,
+        "ordinal": 12,
         "type_info": "Null"
       }
     ],
@@ -72,9 +82,11 @@
       true,
       true,
       false,
+      true,
+      false,
       false,
       true
     ]
   },
-  "hash": "eb2860282d88358cc7e2ffcd4010953cc9f50a92d0ac38eae9f8aa034de58799"
+  "hash": "b50723051291d93576de17042abb280ee778d3b042a20c416ecd4a59a76878f1"
 }

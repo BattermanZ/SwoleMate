@@ -167,3 +167,13 @@ describe('syncOne idempotency across partial failures', () => {
 		expect(api.createExercise).toHaveBeenCalledTimes(1);
 	});
 });
+
+it('sends an edited note on an existing session without ending it', async () => {
+	const record = makeRecord();
+	record.session.id = 42;
+	Object.assign(record.session, { notes: 'pause', notesEdited: true });
+	const api = { ...makeApi(), saveWorkoutNotes: vi.fn(async () => undefined) };
+	await syncOne(record, api);
+	expect(api.saveWorkoutNotes).toHaveBeenCalledExactlyOnceWith(42, 'pause');
+	expect(api.endWorkout).not.toHaveBeenCalled();
+});

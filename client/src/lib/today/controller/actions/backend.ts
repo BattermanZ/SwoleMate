@@ -1,7 +1,7 @@
-import { getWorkout, getWorkouts } from '$lib/api';
+import { getWorkout, getWorkouts, saveWorkoutNotes } from '$lib/api';
 import { kvSet } from '$lib/offline/storage';
 import { saveOfflineSession } from '$lib/offline/todaySessions';
-import { sessionCounts } from '$lib/sessions/facts';
+import { canResume, closedByApp, sessionCounts } from '$lib/sessions/facts';
 import { toUiSession, workoutIsActive } from '$lib/today/backend';
 import { serverMadeThisSession } from '$lib/today/planStart';
 import { get } from 'svelte/store';
@@ -17,17 +17,66 @@ import type { TodayState } from '../state';
 import { getErrorMessage, isNetworkFailure } from '../utils';
 import { resetLocalSessionUi } from './shared';
 
+const continuing = 'The app closed this session during your break. Log a set to continue.';
+const finished = 'This session was closed. Start a new session to keep logging.';
+
+// Check only the displayed session. Rebuilding the page on every check would
+// reset the exercise and notes someone is typing.
+export async function checkClosure(state: TodayState) {
+	const current = get(state.currentSession);
+	if (!current || current.id <= 0 || get(state.loading) || get(state.offlineMode)) return;
+	try {
+		const { workout } = await getWorkout(current.id);
+		if (get(state.currentSession) !== current || get(state.loading) || get(state.offlineMode))
+			return;
+		if (workoutIsActive(workout)) {
+			if (get(state.notice) === continuing) state.notice.set(null);
+		} else if (canResume(workout)) {
+			state.notice.set(continuing);
+		} else {
+			const notes = get(state.endModalOpen) ? get(state.endNotes) : current.notes;
+			if (current.notesEdited || notes !== current.notes) {
+				try {
+					await saveWorkoutNotes(current.id, notes);
+				} catch (e) {
+					state.error.set(getErrorMessage(e));
+					return;
+				}
+				if (
+					get(state.currentSession) !== current ||
+					(get(state.endModalOpen) && get(state.endNotes) !== notes)
+				)
+					return;
+			}
+			resetLocalSessionUi(state);
+			state.currentSession.set(null);
+			restTimer.end();
+			state.notice.set(finished);
+		}
+	} catch {
+		// A failed check tells us nothing about whether training ended.
+	}
+}
+
 export async function refreshFromBackend(state: TodayState) {
 	state.loading.set(true);
 	state.error.set(null);
 
 	try {
 		const workouts = await getWorkouts();
-		const active = workouts.find((w) => workoutIsActive(w) && w.id != null);
+		const active =
+			workouts.find((w) => workoutIsActive(w) && w.id != null) ??
+			(workouts[0] && canResume(workouts[0]) ? workouts[0] : undefined);
 
-		if (active?.id != null) {
-			const data = await getWorkout(active.id);
+		const data = active?.id != null ? await getWorkout(active.id) : null;
+		if (active?.id != null && data && (workoutIsActive(data.workout) || canResume(data.workout))) {
 			let next = toUiSession(data.workout, data.exercises, data.plan);
+			if (canResume(data.workout)) {
+				next.endedAt = undefined;
+				state.notice.set(continuing);
+			} else if (get(state.notice) === continuing || get(state.notice) === finished) {
+				state.notice.set(null);
+			}
 			// If there are unsynced offline edits to this server-started session,
 			// prefer them: the offline copy is the server session plus local edits,
 			// so a refresh (e.g. a tab remount) must not overwrite it and silently
@@ -72,11 +121,11 @@ export async function refreshFromBackend(state: TodayState) {
 				// conflict notice instead of discarding data.
 				const completedElsewhere =
 					offlineSessionId > 0 && workouts.some((w) => w.id === offlineSessionId);
-				state.currentSession.set(offlineInProgress.session);
+				state.currentSession.set(completedElsewhere ? null : offlineInProgress.session);
 				state.sessionNotes.set(offlineInProgress.session.notes);
 				state.notice.set(
 					completedElsewhere
-						? 'This workout was completed on another device. Your unsynced changes are kept and will sync.'
+						? 'This session was closed. Your unsynced changes are kept and will sync.'
 						: 'Local session in progress. You can keep logging and sync later.'
 				);
 			} else {
@@ -90,7 +139,9 @@ export async function refreshFromBackend(state: TodayState) {
 
 		// The past sessions are the ones that count: one the app closed with
 		// nothing logged has nothing to recall.
-		const completed = workouts.filter((w) => w.id != null && sessionCounts(w)).slice(0, 2);
+		const completed = workouts
+			.filter((w) => w.id != null && w.id !== get(state.currentSession)?.id && sessionCounts(w))
+			.slice(0, 2);
 		const recent = await Promise.all(completed.map((w) => getWorkout(w.id!)));
 		const nextRecent = recent.map((d) => toUiSession(d.workout, d.exercises));
 		state.recentSessions.set(nextRecent);
@@ -103,7 +154,7 @@ export async function refreshFromBackend(state: TodayState) {
 			state.notice.set('Offline changes pending sync.');
 		}
 		if (!get(state.pendingSyncCount) && !get(state.currentSession)) {
-			state.notice.set(null);
+			state.notice.set(active || (workouts[0] && closedByApp(workouts[0])) ? finished : null);
 		}
 	} catch (e) {
 		if (isNetworkFailure(e)) {

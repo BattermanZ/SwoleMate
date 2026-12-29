@@ -63,7 +63,7 @@ impl Database {
         };
         let pool = self.pool().await;
         let mut tx = pool
-            .begin_with(activity::WRITING)
+            .begin_with(super::WRITING)
             .await
             .map_err(AppError::DatabaseError)?;
         let session = activity::session(&mut tx, user_id, id)
@@ -168,6 +168,8 @@ impl Database {
                 w.feedback,
                 w.timezone_offset_minutes,
                 w.auto_closed_at as "auto_closed_at: DateTime<Utc>",
+                f.closed_by_app as "closed_by_app!: bool",
+                w.last_activity_time as "last_activity: DateTime<Utc>",
                 f.running as "running!: bool",
                 f.counts as "counts!: bool",
                 f.duration_minutes as "duration_minutes: i64"
@@ -186,6 +188,16 @@ impl Database {
         })?
         .ok_or_else(|| AppError::NotFound(format!("Workout #{} not found", id)))?;
 
+        let another_runs = if result.closed_by_app {
+            sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM workout_facts WHERE user_id = ? AND running)",
+            )
+            .bind(user_id)
+            .fetch_one(&pool)
+            .await?
+        } else {
+            false
+        };
         Ok(Workout {
             id: Some(result.id),
             date: result.date,
@@ -197,6 +209,18 @@ impl Database {
             set_count: None,
             timezone_offset_minutes: result.timezone_offset_minutes,
             auto_closed_at: result.auto_closed_at,
+            closed_by_app: result.closed_by_app,
+            can_resume: activity::can_resume(
+                crate::session_activity::SessionTimes {
+                    start: result.start_time,
+                    end: result.end_time,
+                    last_activity: result.last_activity,
+                    auto_closed: result.closed_by_app,
+                    running: result.running,
+                    counts: result.counts,
+                },
+                another_runs,
+            ),
             running: result.running,
             counts: result.counts,
             duration_minutes: result.duration_minutes,
@@ -218,6 +242,8 @@ impl Database {
                 w.feedback,
                 w.timezone_offset_minutes,
                 w.auto_closed_at as "auto_closed_at: DateTime<Utc>",
+                f.closed_by_app as "closed_by_app!: bool",
+                w.last_activity_time as "last_activity: DateTime<Utc>",
                 f.running as "running!: bool",
                 f.counts as "counts!: bool",
                 f.duration_minutes as "duration_minutes: i64",
@@ -249,6 +275,7 @@ impl Database {
             AppError::DatabaseError(e)
         })?;
 
+        let another_runs = rows.iter().any(|row| row.running);
         let workouts: Vec<Workout> = rows
             .into_iter()
             .map(|row| Workout {
@@ -262,6 +289,18 @@ impl Database {
                 set_count: Some(row.set_count),
                 timezone_offset_minutes: row.timezone_offset_minutes,
                 auto_closed_at: row.auto_closed_at,
+                closed_by_app: row.closed_by_app,
+                can_resume: activity::can_resume(
+                    crate::session_activity::SessionTimes {
+                        start: row.start_time,
+                        end: row.end_time,
+                        last_activity: row.last_activity,
+                        auto_closed: row.closed_by_app,
+                        running: row.running,
+                        counts: row.counts,
+                    },
+                    another_runs,
+                ),
                 running: row.running,
                 counts: row.counts,
                 duration_minutes: row.duration_minutes,
@@ -270,6 +309,24 @@ impl Database {
 
         info!(target: "database", "Retrieved {} workouts", workouts.len());
         Ok(workouts)
+    }
+
+    pub async fn save_workout_notes(
+        &self,
+        user: i64,
+        id: i64,
+        notes: &str,
+    ) -> Result<(), AppError> {
+        let written = sqlx::query("UPDATE workouts SET notes = ? WHERE user_id = ? AND id = ?")
+            .bind(notes)
+            .bind(user)
+            .bind(id)
+            .execute(&self.pool().await)
+            .await?;
+        if written.rows_affected() == 0 {
+            return Err(AppError::NotFound(format!("Workout #{id} not found")));
+        }
+        Ok(())
     }
 
     pub async fn delete_workout(&self, user_id: i64, id: i64) -> Result<(), AppError> {
@@ -319,7 +376,7 @@ impl Database {
                     WHEN last_activity_time > start_time THEN last_activity_time
                     ELSE start_time
                 END,
-                auto_closed_at = ?
+                closed_by_app = TRUE, auto_closed_at = ?
             WHERE id IN (SELECT workout_id FROM workout_facts WHERE running = 1)
               AND (julianday(?) - julianday(COALESCE(last_activity_time, start_time))) * 24 * 60 >= ?
             "#,
