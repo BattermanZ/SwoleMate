@@ -4,7 +4,7 @@ function isBrowser(): boolean {
 	return typeof window !== 'undefined';
 }
 
-export function getActiveUserId(): string | null {
+function browserAccount(): string | null {
 	if (!isBrowser()) return null;
 	try {
 		const value = localStorage.getItem(ACTIVE_USER_ID_KEY);
@@ -42,4 +42,66 @@ export function scopedKey(base: string): string {
 	// another account on a shared device (F-LOW-2).
 	if (!userId) return `anon:${base}`;
 	return `u${userId}:${base}`;
+}
+
+// A tab keeps writing local work under its own account until navigation finishes.
+let tabAccount: string | null | undefined;
+let marker: string | null;
+let leaving = false;
+let leave: (() => void) | undefined;
+
+export function getActiveUserId(): string | null {
+	return tabAccount === undefined ? browserAccount() : tabAccount;
+}
+
+export function bindAccount(id: number | null) {
+	setActiveUserId(id);
+	tabAccount = id == null ? null : String(id);
+	marker = browserAccount();
+}
+
+export function needsIdentityCheck() {
+	return !!leave && !!tabAccount;
+}
+
+export function redirectIfAccountChanged(serverId?: number): boolean {
+	if (leaving) return true;
+	if (serverId !== undefined && String(serverId) !== tabAccount) {
+		leaving = true;
+		leave?.();
+		return true;
+	}
+	return checkMarker();
+}
+
+function checkMarker(): boolean {
+	if (tabAccount === undefined || marker === browserAccount()) return false;
+	leaving = true;
+	leave?.();
+	return true;
+}
+
+export function watchAccount(verify?: () => Promise<{ id: number }>) {
+	function visible() {
+		if (checkMarker() || document.hidden || !needsIdentityCheck()) return;
+		const owner = tabAccount;
+		void verify?.()
+			.then((user) => {
+				if (owner === tabAccount) redirectIfAccountChanged(user.id);
+			})
+			.catch(() => {
+				// Offline work stays available. A 401 already went through the auth store.
+			});
+	}
+	leave = () => window.location.replace(browserAccount() ? '/' : '/login');
+	window.addEventListener('storage', checkMarker);
+	window.addEventListener('pageshow', checkMarker);
+	document.addEventListener('visibilitychange', visible);
+	checkMarker();
+	return () => {
+		leave = undefined;
+		window.removeEventListener('storage', checkMarker);
+		window.removeEventListener('pageshow', checkMarker);
+		document.removeEventListener('visibilitychange', visible);
+	};
 }

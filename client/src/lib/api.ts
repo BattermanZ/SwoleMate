@@ -1,3 +1,4 @@
+import { needsIdentityCheck, redirectIfAccountChanged } from './auth/scope';
 import type {
 	Workout,
 	Exercise,
@@ -74,7 +75,18 @@ function idempotencyHeaders(idempotencyKey?: string): Record<string, string> {
 	return headers;
 }
 
+// A login cookie can change before another tab publishes its account.
+export async function sendWrite(fetcher: Fetcher, url: string, init: RequestInit) {
+	if (redirectIfAccountChanged()) throw new Error('Account changed.');
+	if (needsIdentityCheck()) {
+		const user = await authMe(fetcher);
+		if (redirectIfAccountChanged(user.id)) throw new Error('Account changed.');
+	}
+	return fetcher(url, init);
+}
+
 function withCredentials(init: RequestInit | undefined): RequestInit {
+	if (redirectIfAccountChanged()) throw new Error('Account changed.');
 	const base: RequestInit = { credentials: 'include', ...init };
 	if (!base.signal) {
 		const signal = requestTimeoutSignal();
@@ -101,7 +113,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
 			if (text.trim()) message = text;
 		}
 
-		if (response.status === 401) unauthorizedHandler?.();
+		if (response.status === 401 && !redirectIfAccountChanged()) unauthorizedHandler?.();
 		throw new ApiError(response.status, message, body);
 	}
 
@@ -137,7 +149,8 @@ export async function createWorkout(
 	fetcher: Fetcher = fetch,
 	idempotencyKey?: string
 ): Promise<{ id: number }> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/workouts`,
 		withCredentials({
 			method: 'POST',
@@ -149,7 +162,8 @@ export async function createWorkout(
 }
 
 export async function saveWorkoutNotes(id: number, notes: string): Promise<void> {
-	const response = await fetch(
+	const response = await sendWrite(
+		fetch,
 		`${API_BASE}/api/workouts/${id}/notes`,
 		withCredentials({
 			method: 'PUT',
@@ -165,7 +179,8 @@ export async function endWorkout(
 	endTime: UpdateWorkoutRequest,
 	fetcher: Fetcher = fetch
 ): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/workouts/${id}/end`,
 		withCredentials({
 			method: 'PUT',
@@ -183,7 +198,8 @@ export async function updateWorkoutTimes(
 	times: UpdateWorkoutTimesRequest,
 	fetcher: Fetcher = fetch
 ): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/workouts/${id}/times`,
 		withCredentials({
 			method: 'PUT',
@@ -215,7 +231,8 @@ export async function createExercise(
 	fetcher: Fetcher = fetch,
 	idempotencyKey?: string
 ): Promise<{ id: number }> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/workouts/${workoutId}/exercises`,
 		withCredentials({
 			method: 'POST',
@@ -231,7 +248,8 @@ export async function endExercise(
 	endTime: UpdateExerciseRequest,
 	fetcher: Fetcher = fetch
 ): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/exercises/${id}/end`,
 		withCredentials({
 			method: 'PUT',
@@ -249,7 +267,8 @@ export async function createSet(
 	set: CreateSetRequest,
 	fetcher: Fetcher = fetch
 ): Promise<Set> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/exercises/${exerciseId}/sets`,
 		withCredentials({
 			method: 'POST',
@@ -267,7 +286,8 @@ export async function replaceSets(
 	sets: CreateSetRequest[],
 	fetcher: Fetcher = fetch
 ): Promise<Set[]> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/exercises/${exerciseId}/sets`,
 		withCredentials({
 			method: 'PUT',
@@ -307,7 +327,8 @@ export async function createWorkoutTemplate(
 	fetcher: Fetcher = fetch,
 	idempotencyKey?: string
 ): Promise<WorkoutTemplateDetail> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/templates`,
 		withCredentials({
 			method: 'POST',
@@ -323,7 +344,8 @@ export async function updateWorkoutTemplate(
 	template: UpdateWorkoutTemplateRequest,
 	fetcher: Fetcher = fetch
 ): Promise<WorkoutTemplateDetail> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/templates/${id}`,
 		withCredentials({
 			method: 'PUT',
@@ -337,7 +359,8 @@ export async function updateWorkoutTemplate(
 }
 
 export async function deleteWorkoutTemplate(id: number, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/templates/${id}`,
 		withCredentials({
 			method: 'DELETE',
@@ -359,7 +382,8 @@ export async function startWorkoutFromTemplate(
 	fetcher: Fetcher = fetch,
 	idempotencyKey?: string
 ): Promise<{ id: number }> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/templates/${id}/start`,
 		withCredentials({
 			method: 'POST',
@@ -446,7 +470,8 @@ export async function chooseRestTime(
 	choice: { exercise_type: string; rest_seconds: number; chosen_at: string },
 	fetcher: Fetcher = fetch
 ): Promise<RestTime> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/exercises/rest-times`,
 		withCredentials({
 			method: 'PUT',
@@ -458,7 +483,8 @@ export async function chooseRestTime(
 }
 
 export async function cancelExercise(id: number, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/exercises/${id}`,
 		withCredentials({
 			method: 'DELETE',
@@ -471,7 +497,8 @@ export async function cancelExercise(id: number, fetcher: Fetcher = fetch): Prom
 }
 
 export async function cancelWorkout(id: number, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/workouts/${id}`,
 		withCredentials({
 			method: 'DELETE',
@@ -516,7 +543,8 @@ export async function createMcpToken(
 	args: { name: string; scopes: string[]; expires_in_days?: number },
 	fetcher: Fetcher = fetch
 ): Promise<CreatedMcpToken> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/mcp/tokens`,
 		withCredentials({
 			method: 'POST',
@@ -530,7 +558,8 @@ export async function createMcpToken(
 }
 
 export async function revokeMcpToken(id: number, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/mcp/tokens/${id}/revoke`,
 		withCredentials({
 			method: 'POST'
@@ -543,7 +572,8 @@ export async function rotateMcpToken(
 	id: number,
 	fetcher: Fetcher = fetch
 ): Promise<CreatedMcpToken> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/mcp/tokens/${id}/rotate`,
 		withCredentials({
 			method: 'POST'
@@ -558,7 +588,8 @@ export async function getBackups(fetcher: Fetcher = fetch): Promise<BackupInfo[]
 }
 
 export async function createBackup(fetcher: Fetcher = fetch): Promise<BackupInfo> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/backups`,
 		withCredentials({
 			method: 'POST',
@@ -571,7 +602,8 @@ export async function createBackup(fetcher: Fetcher = fetch): Promise<BackupInfo
 }
 
 export async function restoreBackup(filename: string, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/backups/${encodeURIComponent(filename)}/restore`,
 		withCredentials({
 			method: 'POST',
@@ -584,7 +616,8 @@ export async function restoreBackup(filename: string, fetcher: Fetcher = fetch):
 }
 
 export async function deleteBackup(filename: string, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/backups/${encodeURIComponent(filename)}`,
 		withCredentials({
 			method: 'DELETE',
@@ -620,7 +653,8 @@ export async function authLogin(
 	password: string,
 	fetcher: Fetcher = fetch
 ): Promise<PublicUser> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/auth/login`,
 		withCredentials({
 			method: 'POST',
@@ -635,7 +669,8 @@ export async function authLogin(
 }
 
 export async function authLogout(fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/auth/logout`,
 		withCredentials({
 			method: 'POST'
@@ -649,7 +684,8 @@ export async function authChangePassword(
 	newPassword: string,
 	fetcher: Fetcher = fetch
 ): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/auth/change-password`,
 		withCredentials({
 			method: 'POST',
@@ -678,7 +714,8 @@ export async function adminCreateUser(
 	args: { username: string; password: string; role?: UserRole },
 	fetcher: Fetcher = fetch
 ): Promise<{ id: number }> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/admin/users`,
 		withCredentials({
 			method: 'POST',
@@ -692,7 +729,8 @@ export async function adminCreateUser(
 }
 
 export async function adminDisableUser(id: number, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/admin/users/${id}/disable`,
 		withCredentials({
 			method: 'POST'
@@ -706,7 +744,8 @@ export async function adminResetUserPassword(
 	newPassword: string,
 	fetcher: Fetcher = fetch
 ): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/admin/users/${id}/reset-password`,
 		withCredentials({
 			method: 'POST',
@@ -720,7 +759,8 @@ export async function adminResetUserPassword(
 }
 
 export async function adminDeleteUser(id: number, fetcher: Fetcher = fetch): Promise<void> {
-	const response = await fetcher(
+	const response = await sendWrite(
+		fetcher,
 		`${API_BASE}/api/admin/users/${id}`,
 		withCredentials({
 			method: 'DELETE'
@@ -747,7 +787,8 @@ export async function changeExerciseName(
 	target?: ExerciseEntry
 ): Promise<ExerciseEntry> {
 	return handleResponse(
-		await fetch(
+		await sendWrite(
+			fetch,
 			`${API_BASE}/api/exercises/${target ? 'merge' : 'rename'}`,
 			withCredentials({
 				method: 'POST',

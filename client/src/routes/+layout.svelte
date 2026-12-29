@@ -2,6 +2,8 @@
 	import { loadAnalytics } from '$lib/analytics';
 	import '../app.css';
 	import { onMount, untrack } from 'svelte';
+	import { watchAccount } from '$lib/auth/scope';
+	import { authMe } from '$lib/api';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/auth';
@@ -69,6 +71,8 @@
 			maybeShowWhatsNew();
 		}
 	});
+
+	onMount(() => watchAccount(authMe));
 
 	onMount(() => {
 		void auth.refresh();

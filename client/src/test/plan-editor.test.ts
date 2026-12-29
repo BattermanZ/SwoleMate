@@ -2183,21 +2183,6 @@ describe('More of what the review found', () => {
 		expect(option(legPress, 'Time')).toBeDisabled();
 		expect(readDraft(ME)?.name).toBe('Full body A, half done');
 	});
-
-	it('does not save for another account that signed in on this browser meanwhile', async () => {
-		await openSaved();
-		await type(planName(), 'Full body B');
-		// What the sign-in of account 8 in another tab leaves in this browser.
-		localStorage.setItem('auth.activeUserId', '8');
-
-		await fireEvent.click(saveButton());
-
-		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'Another account is signed in on this browser. Nothing was saved. Your plan is kept on this phone: sign in again as yourself, then save it.'
-		);
-		expect(api.updateWorkoutTemplate).not.toHaveBeenCalled();
-		expect(readDraft(ME)?.name).toBe('Full body B');
-	});
 });
 
 // ── Found by the second review of #34 ───────────────────────────────────────

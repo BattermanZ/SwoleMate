@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 		date: '',
 		title: 'Fonts that come with the app',
 		features: [
+			'Open tabs return to Today when you switch accounts in another tab. If you sign out, they return to Sign in.',
 			'End a session with several exercises open in one tap. After a break, Today tells you whether you can continue the same session.',
 			'Open More → Exercises to rename an exercise or merge two names and see their history together.',
 			'The live session opens on the exercise you are doing. The clock, how far you are, the name of the plan and "End session" sit in one dark strip that stays at the top while you scroll.',
