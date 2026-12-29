@@ -66,6 +66,18 @@ pub async fn end_workout(
     })))
 }
 
+#[put("/api/workouts/{id}/notes")]
+pub async fn save_workout_notes(
+    user: CurrentUser,
+    db: web::Data<Database>,
+    id: web::Path<i64>,
+    req: web::Json<WorkoutNotes>,
+) -> Result<HttpResponse, AppError> {
+    req.validate().map_err(AppError::BadRequest)?;
+    db.save_workout_notes(user.0.id, *id, &req.notes).await?;
+    Ok(HttpResponse::Ok().json(json!({"saved":true})))
+}
+
 #[put("/api/workouts/{id}/times")]
 pub async fn update_workout_times(
     user: CurrentUser,
@@ -576,6 +588,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
         .service(admin::delete_user)
         .service(create_workout)
         .service(end_workout)
+        .service(save_workout_notes)
         .service(update_workout_times)
         .service(get_workout)
         .service(get_workouts)

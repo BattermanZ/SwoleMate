@@ -20,6 +20,7 @@ vi.mock('$lib/api', () => ({
 	createWorkout: apiMocks.createWorkout,
 	endExercise: apiMocks.endExercise,
 	endWorkout: apiMocks.endWorkout,
+	saveWorkoutNotes: vi.fn(),
 	replaceSets: apiMocks.replaceSets
 }));
 
@@ -246,7 +247,7 @@ describe('today controller sync actions', () => {
 		expect(hydrateExerciseLibrary).toHaveBeenCalledTimes(1);
 		expect(addSpy).toHaveBeenCalledWith('online', expect.any(Function));
 		expect(addSpy).toHaveBeenCalledWith('offline', expect.any(Function));
-		expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+		expect(setIntervalSpy).toHaveBeenCalledTimes(2);
 
 		listeners.get('online')?.(new Event('online'));
 		// At once: the timers are stand-ins here, so nothing could wait for it.

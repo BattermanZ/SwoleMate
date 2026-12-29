@@ -4,6 +4,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 mod activity;
+/// Reserve the SQLite writer before reading so concurrent changes wait their turn.
+pub(crate) const WRITING: &str = "BEGIN IMMEDIATE";
 mod auth;
 mod exercise_names;
 mod exercise_standing;

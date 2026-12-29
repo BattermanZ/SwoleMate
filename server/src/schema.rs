@@ -284,6 +284,10 @@ pub const SCHEMA_UPDATES: &[(i64, &str)] = &[
         merged BOOLEAN NOT NULL, PRIMARY KEY(user_id, old_key)
     );"#,
     ),
+    (
+        22,
+        "ALTER TABLE workouts ADD COLUMN closed_by_app BOOLEAN NOT NULL DEFAULT FALSE",
+    ),
 ];
 
 pub const SCHEMA_VERSION_TABLE: &str = r#"
@@ -471,6 +475,24 @@ async fn bring_up_to_date(pool: &Pool<Sqlite>, fallback: Fallback) -> Result<(),
                 continue;
             }
 
+            if *version == 22 {
+                let mut tx = pool.begin().await?;
+                let present: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info('workouts') WHERE name = 'closed_by_app')").fetch_one(&mut *tx).await?;
+                if !present {
+                    sqlx::query(update_sql).execute(&mut *tx).await?;
+                }
+                sqlx::query("DROP VIEW workout_facts")
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query(crate::session_rules::WORKOUT_FACTS_VIEW)
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query("INSERT INTO schema_version (version) VALUES (22)")
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
+                continue;
+            }
             if *version == 19 {
                 // Records its own version, inside its transaction.
                 crate::plan_versions::migrate_plan_versions(pool, fallback).await?;

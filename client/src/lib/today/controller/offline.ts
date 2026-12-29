@@ -137,6 +137,7 @@ async function persistInProgressSessionInner(
 }
 
 export type SyncApi = {
+	saveWorkoutNotes?: (id: number, notes: string) => Promise<void>;
 	cancelExercise: (id: number) => Promise<void>;
 	cancelWorkout: (id: number) => Promise<void>;
 	createExercise: (
@@ -305,6 +306,11 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 		});
 		await deleteOfflineSession(record.key);
 		return;
+	}
+
+	if (record.session.notesEdited && (record.session.id > 0 || record.server_workout_id)) {
+		if (!api.saveWorkoutNotes) throw new Error('Cannot save the session note.');
+		await api.saveWorkoutNotes(workoutId, record.session.notes);
 	}
 
 	// Once every write is acknowledged, both kinds of session live on the server.

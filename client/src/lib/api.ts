@@ -148,6 +148,18 @@ export async function createWorkout(
 	return handleResponse(response);
 }
 
+export async function saveWorkoutNotes(id: number, notes: string): Promise<void> {
+	const response = await fetch(
+		`${API_BASE}/api/workouts/${id}/notes`,
+		withCredentials({
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ notes })
+		})
+	);
+	return handleResponse(response);
+}
+
 export async function endWorkout(
 	id: number,
 	endTime: UpdateWorkoutRequest,

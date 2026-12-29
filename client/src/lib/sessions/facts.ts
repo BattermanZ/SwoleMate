@@ -97,3 +97,11 @@ export function byMinutes(order: 'longest' | 'shortest') {
 		return order === 'shortest' ? aMinutes - bMinutes : bMinutes - aMinutes;
 	};
 }
+
+export function canResume(session: Workout): boolean {
+	return session.can_resume === true;
+}
+
+export function closedByApp(session: Workout): boolean {
+	return session.closed_by_app === true;
+}

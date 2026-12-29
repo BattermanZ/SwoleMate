@@ -15,15 +15,26 @@ use chrono::{DateTime, Utc};
 use log::error;
 use sqlx::{Row, SqliteConnection};
 
-/// How a transaction that reads a session and then writes it begins. It takes
-/// the write lock at once: one that begins by reading fails with "database is
-/// locked" when another request commits in between, without waiting.
-pub(crate) const WRITING: &str = "BEGIN IMMEDIATE";
-
 /// A session of the workout log (not a sign-in) and its times.
 pub(crate) struct Session {
     pub id: i64,
     pub times: SessionTimes,
+}
+
+fn current_limit() -> Limit {
+    Limit {
+        length: inactivity_limit_or_default(),
+        auto_close_runs: inactivity_limit_minutes() > 0,
+    }
+}
+
+pub(super) fn can_resume(times: SessionTimes, another_runs: bool) -> bool {
+    if !times.auto_closed || !times.counts {
+        return false;
+    }
+    let now = Utc::now();
+    session_activity::when_logged(&times, &[now], now, current_limit(), another_runs)
+        .is_some_and(|change| matches!(change.end, EndAfter::Runs))
 }
 
 fn failed(what: &'static str) -> impl Fn(sqlx::Error) -> AppError {
@@ -39,7 +50,7 @@ const SESSION: &str = r#"
         w.start_time,
         w.end_time,
         w.last_activity_time,
-        w.auto_closed_at IS NOT NULL AS auto_closed,
+        f.closed_by_app AS auto_closed,
         f.running,
         f.counts
     FROM workouts w
@@ -136,10 +147,7 @@ pub(crate) async fn something_logged(
         false
     };
 
-    let limit = Limit {
-        length: inactivity_limit_or_default(),
-        auto_close_runs: inactivity_limit_minutes() > 0,
-    };
+    let limit = current_limit();
     let Some(moved) =
         session_activity::when_logged(&session.times, &logged, now, limit, another_runs)
     else {
@@ -186,7 +194,7 @@ pub(crate) async fn end_by_hand(
         session_activity::hand_end(&session.times, given_end, inactivity_limit_or_default());
     let query = match decision {
         HandEnd::AtGiven => sqlx::query(
-            "UPDATE workouts SET notes = ?, feedback = ?, end_time = ?, auto_closed_at = NULL WHERE id = ?",
+            "UPDATE workouts SET closed_by_app = FALSE, notes = ?, feedback = ?, end_time = ?, auto_closed_at = NULL WHERE id = ?",
         )
         .bind(notes)
         .bind(feedback)
@@ -196,7 +204,7 @@ pub(crate) async fn end_by_hand(
         HandEnd::AtLastLogged => sqlx::query(
             r#"
             UPDATE workouts
-            SET notes = ?,
+            SET closed_by_app = FALSE, notes = ?,
                 feedback = ?,
                 end_time = CASE
                     WHEN last_activity_time > start_time THEN last_activity_time
@@ -210,7 +218,7 @@ pub(crate) async fn end_by_hand(
         .bind(feedback)
         .bind(now),
         HandEnd::Kept => {
-            sqlx::query("UPDATE workouts SET notes = ?, feedback = ? WHERE id = ?")
+            sqlx::query("UPDATE workouts SET closed_by_app = FALSE, notes = ?, feedback = ? WHERE id = ?")
                 .bind(notes)
                 .bind(feedback)
         }

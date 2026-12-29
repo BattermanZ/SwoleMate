@@ -25,11 +25,17 @@ use crate::backup::Fallback;
 use chrono::{DateTime, Duration, NaiveDateTime, SecondsFormat, Utc};
 use sqlx::{Pool, Row, Sqlite};
 
-pub const WORKOUT_FACTS_VIEW: &str = r#"
+macro_rules! facts_view {
+    ($source:literal) => {
+        concat!(
+            r#"
 CREATE VIEW workout_facts AS
 SELECT
     id AS workout_id,
     user_id,
+    "#,
+            $source,
+            r#"
     (end_time <= start_time AND auto_closed_at IS NULL) AS running,
     (end_time > start_time) AS counts,
     CASE
@@ -37,7 +43,13 @@ SELECT
             THEN CAST(ROUND((julianday(end_time) - julianday(start_time)) * 24 * 60) AS INTEGER)
     END AS duration_minutes
 FROM workouts
-"#;
+"#
+        )
+    };
+}
+pub const PREVIOUS_FACTS_VIEW: &str = facts_view!("");
+pub const WORKOUT_FACTS_VIEW: &str =
+    facts_view!("closed_by_app AND auto_closed_at IS NOT NULL AS closed_by_app,");
 
 /// The inactivity limit the auto-close runs with: the setting
 /// `AUTO_CLOSE_INACTIVITY_MINUTES`, 30 when it is not set. 0 turns the
@@ -338,7 +350,7 @@ pub async fn migrate_session_times(
     sqlx::query("DROP VIEW IF EXISTS workout_facts")
         .execute(&mut *tx)
         .await?;
-    sqlx::query(WORKOUT_FACTS_VIEW).execute(&mut *tx).await?;
+    sqlx::query(PREVIOUS_FACTS_VIEW).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO schema_version (version) VALUES (16)")
         .execute(&mut *tx)
         .await?;

@@ -62,6 +62,16 @@ describe('refreshFromBackend and a session the app closed with nothing logged', 
 		}));
 	});
 
+	it('offers a session the server says can resume', async () => {
+		const recent = { ...ENDED, closed_by_app: true, can_resume: true };
+		apiMocks.getWorkouts.mockResolvedValue([recent]);
+		apiMocks.getWorkout.mockResolvedValue({ workout: recent, exercises: [] });
+		const state = createTodayState();
+		await refreshFromBackend(state);
+		expect(get(state.currentSession)?.id).toBe(recent.id);
+		expect(get(state.notice)).toContain('closed');
+	});
+
 	it('does not offer it as the running session', async () => {
 		const state = createTodayState();
 		await refreshFromBackend(state);

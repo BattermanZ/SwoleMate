@@ -179,16 +179,29 @@ async fn a_backup_that_holds_no_usable_database_changes_nothing() {
     }
     // SQLite notices the first when it opens the file, and the second only when
     // it is asked to check it.
-    for (only_the_last_page, reason) in [(false, "cannot be opened"), (true, "is damaged")] {
+    for (only_sets, reason) in [(false, "cannot be opened"), (true, "is damaged")] {
         let _env = TestEnv::new();
         setup_test_database().await.pool().await.close().await;
         let mut damaged = live_database().await;
-        let first = if only_the_last_page {
-            damaged.len() - 4096
+        if only_sets {
+            // The final page can hold schema text. Damage only the sets table so
+            // the database still opens and the integrity check finds the fault.
+            let mut copy = SqliteConnection::connect("sqlite:copy_of_live.db")
+                .await
+                .unwrap();
+            let page: i64 =
+                sqlx::query_scalar("SELECT rootpage FROM sqlite_master WHERE name = 'sets'")
+                    .fetch_one(&mut copy)
+                    .await
+                    .unwrap();
+            let size: i64 = sqlx::query_scalar("PRAGMA page_size")
+                .fetch_one(&mut copy)
+                .await
+                .unwrap();
+            damaged[((page - 1) * size) as usize] = 0x99;
         } else {
-            3 * 4096
-        };
-        damaged[first..].fill(0x99);
+            damaged[3 * 4096..].fill(0x99);
+        }
         assert_refused(&damaged, reason).await;
     }
 }

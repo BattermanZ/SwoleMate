@@ -42,7 +42,7 @@ impl Database {
         // Otherwise no other device could replace it for as long.
         let chosen_at = request.chosen_at.min(Utc::now());
         let pool = self.pool().await;
-        let mut tx = pool.begin_with(super::activity::WRITING).await?;
+        let mut tx = pool.begin_with(super::WRITING).await?;
         let old = exercise_names::key(&request.exercise_type);
         let alias: Option<(String, bool)> = sqlx::query_as(
             "SELECT target_key,merged FROM exercise_aliases WHERE user_id=? AND old_key=?",

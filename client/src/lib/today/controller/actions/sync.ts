@@ -1,3 +1,4 @@
+import { checkClosure } from './backend';
 import { inOrder } from './exercise/setWrites';
 import {
 	cancelExercise,
@@ -6,6 +7,7 @@ import {
 	createWorkout,
 	endExercise,
 	endWorkout,
+	saveWorkoutNotes,
 	replaceSets
 } from '$lib/api';
 import { refreshHeldPlans } from '$lib/offline/plans';
@@ -75,6 +77,7 @@ export function createSyncActions(args: {
 							createWorkout(workout, fetch, idempotencyKey),
 						endExercise,
 						endWorkout,
+						saveWorkoutNotes,
 						replaceSets
 					});
 					if (ids) {
@@ -163,10 +166,26 @@ export function createSyncActions(args: {
 		window.addEventListener('online', onOnline);
 		window.addEventListener('offline', onOffline);
 
+		let checking = false;
+		const check = async () => {
+			if (checking || document.hidden) return;
+			checking = true;
+			try {
+				await checkClosure(state);
+			} finally {
+				checking = false;
+			}
+		};
+		document.addEventListener('visibilitychange', check);
+		window.addEventListener('focus', check);
+		const poll = window.setInterval(check, 30000);
 		// The strip's clock counts the seconds.
 		const timer = window.setInterval(() => state.nowMs.set(Date.now()), 1_000);
 		return () => {
 			window.clearInterval(timer);
+			window.clearInterval(poll);
+			document.removeEventListener('visibilitychange', check);
+			window.removeEventListener('focus', check);
 			window.removeEventListener('online', onOnline);
 			window.removeEventListener('offline', onOffline);
 		};

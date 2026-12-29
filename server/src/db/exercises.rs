@@ -27,7 +27,7 @@ impl Database {
 
         let pool = self.pool().await;
         let mut tx = pool
-            .begin_with(activity::WRITING)
+            .begin_with(super::WRITING)
             .await
             .map_err(AppError::DatabaseError)?;
 
@@ -108,7 +108,10 @@ impl Database {
         );
 
         let pool = self.pool().await;
-        let mut tx = pool.begin().await.map_err(AppError::DatabaseError)?;
+        let mut tx = pool
+            .begin_with(super::WRITING)
+            .await
+            .map_err(AppError::DatabaseError)?;
 
         let exists = sqlx::query_scalar!(
             r#"SELECT COUNT(*) as "count!: i64" FROM exercises WHERE id = ? AND user_id = ?"#,
@@ -235,7 +238,7 @@ impl Database {
 
         let pool = self.pool().await;
         let mut tx = pool
-            .begin_with(activity::WRITING)
+            .begin_with(super::WRITING)
             .await
             .map_err(AppError::DatabaseError)?;
         let session = activity::session_of_exercise(&mut tx, user_id, exercise_id)
@@ -276,7 +279,7 @@ impl Database {
 
         let pool = self.pool().await;
         let mut tx = pool
-            .begin_with(activity::WRITING)
+            .begin_with(super::WRITING)
             .await
             .map_err(AppError::DatabaseError)?;
         let session = activity::session_of_exercise(&mut tx, user_id, exercise_id)

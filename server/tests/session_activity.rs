@@ -82,8 +82,9 @@ async fn scratch_pool() -> Pool<Sqlite> {
 
 /// The app as `main` builds it, signed in as the admin of the scratch database.
 macro_rules! signed_in_app {
-    () => {{
-        let pool = scratch_pool().await;
+    () => { signed_in_app!(scratch_pool().await) };
+    ($pool:expr) => {{
+        let pool = $pool;
         schema::setup_schema(&pool).await.expect("setup_schema");
         sqlx::query("PRAGMA foreign_keys = ON")
             .execute(&pool)
@@ -284,11 +285,42 @@ async fn set_count(db: &Database, exercise: i64) -> i64 {
 }
 
 const TWO_DAYS: i64 = 52 * 60;
-
-/// The path that made the long session of the ticket: logged for under an
-/// hour, left without "End session", and ended two days later from a page that
-/// still showed it. The moment of the tap is not when the training ended.
 #[actix_web::test]
+async fn concurrent_exercise_completion() {
+    let _env = ScratchEnv::new();
+    let pool = SqlitePoolOptions::new()
+        .max_connections(6)
+        .connect_with(
+            sqlx::sqlite::SqliteConnectOptions::new()
+                .filename("database/swolemate.db")
+                .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal),
+        )
+        .await
+        .unwrap();
+    let (_db, app, cookie) = signed_in_app!(pool);
+    let start = ago(5);
+    let session = start_session!(app, cookie, start);
+    let mut ids = Vec::new();
+    for _ in 0..6 {
+        ids.push(add_exercise!(app, cookie, session, start));
+    }
+    let request = async |id: i64| {
+        call!(
+            app,
+            cookie,
+            put,
+            format!("/api/exercises/{id}/end"),
+            json!({"end_time": Utc::now()})
+        )
+    };
+    let requests = ids.into_iter().map(request);
+    for (status, body) in futures_util::future::join_all(requests).await {
+        assert_eq!(status, 200, "{body}");
+    }
+}
+
+#[actix_web::test]
+/// Ending a session two days late keeps the time actually trained.
 async fn a_session_ended_by_hand_two_days_later_ends_at_the_last_thing_logged() {
     let _env = ScratchEnv::new();
     let (_db, app, cookie) = signed_in_app!();
@@ -598,6 +630,7 @@ async fn logging_right_after_the_app_closed_a_session_makes_it_run_again() {
     let closed = listed!(app, cookie, session);
     assert_eq!(closed["running"], false);
     assert_eq!(closed["counts"], false);
+    assert_eq!(closed["can_resume"], false);
 
     // Counted from the start, so that the length below does not depend on how
     // long the requests above took.
@@ -618,6 +651,7 @@ async fn logging_right_after_the_app_closed_a_session_makes_it_run_again() {
     assert_eq!(closed["running"], false);
     assert_eq!(time_of(&closed["end_time"]), logged, "{closed}");
     assert_eq!(closed["duration_minutes"], 45);
+    assert_eq!(closed["can_resume"], true);
 }
 
 /// The person has started another session since: the closed one does not run
@@ -1226,4 +1260,48 @@ async fn version_17_gives_sets_a_time_and_ends_old_sessions_at_the_last_thing_lo
     // A second start changes nothing.
     schema::setup_schema(&pool).await.expect("again");
     assert_eq!(end_and_mark(&pool, long).await.0, last_logged);
+}
+
+#[actix_web::test]
+async fn version_22_tracks_only_new_automatic_closures() {
+    let _env = ScratchEnv::new();
+    let pool = scratch_pool().await;
+    schema::setup_schema(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "DROP VIEW workout_facts;
+        ALTER TABLE workouts DROP COLUMN closed_by_app;
+
+        DELETE FROM schema_version WHERE version = 22;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(swolemate_server::session_rules::PREVIOUS_FACTS_VIEW)
+        .execute(&pool)
+        .await
+        .unwrap();
+    schema::setup_schema(&pool).await.unwrap();
+    let (_db, app, cookie) = signed_in_app!(pool);
+    let id = start_session!(app, cookie, ago(55));
+    let exercise = add_exercise!(app, cookie, id, ago(50));
+    assert_eq!(log_set!(app, cookie, exercise, ago(45)).0, 201);
+    assert_eq!(end_session!(app, cookie, id, Utc::now()).0, 200);
+    let ended = listed!(app, cookie, id);
+    assert!(!ended["auto_closed_at"].is_null());
+    assert_eq!(ended["closed_by_app"], false);
+    assert_eq!(ended["can_resume"], false);
+    assert_eq!(log_set!(app, cookie, exercise, Utc::now()).0, 201);
+    assert_eq!(listed!(app, cookie, id)["running"], false);
+    assert_eq!(
+        call!(
+            app,
+            cookie,
+            put,
+            format!("/api/workouts/{id}/notes"),
+            json!({"notes":"pause"})
+        )
+        .0,
+        200
+    );
+    assert_eq!(listed!(app, cookie, id)["notes"], "pause");
 }

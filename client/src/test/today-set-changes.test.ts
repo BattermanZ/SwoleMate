@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
 	cancelWorkout: vi.fn(),
 	cancelExercise: vi.fn(),
 	endWorkout: vi.fn(),
+	saveWorkoutNotes: vi.fn(),
 	getWorkouts: vi.fn(),
 	getWorkout: vi.fn(),
 	createSet: vi.fn(),

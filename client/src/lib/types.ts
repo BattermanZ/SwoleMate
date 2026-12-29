@@ -8,6 +8,8 @@ export interface Workout {
 	notes?: string | null;
 	feedback?: FeedbackEmoji | null;
 	auto_closed_at?: string | null;
+	closed_by_app?: boolean;
+	can_resume?: boolean;
 	exercise_count?: number;
 	/** Every set logged in the session. Only the list of sessions gives it. */
 	set_count?: number;

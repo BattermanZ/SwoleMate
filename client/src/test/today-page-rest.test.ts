@@ -29,6 +29,7 @@ vi.mock('$lib/api', () => ({
 	createWorkout: vi.fn(),
 	endExercise: vi.fn(),
 	endWorkout: vi.fn(),
+	saveWorkoutNotes: vi.fn(),
 	getExerciseStanding: vi.fn(),
 	getExerciseTypes: vi.fn(async () => []),
 	getLastExerciseData: vi.fn(async () => null),

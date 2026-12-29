@@ -1,5 +1,5 @@
 //! Keep old names usable by devices that have not seen a change yet.
-use super::{activity, Database};
+use super::Database;
 use crate::{
     errors::AppError,
     exercise_names::{key, without_end_spaces},
@@ -123,7 +123,7 @@ impl Database {
         }
         let old = key(from);
         let new = key(to);
-        let mut tx = self.pool().await.begin_with(activity::WRITING).await?;
+        let mut tx = self.pool().await.begin_with(super::WRITING).await?;
         let mut list = directory(&mut tx, user).await?;
         let missing = || AppError::NotFound("Exercise not found".into());
         let source = list.remove(&old).ok_or_else(missing)?;
