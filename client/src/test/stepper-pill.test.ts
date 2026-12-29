@@ -22,15 +22,15 @@ describe('StepperPill', () => {
 		expect(source).toMatch(/\.value-input\s*\{[^}]*font-size:\s*22px\s*!important;/s);
 	});
 
-	it('reserves separate space for decimal values and unit labels', () => {
-		const source = readFileSync(
-			join(process.cwd(), 'src/lib/components/ui/StepperPill.svelte'),
-			'utf8'
-		);
+	it('keeps the unit outside the editable decimal value', async () => {
+		render(StepperPill, { value: 102.5, label: 'Weight', unit: 'kg' });
+		const button = screen.getByRole('button', { name: 'Edit Weight' });
+		expect(button).toHaveTextContent(/^102\.5$/);
+		expect(screen.getByText('kg')).toBeVisible();
 
-		expect(source).toMatch(/\.value\s*\{[^}]*letter-spacing:\s*0;/s);
-		expect(source).toMatch(/\.value-button,\s*\.value-input\s*\{[^}]*max-width:\s*5ch;/s);
-		expect(source).toMatch(/\.value-input\s*\{[^}]*width:\s*5ch;/s);
-		expect(source).toMatch(/\.unit\s*\{[^}]*flex:\s*none;/s);
+		await fireEvent.click(button);
+
+		expect(screen.getByRole('textbox', { name: 'Weight' })).toHaveValue('102.5');
+		expect(screen.getByText('kg')).toBeVisible();
 	});
 });

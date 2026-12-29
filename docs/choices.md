@@ -576,3 +576,8 @@ I chose the existing notice over a separate Resume button because logging the ne
 An open tab goes straight to “Today” for the newly signed-in account. After sign-out it goes to “Sign in”. There is no extra message. I chose an automatic reload over a reload button so the previous account’s workout disappears and an old link cannot open a different account’s plan. Offline sessions and plan drafts stay with their owner on a switch.
 
 If the server cannot confirm sign-out, the browser says “Could not confirm sign-out. Please try again.” This avoids showing a sign-in page while the browser may still be signed in.
+
+- On narrow screens, Today puts each set field on its own row.
+- Below 450 px of available space, keep both 44 px buttons and the usual type size.
+- Keeping the fields side by side would mean smaller buttons or smaller numbers.
+- #69

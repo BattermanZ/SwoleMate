@@ -187,9 +187,16 @@
 
 <style>
 	.steppers {
+		container-type: inline-size;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		gap: 10px;
+	}
+	/* Allow 220px per field for both buttons, the value and its unit. */
+	@container (width < 450px) {
+		.field {
+			grid-column: 1 / -1;
+		}
 	}
 	.steppers.one {
 		grid-template-columns: minmax(0, 1fr);
