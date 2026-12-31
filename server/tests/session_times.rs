@@ -6,55 +6,12 @@
 
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{Pool, Row, Sqlite};
-use std::sync::Mutex;
 use swolemate_server::schema;
-use tempfile::TempDir;
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+mod scratch;
+use scratch::ScratchEnv;
 
-/// A scratch folder as the working directory, because the migration backs the
-/// database up next to it. One test at a time: the working directory and the
-/// environment belong to the whole process.
-struct ScratchEnv {
-    prev_dir: std::path::PathBuf,
-    _temp_dir: TempDir,
-    _lock: std::sync::MutexGuard<'static, ()>,
-}
-
-impl ScratchEnv {
-    fn new() -> Self {
-        let lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        let prev_dir = std::env::current_dir().expect("current_dir");
-        let temp_dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(temp_dir.path().join("database")).expect("database dir");
-        std::fs::File::create(temp_dir.path().join("database").join("swolemate.db"))
-            .expect("create db file");
-        std::env::set_current_dir(temp_dir.path()).expect("set_current_dir");
-        std::env::set_var("DATABASE_URL", "sqlite:database/swolemate.db");
-        std::env::set_var("APP_ENV", "test");
-        // The limit is the default unless a test sets another.
-        std::env::remove_var("AUTO_CLOSE_INACTIVITY_MINUTES");
-        // The first setup creates the admin account. Its password is put together
-        // here and used nowhere.
-        std::env::set_var("BOOTSTRAP_ADMIN_USERNAME", "admin");
-        std::env::set_var(
-            "BOOTSTRAP_ADMIN_PASSWORD",
-            ["only", "for", "this", "scratch", "database"].join("-"),
-        );
-        Self {
-            prev_dir,
-            _temp_dir: temp_dir,
-            _lock: lock,
-        }
-    }
-}
-
-impl Drop for ScratchEnv {
-    fn drop(&mut self) {
-        std::env::remove_var("AUTO_CLOSE_INACTIVITY_MINUTES");
-        let _ = std::env::set_current_dir(&self.prev_dir);
-    }
-}
+const APP_ENV: &str = "test";
 
 /// A database as version 15 left it: the tables of today, no version 16 marker
 /// and no view.
