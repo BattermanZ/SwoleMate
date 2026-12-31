@@ -9,6 +9,7 @@ import { loadOfflineSession, sessionKeyForId } from '$lib/offline/todaySessions'
 vi.mock('$lib/api', () => ({
 	cancelExercise: vi.fn(),
 	cancelWorkout: vi.fn(),
+	saveWorkoutNotes: vi.fn(),
 	createExercise: vi.fn(),
 	createSet: vi.fn(),
 	createWorkout: vi.fn(async () => {
@@ -105,4 +106,21 @@ describe('offline today flow', () => {
 		expect(screen.getByRole('button', { name: 'Edit Reps' })).toHaveTextContent('5');
 		expect(screen.getByRole('button', { name: 'Edit Weight' })).toHaveTextContent('70');
 	});
+});
+
+it('keeps the acknowledged name through a failed set upload and another edit', async () => {
+	localStorage.clear();
+	localStorage.setItem('auth.activeUserId', '98');
+	const { createWorkout, replaceSets } = await import('$lib/api');
+	const c = createTodayController();
+	await c.startSession('empty');
+	await c.addExercise('Plank');
+	vi.mocked(createWorkout).mockResolvedValueOnce({ id: 456 });
+	vi.mocked(createExercise).mockResolvedValueOnce({ id: 123, exercise_type: 'Front plank' });
+	vi.mocked(replaceSets).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+	await c.syncPendingSessions();
+	expect(get(c.currentSession)?.exercises[0]?.name).toBe('Front plank');
+	await c.addExercise('Row');
+	const record = await loadOfflineSession(sessionKeyForId(get(c.currentSession)!.id));
+	expect(record?.session.exercises[0]?.name).toBe('Front plank');
 });

@@ -177,3 +177,16 @@ it('sends an edited note on an existing session without ending it', async () => 
 	expect(api.saveWorkoutNotes).toHaveBeenCalledExactlyOnceWith(42, 'pause');
 	expect(api.endWorkout).not.toHaveBeenCalled();
 });
+
+it('keeps the saved name when replay resumes after losing the connection', async () => {
+	const record = makeRecord();
+	const api = makeApi({
+		createExercise: async () => ({ id: 11, exercise_type: 'Bench press' }),
+		replaceSets: async () => {
+			throw new TypeError('Failed to fetch');
+		}
+	});
+	await expect(syncOne(record, api)).rejects.toThrow('Failed to fetch');
+	const result = await syncOne(saved.records.at(-1)!, makeApi());
+	expect(result?.names.get(-1)).toBe('Bench press');
+});

@@ -68,6 +68,19 @@ export function createSyncActions(args: {
 			for (const record of records) {
 				try {
 					const ids = await syncOne(record, {
+						savedName: (localId, name) => {
+							// Keep the acknowledged name even if the next upload fails.
+							state.currentSession.update((session) =>
+								session?.id === record.session.id
+									? {
+											...session,
+											exercises: session.exercises.map((ex) =>
+												ex.id === localId ? { ...ex, name } : ex
+											)
+										}
+									: session
+							);
+						},
 						cancelExercise,
 						cancelWorkout,
 						// Adapt to thread the Idempotency-Key through the fetcher arg (F-HIGH-3).
@@ -93,6 +106,7 @@ export function createSyncActions(args: {
 										id: ids.workoutId,
 										exercises: session.exercises.map((ex) => ({
 											...ex,
+											name: ids.names.get(ex.id) ?? ex.name,
 											id: ids.exerciseMap[ex.id] ?? ex.id
 										}))
 									}

@@ -12,6 +12,21 @@ fn json_ids(ids: &[i64]) -> String {
 }
 
 impl Database {
+    // A replay can return an earlier create, even after another rename.
+    pub async fn saved_exercise_name(
+        &self,
+        user: i64,
+        id: i64,
+    ) -> Result<Option<String>, AppError> {
+        let pool = self.pool().await;
+        sqlx::query_scalar("SELECT exercise_type FROM exercises WHERE user_id = ? AND id = ?")
+            .bind(user)
+            .bind(id)
+            .fetch_optional(&pool)
+            .await
+            .map_err(AppError::DatabaseError)
+    }
+
     pub async fn create_exercise(
         &self,
         user_id: i64,

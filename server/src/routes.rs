@@ -215,8 +215,10 @@ pub async fn create_exercise(
         key.as_deref(),
     )
     .await?;
+    let saved_name = db.saved_exercise_name(user.0.id, exercise_id).await?;
     Ok(HttpResponse::Created().json(json!({
         "id": exercise_id,
+        "exercise_type": saved_name,
         "message": "Exercise created successfully"
     })))
 }
@@ -403,15 +405,32 @@ pub async fn choose_rest_time(
 }
 
 #[derive(serde::Deserialize)]
+pub struct ExercisePath {
+    exercise_type: Option<String>,
+}
+
+impl ExercisePath {
+    fn name<'a>(&'a self, query: &'a Option<String>) -> Result<&'a str, AppError> {
+        self.exercise_type
+            .as_deref()
+            .or(query.as_deref())
+            .ok_or_else(|| AppError::BadRequest("Missing exercise name".into()))
+    }
+}
+
+#[derive(serde::Deserialize)]
 pub struct LastExerciseQuery {
+    name: Option<String>,
     exclude_workout_id: Option<i64>,
 }
 
+#[actix_web::routes]
+#[get("/api/exercises/last")]
 #[get("/api/exercises/last/{exercise_type}")]
 pub async fn get_last_exercise_data(
     user: CurrentUser,
     db: web::Data<Database>,
-    exercise_type: web::Path<String>,
+    exercise_type: web::Path<ExercisePath>,
     query: web::Query<LastExerciseQuery>,
 ) -> Result<HttpResponse, AppError> {
     // The path arrives decoded, here and in the route below. Decoding it again
@@ -419,7 +438,7 @@ pub async fn get_last_exercise_data(
     let data = exercises::get_last_exercise_data(
         db.get_ref(),
         user.0.id,
-        &exercise_type,
+        exercise_type.name(&query.name)?,
         query.exclude_workout_id,
     )
     .await?;
@@ -428,17 +447,20 @@ pub async fn get_last_exercise_data(
 
 #[derive(serde::Deserialize)]
 pub struct ExerciseStandingQuery {
+    name: Option<String>,
     exclude_workout_id: Option<i64>,
     /// What the exercise tracks in the session now running, as its tracking
     /// setting reads: `reps,weight`, `time`.
     tracks: Option<String>,
 }
 
+#[actix_web::routes]
+#[get("/api/exercises/standing")]
 #[get("/api/exercises/standing/{exercise_type}")]
 pub async fn get_exercise_standing(
     user: CurrentUser,
     db: web::Data<Database>,
-    exercise_type: web::Path<String>,
+    exercise_type: web::Path<ExercisePath>,
     query: web::Query<ExerciseStandingQuery>,
 ) -> Result<HttpResponse, AppError> {
     let tracked_now = query
@@ -452,7 +474,7 @@ pub async fn get_exercise_standing(
     let standing = exercises::get_exercise_standing(
         db.get_ref(),
         user.0.id,
-        &exercise_type,
+        exercise_type.name(&query.name)?,
         query.exclude_workout_id,
         tracked_now,
     )

@@ -225,12 +225,14 @@ export async function getWorkout(
 	return handleResponse(response);
 }
 
+export type CreatedExercise = { id: number; exercise_type?: string | null };
+
 export async function createExercise(
 	workoutId: number,
 	exercise: CreateExerciseRequest,
 	fetcher: Fetcher = fetch,
 	idempotencyKey?: string
-): Promise<{ id: number }> {
+): Promise<CreatedExercise> {
 	const response = await sendWrite(
 		fetcher,
 		`${API_BASE}/api/workouts/${workoutId}/exercises`,
@@ -406,15 +408,20 @@ export interface LastExerciseData {
 	sets: Set[];
 }
 
+function exerciseQuery(name: string, excludeWorkoutId?: number) {
+	const query = new URLSearchParams({ name });
+	if (excludeWorkoutId != null) query.set('exclude_workout_id', String(excludeWorkoutId));
+	return query;
+}
+
 export async function getLastExerciseData(
 	exerciseType: string,
 	options: { excludeWorkoutId?: number } = {},
 	fetcher: Fetcher = fetch
 ): Promise<LastExerciseData | null> {
-	const query =
-		options.excludeWorkoutId != null ? `?exclude_workout_id=${options.excludeWorkoutId}` : '';
+	const query = exerciseQuery(exerciseType, options.excludeWorkoutId);
 	const response = await fetcher(
-		`${API_BASE}/api/exercises/last/${encodeURIComponent(exerciseType)}${query}`,
+		`${API_BASE}/api/exercises/last?${query}`,
 		withCredentials(undefined)
 	);
 	return handleResponse<LastExerciseData | null>(response);
@@ -429,16 +436,10 @@ export async function getExerciseStanding(
 	options: { excludeWorkoutId?: number; tracks?: string } = {},
 	fetcher: Fetcher = fetch
 ): Promise<ExerciseStanding> {
-	const query = new URLSearchParams();
-	if (options.excludeWorkoutId != null) {
-		query.set('exclude_workout_id', String(options.excludeWorkoutId));
-	}
+	const query = exerciseQuery(exerciseType, options.excludeWorkoutId);
 	if (options.tracks) query.set('tracks', options.tracks);
-	// Not `query.size`: Safari before 17 has none, and the whole query was lost.
-	const text = query.toString();
-	const suffix = text ? `?${text}` : '';
 	const response = await fetcher(
-		`${API_BASE}/api/exercises/standing/${encodeURIComponent(exerciseType)}${suffix}`,
+		`${API_BASE}/api/exercises/standing?${query}`,
 		withCredentials(undefined)
 	);
 	return handleResponse(response);

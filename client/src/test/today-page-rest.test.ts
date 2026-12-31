@@ -168,7 +168,7 @@ describe('the rest timer on Today', () => {
 		expect(sheet.getByRole('button', { pressed: true })).toHaveTextContent('5:00');
 		expect(strip().getByTestId('rest-clock')).toHaveTextContent('5:00');
 		expect(chooseRestTime).toHaveBeenCalledWith(
-			expect.objectContaining({ exercise_type: 'seated row', rest_seconds: 300 })
+			expect.objectContaining({ exercise_type: 'Seated row', rest_seconds: 300 })
 		);
 
 		await fireEvent.click(sheet.getByRole('button', { name: 'Done' }));

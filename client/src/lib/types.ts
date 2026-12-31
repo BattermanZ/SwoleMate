@@ -228,7 +228,7 @@ export interface RestTime {
 
 /**
  * Where an exercise stands before the session now running, as
- * `GET /api/exercises/standing/{name}` gives it. The server works all of it
+ * `GET /api/exercises/standing?name={name}` gives it. The server works all of it
  * out (`server/src/exercise_standing.rs`).
  */
 export interface ExerciseStanding {

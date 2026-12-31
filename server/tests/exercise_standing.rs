@@ -843,3 +843,21 @@ async fn last_time_follows_the_sessions_the_line_counts() {
         .collect();
     assert_eq!(weights, [20.0, 25.0, 25.0], "{last}");
 }
+
+#[actix_web::test]
+async fn exercise_query_names_survive_browser_url_parsing() {
+    let _env = ScratchEnv::new();
+    let (_db, app, cookie) = signed_in_app!();
+    for name in [".", "..", "Row", "A & B/#?%+"] {
+        log_session!(app, cookie, 4, vec![(name, json!({}), vec![lift(20.0, 8)])]);
+        let encoded = urlencoding::encode(name);
+        let last = read!(app, cookie, format!("/api/exercises/last?name={encoded}"));
+        assert_eq!(last["exercise"]["exercise_type"], name);
+        let found = read!(
+            app,
+            cookie,
+            format!("/api/exercises/standing?name={encoded}")
+        );
+        assert_eq!(found["sessions"], 1);
+    }
+}
