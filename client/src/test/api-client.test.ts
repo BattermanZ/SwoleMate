@@ -107,10 +107,11 @@ describe('api client behavior', () => {
 			if (size) Object.defineProperty(URLSearchParams.prototype, 'size', size);
 		}
 
-		expect(seen[0]).toMatch(
-			/\/api\/exercises\/standing\/Bench%20%26%20Press%2F5\?exclude_workout_id=9&tracks=reps%2Cweight$/
-		);
-		expect(seen[1]).toMatch(/\/api\/exercises\/standing\/Plank$/);
+		const url = new URL(seen[0]!, 'https://example.test');
+		expect(url.searchParams.get('name')).toBe('Bench & Press/5');
+		expect(url.searchParams.get('exclude_workout_id')).toBe('9');
+		expect(url.searchParams.get('tracks')).toBe('reps,weight');
+		expect(seen[1]).toContain('/api/exercises/standing?name=Plank');
 	});
 
 	it('encodes exercise type params and maps the response for getLastExerciseData', async () => {
@@ -140,8 +141,9 @@ describe('api client behavior', () => {
 		expect(result?.exercise.exercise_type).toBe(exerciseType);
 		expect(result?.sets).toHaveLength(1);
 
-		const encoded = encodeURIComponent(exerciseType);
-		expect(seenUrls[0]).toContain(`/api/exercises/last/${encoded}`);
+		expect(new URL(seenUrls[0]!, 'https://example.test').searchParams.get('name')).toBe(
+			exerciseType
+		);
 		expect(seenUrls[0]).toContain('exclude_workout_id=99');
 	});
 
@@ -219,4 +221,21 @@ describe('api client behavior', () => {
 		expect(seen[3].url).toContain('/api/mcp/tokens/4/revoke');
 		expect(seen[3].init?.method).toBe('POST');
 	});
+});
+
+it.each(['.', '..', 'Row', 'A & B/#?%+'])('keeps %s intact through URL parsing', async (name) => {
+	const { getLastExerciseData, getExerciseStanding } = await import('$lib/api');
+	const urls: URL[] = [];
+	const request = async (input: RequestInfo | URL) => {
+		urls.push(new URL(String(input), 'https://example.test'));
+		return jsonResponse({});
+	};
+	await getLastExerciseData(name, { excludeWorkoutId: 7 }, request);
+	await getExerciseStanding(name, { excludeWorkoutId: 7, tracks: 'time' }, request);
+	for (const [i, url] of urls.entries()) {
+		expect(url.pathname).toBe('/api/exercises/' + ['last', 'standing'][i]);
+		expect(url.searchParams.get('name')).toBe(name);
+		expect(url.searchParams.get('exclude_workout_id')).toBe('7');
+	}
+	expect(urls[1]?.searchParams.get('tracks')).toBe('time');
 });

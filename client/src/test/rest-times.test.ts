@@ -1,4 +1,5 @@
 import { waitFor } from '@testing-library/svelte';
+import { nameKey } from '$lib/exercises/names';
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseRestTime as send, getRestTimes, type ApiError } from '$lib/api';
@@ -23,7 +24,7 @@ let server: RestTime[] = [];
 function online() {
 	vi.mocked(getRestTimes).mockImplementation(async () => [...server]);
 	vi.mocked(send).mockImplementation(async (choice) => {
-		const time = { exercise_key: choice.exercise_type, rest_seconds: choice.rest_seconds };
+		const time = { exercise_key: nameKey(choice.exercise_type), rest_seconds: choice.rest_seconds };
 		server = [...server.filter((other) => other.exercise_key !== time.exercise_key), time];
 		return time;
 	});
@@ -48,6 +49,26 @@ describe('the rest time of an exercise', () => {
 		setActiveUserId(1);
 		loadRestTimes();
 		online();
+	});
+	it('uses the renamed rest even if the list refresh fails', async () => {
+		server = [{ exercise_key: 'front plank', rest_seconds: 45 }];
+		await syncRestTimes();
+		offline();
+		await chooseRestTime('Plank', 120);
+		vi.mocked(send).mockResolvedValue({ exercise_key: 'front plank', rest_seconds: 120 });
+		await syncRestTimes();
+		reload();
+		expect(rest('Front plank')).toBe(120);
+	});
+	it('sends a long name as typed after a disconnected choice', async () => {
+		const name = 'İ' + 'a'.repeat(79);
+		offline();
+		await chooseRestTime(name, 60);
+		reload();
+		online();
+		await syncRestTimes();
+		expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ exercise_type: name }));
+		expect(get(restTimes).unsent).toEqual([]);
 	});
 
 	it('is 1:30 until the person chooses, for a name like "constructor" too', () => {

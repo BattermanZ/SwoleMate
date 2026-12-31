@@ -53,6 +53,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'"Edit times" on a session corrects when it started and ended. Every figure follows. On a session the app closed by itself, the text says where it ends and why.'
 		],
 		fixes: [
+			'Today shows renamed exercises right away. Long names keep their rest times, and exercises called . or .. show your previous session and standing.',
 			'On narrow phones, set fields stack so the weight stays clear of “kg” while you type.',
 			'Today keeps “Last time” when you reload offline. Reconnecting keeps your hold running and your unfinished note in place.',
 			'Editing or removing a set keeps the other sets, even on a slow connection. Turning Weight off and back on keeps the weights you logged.',

@@ -1,3 +1,4 @@
+import type { CreatedExercise } from '$lib/api';
 import { readHistory, type History } from './runningHistory';
 import { kvGet } from '$lib/offline/storage';
 import {
@@ -137,6 +138,7 @@ async function persistInProgressSessionInner(
 }
 
 export type SyncApi = {
+	savedName?: (localId: number, name: string) => void;
 	saveWorkoutNotes?: (id: number, notes: string) => Promise<void>;
 	cancelExercise: (id: number) => Promise<void>;
 	cancelWorkout: (id: number) => Promise<void>;
@@ -151,7 +153,7 @@ export type SyncApi = {
 			settings?: Array<{ key: string; value: string }>;
 		},
 		idempotencyKey?: string
-	) => Promise<{ id: number }>;
+	) => Promise<CreatedExercise>;
 	createWorkout: (
 		workout: {
 			date: string;
@@ -260,6 +262,10 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 			);
 			exerciseId = created.id;
 			exerciseMap[ex.id] = created.id;
+			if (created.exercise_type) {
+				ex.name = created.exercise_type;
+				api.savedName?.(ex.id, ex.name);
+			}
 			await checkpoint();
 		}
 
@@ -315,5 +321,6 @@ export async function syncOne(record: OfflineSessionRecord, api: SyncApi) {
 
 	// Once every write is acknowledged, both kinds of session live on the server.
 	await deleteOfflineSession(record.key);
-	return { cardIds, exerciseMap, workoutId };
+	const names = new Map(record.session.exercises.map((ex) => [ex.id, ex.name]));
+	return { cardIds, exerciseMap, workoutId, names };
 }

@@ -184,9 +184,11 @@ export function createExerciseCoreActions(args: {
 					: [trackingFieldsSetting(trackingFields)]
 			});
 
+			if (created.exercise_type && !sameExercise(created.exercise_type, trimmed))
+				void loadLastTimeForExercise(created.exercise_type);
 			const newExercise = {
 				id: created.id,
-				name: trimmed,
+				name: created.exercise_type ?? trimmed,
 				notes: options?.notes?.trim() ?? '',
 				startedAt: startIso,
 				endedAt: startIso,

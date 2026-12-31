@@ -195,3 +195,12 @@ it.each(['end', 'cancel'])(
 		expect(JSON.stringify(await listOfflineSessions())).not.toContain('Kept core tight');
 	}
 );
+
+it('shows the saved name immediately when adding a former name', async () => {
+	const c = createTodayController();
+	c.currentSession.set({ id: 44, startedAt: '2026-06-01', notes: '', exercises: [] });
+	const saved = { id: 12, exercise_type: 'Front plank' };
+	vi.mocked(createExercise).mockResolvedValueOnce(saved);
+	await c.addExercise('Plank');
+	expect(get(c.currentSession)?.exercises[0]?.name).toBe('Front plank');
+});

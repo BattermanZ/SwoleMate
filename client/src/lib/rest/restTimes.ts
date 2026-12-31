@@ -35,7 +35,7 @@ type HeldRestTimes = {
 	/** As the server last gave them. */
 	saved: HeldRestTime[];
 	/** Chosen here and not yet taken by the server, one per exercise. */
-	unsent: Array<HeldRestTime & { chosenAt: string }>;
+	unsent: Array<HeldRestTime & { name?: string; chosenAt: string }>;
 };
 
 const NONE: HeldRestTimes = { saved: [], unsent: [] };
@@ -114,7 +114,12 @@ const without = <T extends HeldRestTime>(times: T[], exercise: string) =>
 
 /** Keeps the choice on this device at once, then sends it. */
 export function chooseRestTime(exercise: string, seconds: number): Promise<void> {
-	const choice = { key: nameKey(exercise), seconds, chosenAt: new Date().toISOString() };
+	const choice = {
+		key: nameKey(exercise),
+		name: exercise,
+		seconds,
+		chosenAt: new Date().toISOString()
+	};
 	change((times) => ({ ...times, unsent: [...without(times.unsent, exercise), choice] }));
 	return syncRestTimes();
 }
@@ -142,13 +147,14 @@ async function sync(): Promise<void> {
 	for (const choice of current().unsent) {
 		try {
 			const stands = await sendRestTime({
-				exercise_type: choice.key,
+				// Old queues only kept the key. Undo the expansion of İ for those requests.
+				exercise_type: choice.name ?? choice.key.replaceAll('i\u0307', 'İ'),
 				rest_seconds: choice.seconds,
 				chosen_at: choice.chosenAt
 			});
 			if (!sameAccount()) return;
 			change(({ saved, unsent }) => ({
-				saved: [...without(saved, choice.key), heldFrom(stands)],
+				saved: [...without(without(saved, choice.key), stands.exercise_key), heldFrom(stands)],
 				// One made while this one was on its way is still to be sent.
 				unsent: unsent.filter(
 					(other) => other.key !== choice.key || other.chosenAt !== choice.chosenAt
