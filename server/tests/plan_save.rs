@@ -11,63 +11,15 @@ use actix_web::{test, web, App};
 use serde_json::{json, Value};
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{Pool, Sqlite};
-use std::sync::Mutex;
 use swolemate_server::{auth, db::Database, mcp, oauth, routes, schema};
-use tempfile::TempDir;
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+mod scratch;
+use scratch::{first_password, ScratchEnv, ADMIN};
 
-const ADMIN: &str = "admin";
-
-/// The admin's first password and the one it is changed to, put together while
-/// the test runs and used nowhere else.
-fn first_password() -> String {
-    ["only", "for", "this", "scratch", "database"].join("-")
-}
+const APP_ENV: &str = "development";
 
 fn changed_password() -> String {
     ["changed", "for", "this", "scratch", "database"].join("-")
-}
-
-/// A scratch folder as the working directory, with its own database. One test
-/// at a time: the working directory and the environment belong to the process.
-struct ScratchEnv {
-    prev_dir: std::path::PathBuf,
-    _temp_dir: TempDir,
-    _lock: std::sync::MutexGuard<'static, ()>,
-}
-
-impl ScratchEnv {
-    fn new() -> Self {
-        let lock = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        let prev_dir = std::env::current_dir().expect("current_dir");
-        let temp_dir = tempfile::tempdir().expect("tempdir");
-        for folder in ["database", "backups"] {
-            std::fs::create_dir_all(temp_dir.path().join(folder)).expect("scratch folder");
-        }
-        std::fs::File::create(temp_dir.path().join("database").join("swolemate.db"))
-            .expect("create db file");
-        std::env::set_current_dir(temp_dir.path()).expect("set_current_dir");
-        std::env::set_var("DATABASE_URL", "sqlite:database/swolemate.db");
-        std::env::set_var("APP_ENV", "development");
-        std::env::set_var("MCP_AUTH_RATE_LIMIT_PER_MINUTE", "1000000");
-        std::env::remove_var("AUTO_CLOSE_INACTIVITY_MINUTES");
-        std::env::set_var("BOOTSTRAP_ADMIN_USERNAME", ADMIN);
-        std::env::set_var("BOOTSTRAP_ADMIN_PASSWORD", first_password());
-        swolemate_server::mcp::rate_limit::reset_rate_limit_state();
-        Self {
-            prev_dir,
-            _temp_dir: temp_dir,
-            _lock: lock,
-        }
-    }
-}
-
-impl Drop for ScratchEnv {
-    fn drop(&mut self) {
-        std::env::remove_var("MCP_AUTH_RATE_LIMIT_PER_MINUTE");
-        let _ = std::env::set_current_dir(&self.prev_dir);
-    }
 }
 
 async fn scratch_pool() -> Pool<Sqlite> {
